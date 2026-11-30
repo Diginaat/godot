@@ -1,5 +1,12 @@
 # OSC-GI changelog
 
+## 2026-11-30 (Phase 10: software tracing feasibility)
+
+- Debug view 5, World Grid Hits: every ray hit is lit from the world grid
+  instead of the surface caches, as a tracer without triangle hits would.
+- Decision D15: no software tracing. Grid hits lose 0.2 to 6.4 dB against
+  the path tracer (interior the most) before any tracer error.
+
 ## 2026-11-30 (Phase 9: profiling)
 
 - GPU timestamps before each pass group (`OSC-GI Evict` to `OSC-GI

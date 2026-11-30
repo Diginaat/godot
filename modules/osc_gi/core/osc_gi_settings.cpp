@@ -99,7 +99,7 @@ void OSCGISettings::register_project_settings() {
 	GLOBAL_DEF(_setting("world_space_fallback"), d.world_space_fallback);
 	GLOBAL_DEF(_setting("adaptive_quality"), d.adaptive_quality);
 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, _setting("gpu_time_budget_ms"), PROPERTY_HINT_RANGE, "0,16,0.1,or_greater"), d.gpu_time_budget_ms);
-	GLOBAL_DEF(PropertyInfo(Variant::INT, _setting("debug_view"), PROPERTY_HINT_ENUM, "Disabled,Islands,Cache Entries,Direct Light Only,Single Bounce"), 0);
+	GLOBAL_DEF(PropertyInfo(Variant::INT, _setting("debug_view"), PROPERTY_HINT_ENUM, "Disabled,Islands,Cache Entries,Direct Light Only,Single Bounce,World Grid Hits"), 0);
 
 	// Advanced settings, used only with the Custom quality.
 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, _setting("custom_gi_distance"), PROPERTY_HINT_RANGE, "10,2000,1,or_greater,suffix:m"), d.gi_distance);
@@ -146,7 +146,7 @@ OSCGISettings::Values OSCGISettings::read_project_settings() {
 	v.world_space_fallback = GLOBAL_GET(_setting("world_space_fallback"));
 	v.adaptive_quality = GLOBAL_GET(_setting("adaptive_quality"));
 	v.gpu_time_budget_ms = GLOBAL_GET(_setting("gpu_time_budget_ms"));
-	v.debug_view = CLAMP(int(GLOBAL_GET(_setting("debug_view"))), 0, 4);
+	v.debug_view = CLAMP(int(GLOBAL_GET(_setting("debug_view"))), 0, 5);
 
 	return clamped(v);
 }

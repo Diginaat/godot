@@ -1,5 +1,25 @@
 # OSC-GI benchmarks
 
+## Software tracing proxy (Phase 10, 2026-11-30)
+
+Debug view 5 (World Grid Hits, `--osc_debug=5`) lights every ray hit
+from the world grid, as a distance-field tracer without triangle hits
+would. Against the path tracer at 128 spp (960x540, Medium; 32-frame
+mean):
+
+| View | OSC-GI | Grid hits only | Difference |
+| --- | --- | --- | --- |
+| room | 32.9 dB (1.078) | 31.3 dB (1.098) | -1.6 dB |
+| interior | 40.7 dB (0.993) | 34.3 dB (1.021) | -6.4 dB |
+| outdoor | 33.4 dB (1.046) | 32.3 dB (1.053) | -1.1 dB |
+| stress | 24.8 dB (1.059) | 24.6 dB (1.069) | -0.2 dB |
+| bleed | 33.6 dB (1.030) | 32.5 dB (1.018) | -1.1 dB |
+
+GPU time at 1080p, OSC-GI total: room 1.21 to 1.10 ms, interior 1.47 to
+1.17, outdoor 1.23 to 1.05, stress 0.52 to 0.47 (the secondary pass,
+0.04 to 0.25 ms, drops out; the tracer that would replace the hardware
+rays is not counted). Decision D15: no software tracing.
+
 ## GPU time per pass (Phase 9, 2026-11-30)
 
 `--gpu-profile --osc=1 --anim=0 --res=1920x1080 --frames=600

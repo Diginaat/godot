@@ -422,7 +422,7 @@ void OSCGICache::process(RenderDataRD *p_render_data, RenderSceneBuffersRD *p_re
 			rd->draw_command_end_label();
 		}
 
-		if (p_settings.debug_view == 0 || p_settings.debug_view == 4) {
+		if (p_settings.debug_view == 0 || p_settings.debug_view >= 4) {
 			// With reflections, MODE_REFLECT resolves the ambient light too
 			// (one read of the pixel's entries, normal and roughness).
 			const bool reflections = p_settings.glossy_reflections || p_settings.sharp_reflections;

@@ -840,6 +840,11 @@ vec3 osc_secondary_radiance(OscHit p_hit, vec3 p_direction) {
 #else
 	bool without_emission = false;
 #endif
+	if (params.debug_mode == 5u) {
+		// Software tracing proxy (Phase 10): a distance-field hit has no
+		// triangle, so it cannot find its on-surface entry; only the grid.
+		return osc_grid_radiance(p_hit, true, without_emission);
+	}
 	if (!osc_hit_key(p_hit, true, max(params.secondary_size, far_size), key, entry_in_block)) {
 		return osc_grid_radiance(p_hit, true, without_emission); // No islands: the world grid.
 	}

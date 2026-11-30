@@ -115,7 +115,8 @@ improve quality? Findings:
    instead [proposal].
 4. Software tracing (Phase 10): distance-field hits have no triangle ID,
    so they cannot find their on-surface entry; the hash grid serves them
-   [proposal].
+   [proposal]. Measured with debug view 5: 0.2 to 6.4 dB worse against
+   the path tracer, so not built (D15).
 
 Leak risk: world-space cells leak through thin walls (the reason OSC-GI
 exists). Mitigation [proposal]: key cells by position and by normal octant

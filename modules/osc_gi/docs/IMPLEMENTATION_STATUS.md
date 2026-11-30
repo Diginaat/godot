@@ -43,14 +43,15 @@ noisy, nearest-entry resolve, no spatial filter yet. See the table.
 | Cache statistics with `--verbose` (live, free, new, failed blocks) | Built (Phase 8) | `osc_gi_cache.cpp` | - |
 | Streaming, foliage policy | Planned, Phase 8 | - | - |
 | GPU timestamps per pass; resolve and reflections in one pass | Built (Phase 9) | `OSCGICache::process()` | BENCHMARKS.md |
-| Software tracing | Phase 10, only if justified | - | - |
+| Software tracing | Not built (D15); debug view 5 measures it | `osc_secondary_radiance()` | BENCHMARKS.md |
 
 BENCHMARKS.md has the image quality against the path tracer (128 spp
 references) and the GPU time per pass.
 
-Next step: Phase 10, software tracing feasibility (a decision with
-measurements); then streaming and foliage policy (Phase 8 leftovers) and
-Phase 11. The largest remaining brightness difference against the path
+Next step: ray hits with the material's textures and alpha test (the
+path tracer has both; OSC-GI's rays use the material color and treat
+every surface as opaque), then streaming and foliage policy (Phase 8
+leftovers) and Phase 11. The largest remaining brightness difference against the path
 tracer is the raster's Burley diffuse against the path tracer's Lambert
 (BENCHMARKS.md).
 

@@ -1,5 +1,11 @@
 # Update log
 
+## 2026-11-30 (OSC-GI software tracing decision)
+
+* **Added**: [OSC-GI has no software tracing](/osc-gi/software-tracing.md):
+  debug view 5 (every ray hit from the world grid) loses 0.2 to 6.4 dB
+  against the path tracer; Phase 10 decided not to build one.
+
 ## 2026-11-30 (OSC-GI pass timings)
 
 * **Updated**: OSC-GI BENCHMARKS.md (module docs) has GPU time per pass at

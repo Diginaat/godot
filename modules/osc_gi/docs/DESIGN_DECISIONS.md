@@ -233,6 +233,36 @@ Measured (Medium, 960x540): outdoor 55,371 of 55,378 blocks live with
 now 19,581; room 14,203, now 13,283. Against the path tracer: room 30.3
 dB, interior 40.2 dB (unchanged), outdoor 31.7 dB.
 
+## D15. No software tracing (Phase 10, 2026-11-30)
+
+What: OSC-GI keeps hardware ray queries for every ray. No distance-field
+or software BVH tracer is built. Debug view 5 (World Grid Hits) stays as
+the measurement for a later try.
+
+Why: a distance-field hit has no triangle, so it cannot find its
+on-surface entry (RESEARCH.md section 4); it can only read the world grid
+(D5). Debug view 5 lights every ray hit from the grid, with the hardware
+tracer's exact hits and visibility, so it is the best a software tracer
+could do. Against the path tracer (128 spp, 960x540, Medium):
+
+| View | Surface caches | Grid hits only |
+| --- | --- | --- |
+| room | 32.9 dB | 31.3 dB |
+| interior | 40.7 dB | 34.3 dB |
+| outdoor | 33.4 dB | 32.3 dB |
+| stress (MultiMesh) | 24.8 dB | 24.6 dB |
+| bleed | 33.6 dB | 32.5 dB |
+
+The loss is largest where light bounces more than once in closed rooms
+(interior, -6.4 dB): the grid's coarse cells mix light across corners. A
+real distance-field tracer adds its own errors on top (leaks through thin
+walls, missing thin geometry, no alpha test). The only time it saves is
+the secondary pass (0.08 to 0.25 ms at 1080p), and the tracer itself
+costs time. All GPUs that run the path tracer and DDGI here have
+hardware ray tracing; others keep SDFGI and VoxelGI. The fork's D3D12
+driver lacks ray tracing in the engine, not in hardware: the fix there is
+DXR in the driver (D7), not a software tracer.
+
 ## D7. Vulkan only at first (2026-11-30)
 
 The fork's D3D12 driver has no ray tracing (CUSTOM_BUILD.md, Known
