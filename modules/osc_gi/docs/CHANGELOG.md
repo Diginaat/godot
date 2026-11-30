@@ -1,5 +1,18 @@
 # OSC-GI changelog
 
+## 2026-11-30 (path tracer comparison)
+
+- Compared with the path tracer with 8 diffuse bounces: room 29.9 dB,
+  brightness 1.035; interior 40.4 dB, brightness 1.006 (BENCHMARKS.md).
+- The path tracer's diffuse bounce limit is a project setting,
+  `rendering/pathtracing/max_diffuse_bounces` (default 2).
+- OSC-GI marks covered pixels like DDGI (reflection alpha -1), so the
+  scene shader occludes the open sky's specular light indoors.
+- Ray tracing instances are gathered when OSC-GI is on (before, only for
+  DDGI and the path tracer, so OSC-GI got no geometry without DDGI).
+- Debug views Direct Light Only and Single Bounce; a race in the
+  secondary pass (direct light and bounce sum shared one slot) fixed.
+
 ## 2026-11-30 (Phase 5, part 1)
 
 - Bilinear resolve over the four entries around each pixel, and a

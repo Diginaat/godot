@@ -1,5 +1,34 @@
 # OSC-GI benchmarks
 
+## Against the path tracer (2026-11-30)
+
+The reference is the fork's path tracer with 8 diffuse bounces
+(`--pt=1 --spp=16 --bounces=8 --diffuse_bounces=8`), averaged over 128
+frames (2048 samples per pixel); OSC-GI averaged over 32 frames, and one
+frame as rendered. DDGI test project, 960x540, RTX 5070, Medium. PSNR on
+the tonemapped sRGB images; brightness is the mean linear luminance over
+the reference's.
+
+| View | OSC-GI (mean) | OSC-GI (one frame) | Brightness | No GI |
+| --- | --- | --- | --- | --- |
+| room | 29.9 dB | 29.4 dB | 1.035 | 23.6 dB (0.875) |
+| interior | 40.4 dB | 36.8 dB | 1.006 | 14.2 dB (3.672) |
+
+![Path tracer, OSC-GI mean, OSC-GI one frame, error x4](images/room_vs_pathtracer.png)
+
+The path tracer stopped every path after 2 diffuse bounces
+(`MAX_DIFFUSE_BOUNCES`), which made OSC-GI look 30% too bright in the
+room (23.3 dB): the 2-bounce image is not converged GI. The limit is now
+`rendering/pathtracing/max_diffuse_bounces` (default 2, unchanged). With
+OSC-GI limited to one bounce (debug view Single Bounce) its indirect
+light is 0.94x the path tracer's with 2 bounces.
+
+Remaining differences: a halo of indirect light around the emissive
+panels (about one entry wide), and the raster's direct light and shadow
+map edges (not OSC-GI: the direct light differs from the path tracer's
+by 2% in the interior and 19% in the room, including the open sky's
+specular light, which OSC-GI now occludes indoors as DDGI does).
+
 ## 2026-11-30, first version (Phase 5 build)
 
 RTX 5070, Vulkan, DDGI test project, commit after 5131347686 (bilinear

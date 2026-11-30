@@ -648,18 +648,23 @@ void main() {
 			}
 		}
 	}
+	// Debug view 3: no indirect light at all (full coverage, black), to
+	// compare the renderer's direct light with a path traced direct image.
+	if (params.debug_mode == 3u) {
+		debug = vec4(0.0, 0.0, 0.0, 1.0);
+	}
 	imageStore(pixel_entry, pixel, entries);
 	imageStore(pixel_weight, pixel, vec4(weights, 0.0, 0.0));
-	if (params.debug_mode != 0u) {
+	if (params.debug_mode >= 1u && params.debug_mode <= 3u) {
 		imageStore(ambient_image, pixel, debug);
-		imageStore(reflection_image, pixel, vec4(0.0));
+		imageStore(reflection_image, pixel, params.debug_mode == 3u ? vec4(0.0, 0.0, 0.0, -1.0) : vec4(0.0));
 	}
 }
 #endif
 
 #if defined(MODE_SECONDARY) || defined(MODE_PRIMARY)
 shared vec3 shared_light[64];
-shared float shared_distance[64];
+shared vec3 shared_direct;
 
 // Outgoing radiance of the secondary entry a ray hit, toward the ray's
 // origin. Requests the entry when it does not exist yet (it is updated
@@ -790,12 +795,16 @@ void main() {
 	vec3 albedo = entry_material[entry * 2u].rgb;
 	vec3 emission = entry_material[entry * 2u + 1u].rgb;
 	vec3 indirect = shared_light[0] / float(max(params.secondary_rays, 1u));
-	vec3 direct = texel == 0u ? osc_direct_irradiance(position.xyz, normal) : vec3(0.0);
+	if (params.debug_mode == 4u) {
+		indirect = vec3(0.0); // Debug: a single bounce, to compare with a 2-bounce path traced image.
+	}
+	// One thread traces the shadow rays; its result goes through its own
+	// shared slot, so it cannot overwrite the bounce sum others still read.
 	if (texel == 0u) {
-		shared_light[0] = direct;
+		shared_direct = osc_direct_irradiance(position.xyz, normal);
 	}
 	barrier();
-	direct = shared_light[0];
+	vec3 direct = shared_direct;
 	vec3 outgoing = emission + albedo * (direct / OSC_PI + indirect);
 
 	// Temporal blend toward the new estimate (paper section 3.3).
@@ -990,6 +999,9 @@ void main() {
 		}
 	}
 	imageStore(ambient_image, pixel, ambient);
-	imageStore(reflection_image, pixel, vec4(0.0));
+	// Alpha -1 (as DDGI): the scene shader scales the environment's specular
+	// light by this pixel's indirect light over the open environment's, so
+	// closed rooms do not reflect the open sky.
+	imageStore(reflection_image, pixel, ambient.a > 0.0 ? vec4(0.0, 0.0, 0.0, -1.0) : vec4(0.0));
 }
 #endif

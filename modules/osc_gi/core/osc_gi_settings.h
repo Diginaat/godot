@@ -112,7 +112,8 @@ public:
 		bool adaptive_quality = true;
 
 		// Debug view written into the GI buffers instead of indirect light:
-		// 0 off, 1 islands, 2 cache entries (dark where not allocated).
+		// 0 off, 1 islands, 2 cache entries (dark where not allocated), 3 direct
+		// light only (indirect forced to black, for comparisons).
 		uint32_t debug_view = 0;
 	};
 

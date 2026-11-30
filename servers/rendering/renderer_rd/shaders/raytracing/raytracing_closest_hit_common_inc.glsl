@@ -561,7 +561,13 @@ void shade_and_bounce(HitData h, MaterialResult m) {
 	ps.packed_bounces_flags = set_emissive_sampled(ps.packed_bounces_flags, false);
 
 	// Bounce limit check.
-	if (total_bounces >= RT_GET_MAX_BOUNCES() || diffuse_bounces >= MAX_DIFFUSE_BOUNCES) {
+	// rendering/pathtracing/max_diffuse_bounces; 2 unless raised for
+	// reference renders (more diffuse bounces converge to full GI).
+	uint max_diffuse_bounces = uint(get_rt_param(RT_PARAM_MAX_DIFFUSE_BOUNCES));
+	if (max_diffuse_bounces == 0u) {
+		max_diffuse_bounces = MAX_DIFFUSE_BOUNCES;
+	}
+	if (total_bounces >= RT_GET_MAX_BOUNCES() || diffuse_bounces >= max_diffuse_bounces) {
 		ps.packed_bounces_flags = set_path_terminated(ps.packed_bounces_flags);
 		path_pack(payload, ps);
 		return;

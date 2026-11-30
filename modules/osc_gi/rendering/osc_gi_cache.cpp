@@ -357,7 +357,7 @@ void OSCGICache::process(RenderDataRD *p_render_data, RenderSceneBuffersRD *p_re
 			rd->draw_command_end_label();
 		}
 
-		if (p_settings.debug_view == 0) {
+		if (p_settings.debug_view == 0 || p_settings.debug_view == 4) {
 			rd->draw_command_begin_label("OSC-GI Resolve");
 			bind(list, MODE_RESOLVE);
 			rd->compute_list_set_push_constant(list, &push, sizeof(push));

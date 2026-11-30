@@ -305,7 +305,10 @@ straight.
     (never reused), `RenderRaytracing::geometry_sources` (pushed next to
     every `geometry_data` entry), `_gi_provider_build_raytracing()` in
     `RenderForwardClusteredPT`, and the `free_resources()` call in
-    `~RenderForwardClustered()`. If upstream restructures the GI slot,
+    `~RenderForwardClustered()`, and `environment_get_osc_gi_enabled()` in
+    `cull.rt_enabled` (`renderer_scene_cull.cpp`). The path tracer's
+    `rendering/pathtracing/max_diffuse_bounces` (`RT_PARAM_MAX_DIFFUSE_BOUNCES`,
+    slot 10) is fork-specific too. If upstream restructures the GI slot,
     keep the provider call next to DDGI's. See
     [modules/osc_gi/AGENTS.md](modules/osc_gi/AGENTS.md).
   - The weather module (`modules/weather/`: wind, `Weather`, profiles, effects),

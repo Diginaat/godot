@@ -207,7 +207,9 @@ void OSCGIRenderer::process_view(RenderDataRD *p_render_data, const RID *p_norma
 	const uint32_t view_count = p_render_data->scene_data->view_count;
 
 	_ensure_gi_textures(rb);
-	if (p_raytracing == nullptr) {
+	// No scene to trace (no ray tracing, a mirror pass, or a view whose
+	// ray tracing state has no geometry yet): no indirect light this frame.
+	if (p_raytracing == nullptr || p_raytracing->tlas.is_null() || p_raytracing->geometry_buffer.is_null() || p_raytracing->material_buffer.is_null()) {
 		_clear_gi_textures(rb, view_count);
 		return;
 	}

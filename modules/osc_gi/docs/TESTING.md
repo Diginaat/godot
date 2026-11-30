@@ -69,6 +69,20 @@ magenta surfaces without islands, yellow rejected triangles. 2026-11-30
 (RTX 5070): none of them in the room and interior views; the checker
 lies flat and continuous on every island (docs/images).
 
+## Path tracer comparison
+
+The quality target is the path tracer, not DDGI. References:
+
+```
+bin\godot.windows.editor.x86_64.console.exe --rendering-driver vulkan --path misc\ddgi_test_project -- --view=room --gi=none --pt=1 --spp=16 --bounces=8 --diffuse_bounces=8 --anim=0 --res=960x540 --frames=120 --measure=128 --mean=pt8_ref_room.png
+bin\godot.windows.editor.x86_64.console.exe --rendering-driver vulkan --path misc\ddgi_test_project -- --view=room --gi=none --osc=1 --anim=0 --res=960x540 --frames=600 --measure=32 --mean=osc_room.png
+```
+
+Then PSNR, mean error and brightness ratio (BENCHMARKS.md has the
+results). `--diffuse_bounces=8` matters: the path tracer's default of 2
+diffuse bounces is not converged GI. Debug views 3 (direct light only)
+and 4 (single bounce) split the error into direct and indirect parts.
+
 ## Planned rendering tests
 
 Scenes in a test project (Phase 4 on): empty, Cornell box, thin walls

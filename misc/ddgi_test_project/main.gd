@@ -173,6 +173,9 @@ func _apply_args() -> void:
 	env.pathtracing_samples_per_pixel = int(args.get("spp", "2"))
 	if args.has("bounces"):
 		env.pathtracing_max_bounces = int(args["bounces"])
+	# --diffuse_bounces=N: path tracer diffuse bounce limit (default 2); 8 for references.
+	if args.has("diffuse_bounces"):
+		ProjectSettings.set_setting("rendering/pathtracing/max_diffuse_bounces", int(args["diffuse_bounces"]))
 	env.pathtracing_denoiser = int(args.get("denoiser", "0"))
 	if args.has("msaa"):
 		vp.msaa_3d = int(args["msaa"]) # 0 off, 1 2x, 2 4x, 3 8x.
