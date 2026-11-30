@@ -293,6 +293,10 @@ straight.
     `_trim_transfer_workers()` (upstream code; drop them if upstream
     frees staging memory itself). See
     [kb/project/vram-shrink-after-unload.md](kb/project/vram-shrink-after-unload.md).
+  - The OSC-GI module (`modules/osc_gi/`, in development) and its
+    `rendering/global_illumination/osc_gi/*` entries in
+    `doc/classes/ProjectSettings.xml`. See
+    [modules/osc_gi/AGENTS.md](modules/osc_gi/AGENTS.md).
   - The weather module (`modules/weather/`: wind, `Weather`, profiles, effects),
     the wind in `GrassField3D`'s default material and
     `PhysXCloth3D.use_global_wind`. See [WEATHER.md](WEATHER.md).

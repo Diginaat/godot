@@ -1,0 +1,13 @@
+# OSC-GI changelog
+
+## 2026-11-30
+
+- Module created on branch `dev-scgi` (from `dev` at `04212e1898`).
+- Research (papers, GI-1.0, Lumen, SHaRC, Unity Surface Cache GI,
+  world-space proxy) and architecture documents.
+- Project settings and quality presets, capability check.
+- Equal-area 8 x 8 hemisphere mapping, tangent frames, L2 SH irradiance.
+- CPU model of the block pool, cache keys and directory.
+- Surface island builder with triangle ID grids and both mappings.
+- Unit tests for all of the above (17 cases pass). Irradiance and SH
+  sums use exact per-texel integrals (texel centers were 3% too bright).

@@ -3230,6 +3230,66 @@
 			If [code]true[/code], renders [VoxelGI] and SDFGI ([member Environment.sdfgi_enabled]) buffers at halved resolution (e.g. 960×540 when the viewport size is 1920×1080). This improves performance significantly when VoxelGI or SDFGI is enabled, at the cost of artifacts that may be visible on polygon edges. The loss in quality becomes less noticeable as the viewport resolution increases. [LightmapGI] rendering is not affected by this setting.
 			[b]Note:[/b] This property is only read when the project starts. To set half-resolution GI at run-time, call [method RenderingServer.gi_set_use_half_resolution] instead.
 		</member>
+		<member name="rendering/global_illumination/osc_gi/adaptive_quality" type="bool" setter="" getter="" default="true">
+			If [code]true[/code], OSC-GI lowers its update rates and cache resolution to stay within [member rendering/global_illumination/osc_gi/gpu_time_budget_ms], changing slowly so quality does not jump from frame to frame. [b]Note:[/b] OSC-GI is in development and does not render yet (see [code]modules/osc_gi/docs[/code]).
+		</member>
+		<member name="rendering/global_illumination/osc_gi/custom_cache_lifetime_frames" type="int" setter="" getter="" default="64">
+			Frames a cache block may go unused before it is freed. Used only with the Custom quality.
+		</member>
+		<member name="rendering/global_illumination/osc_gi/custom_cache_memory_budget_mib" type="int" setter="" getter="" default="192">
+			Upper bound of the cache memory in MiB. When full, the least recently used blocks are freed. Used only with the Custom quality.
+		</member>
+		<member name="rendering/global_illumination/osc_gi/custom_diffuse_history" type="int" setter="" getter="" default="8">
+			Most frames of temporal accumulation for diffuse light. Lower values follow light changes faster but are noisier. Used only with the Custom quality.
+		</member>
+		<member name="rendering/global_illumination/osc_gi/custom_gi_distance" type="float" setter="" getter="" default="100.0">
+			Distance from the camera, in meters, within which cache entries are created. Beyond it, the world-space fallback or the environment provides indirect light. Used only with the Custom quality.
+		</member>
+		<member name="rendering/global_illumination/osc_gi/custom_glossy_history" type="int" setter="" getter="" default="3">
+			Most frames of temporal accumulation for glossy reflections, shorter than for diffuse light so reflections stay responsive. Used only with the Custom quality.
+		</member>
+		<member name="rendering/global_illumination/osc_gi/custom_invalidation_sensitivity" type="float" setter="" getter="" default="1.0">
+			How strongly light and geometry changes shorten the temporal history of the cache entries they affect. [code]0[/code] never shortens it. Used only with the Custom quality.
+		</member>
+		<member name="rendering/global_illumination/osc_gi/custom_primary_mip_bias" type="float" setter="" getter="" default="2.5">
+			Size of the cache entries on visible surfaces relative to the screen: an entry covers about 2 to the power of this value pixels per side. Lower is sharper and costs more. Used only with the Custom quality.
+		</member>
+		<member name="rendering/global_illumination/osc_gi/custom_reflection_roughness_threshold" type="float" setter="" getter="" default="0.2">
+			Below this roughness, reflections trace dedicated rays (when [member rendering/global_illumination/osc_gi/sharp_reflections] is on); above it, they are taken from the cached light at the surface. Used only with the Custom quality.
+		</member>
+		<member name="rendering/global_illumination/osc_gi/custom_secondary_rays" type="int" setter="" getter="" default="32">
+			Rays traced per updated cache entry on surfaces that rays hit, to gather bounce light. Used only with the Custom quality.
+		</member>
+		<member name="rendering/global_illumination/osc_gi/custom_secondary_surface_size" type="float" setter="" getter="" default="0.3">
+			Side length, in meters, of a cache entry on surfaces that rays hit. Used only with the Custom quality.
+		</member>
+		<member name="rendering/global_illumination/osc_gi/custom_spatial_filter_radius" type="int" setter="" getter="" default="3">
+			Radius, in cache entries, of the spatial filter that smooths the caches within each surface island. Used only with the Custom quality.
+		</member>
+		<member name="rendering/global_illumination/osc_gi/diffuse" type="bool" setter="" getter="" default="true">
+			If [code]true[/code], OSC-GI provides diffuse indirect light.
+		</member>
+		<member name="rendering/global_illumination/osc_gi/emissive_lighting" type="bool" setter="" getter="" default="true">
+			If [code]true[/code], emissive materials light their surroundings through OSC-GI.
+		</member>
+		<member name="rendering/global_illumination/osc_gi/enabled" type="bool" setter="" getter="" default="false">
+			If [code]true[/code], OSC-GI (on-surface radiance cache global illumination) is used where it is supported: Forward+ on Vulkan with ray queries. Elsewhere the other global illumination methods are used. [b]Note:[/b] OSC-GI is in development and does not render yet.
+		</member>
+		<member name="rendering/global_illumination/osc_gi/glossy_reflections" type="bool" setter="" getter="" default="true">
+			If [code]true[/code], rough and moderately glossy surfaces take their reflections from OSC-GI's cached light. The Low quality turns this off.
+		</member>
+		<member name="rendering/global_illumination/osc_gi/gpu_time_budget_ms" type="float" setter="" getter="" default="0.0">
+			GPU time per frame that OSC-GI aims to stay within, in milliseconds. [code]0[/code] means no time target: only the ray and update budgets of the quality apply.
+		</member>
+		<member name="rendering/global_illumination/osc_gi/quality" type="int" setter="" getter="" default="1">
+			Quality preset of OSC-GI: Low, Medium, High, Ultra, or Custom, which uses the [code]custom_*[/code] settings. Higher presets use smaller cache entries, more rays, more memory and reach farther.
+		</member>
+		<member name="rendering/global_illumination/osc_gi/sharp_reflections" type="bool" setter="" getter="" default="false">
+			If [code]true[/code], smooth surfaces trace dedicated reflection rays that read OSC-GI's cached light where they hit. Used by the High, Ultra and Custom qualities.
+		</member>
+		<member name="rendering/global_illumination/osc_gi/world_space_fallback" type="bool" setter="" getter="" default="true">
+			If [code]true[/code], a coarse world-space light cache answers where no surface cache entry exists yet, beyond the GI distance, and on fine geometry such as foliage.
+		</member>
 		<member name="rendering/global_illumination/reflections/ddgi_overrides_probe_ambient" type="bool" setter="" getter="" default="true">
 			If [code]true[/code], surfaces that DDGI covers keep the DDGI indirect light inside a [ReflectionProbe] whose [member ReflectionProbe.ambient_mode] is Environment, instead of the probe's blurred cubemap. DDGI follows light changes and is occluded per probe, so this keeps interiors dark where they are dark. If [code]false[/code], the probe's ambient light replaces DDGI inside the probe, as it replaces SDFGI and VoxelGI. Has no effect without DDGI. Forward+ only.
 		</member>

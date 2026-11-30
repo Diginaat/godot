@@ -1,5 +1,14 @@
 # Update log
 
+## 2026-11-30 (OSC-GI foundation)
+
+* **Added**: [OSC-GI](/osc-gi/) section: [overview](/osc-gi/overview.md),
+  [world-space fallback proposal](/osc-gi/world-space-fallback.md) and
+  [Unity Surface Cache GI](/osc-gi/unity-surface-cache-gi.md). The
+  module's research, architecture and decisions D1 to D7 are in
+  `modules/osc_gi/docs`. CPU foundation built and unit tested; nothing
+  renders yet.
+
 ## 2026-11-29 (DDGI flicker at Low quality, stability research part 2)
 
 * **Added**: [Low preset flicker](/ddgi/findings/low-quality-ray-noise.md):

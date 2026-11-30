@@ -23,6 +23,7 @@ what doesn't fit a runbook: research, findings, decisions and ideas.
 
 * [Project](/project/) - the fork, branches, workflow
 * [DDGI](/ddgi/) - the probe GI system: state, findings, improvement ideas
+* [OSC-GI](/osc-gi/) - on-surface radiance cache GI module (in development)
 * [Reflections](/reflections/) - reflection probes with DDGI, planar reflections
 * [XeGTAO](/xegtao/) - screen-space ambient occlusion on the Environment
 * [Research](/research/) - papers and talks read, with what they mean for this fork

@@ -22,6 +22,11 @@ The built-in level streamer (`modules/level_streaming/`) is described in
 [docs/level-streaming.md](docs/level-streaming.md), with its acceptance
 test. Run that test after changing the module or the export hook.
 
+OSC-GI, the on-surface radiance cache GI (`modules/osc_gi/`, in
+development), has its own rules in
+[modules/osc_gi/AGENTS.md](modules/osc_gi/AGENTS.md) and docs in
+[modules/osc_gi/docs](modules/osc_gi/docs/README.md). Read both first.
+
 GPU-driven renderer work (Forward+ modernization) is tracked in
 [docs/renderer/MEMORY.md](docs/renderer/MEMORY.md): current phase, next step,
 links to the architecture audit, roadmap and benchmarks. Read it before
