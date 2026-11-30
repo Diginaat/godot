@@ -1,7 +1,7 @@
 ---
 type: Research
 title: Stable, flicker-free DDGI - what the literature suggests and what this fork already has
-description: Web research of 2026-11-27 on temporal stability of probe GI (RTXGI, the 2021 production DDGI paper, DDGI resampling, GI-1.0, adaptive hysteresis), checked against ddgi_update.glsl. Most techniques are already in; perceptual irradiance encoding is the main one missing.
+description: Web research of 2026-11-27 and 2026-11-29 on temporal stability of probe GI (RTXGI, the production DDGI paper, resampling, GI-1.0, adaptive hysteresis), checked against the shaders. Missing - perceptual encoding, a per-update brightness clamp, enough rays at Low, shadow-aware light selection at probe hits.
 tags: [ddgi, flicker, stability, research, proposals]
 status: draft
 sources:
@@ -26,6 +26,15 @@ sources:
   - id: giathome
     title: jglrxavpok, We have GI at home (2025, a GI-1.0 style reimplementation)
     url: https://jglrxavpok.github.io/2025/03/18/gi-at-home.html
+  - id: rtxgi-blend
+    title: RTXGI-DDGI SDK, ProbeBlendingCS.hlsl and DDGIVolume.h
+    url: https://github.com/NVIDIAGameWorks/RTXGI-DDGI/blob/main/rtxgi-sdk/shaders/ddgi/ProbeBlendingCS.hlsl
+  - id: rotation-pr
+    title: ZihanWG/VulkanEngine pull request 88 (rotated probe rays, hobby engine)
+    url: https://github.com/ZihanWG/VulkanEngine/pull/88
+  - id: regir
+    title: Boksansky, Jukarainen, Wyman, Rendering Many Lights with Grid-Based Reservoirs, Ray Tracing Gems II (2021)
+    url: https://research.nvidia.com/labs/rtr/publication/boksansky2021rendering
 generated: { by: claude_code/claude-opus-5-5, at: 2026-11-27T00:00:00Z }
 ---
 
@@ -88,3 +97,56 @@ moving lamp's trailing light ([moving light](/ddgi/findings/moving-light-trailin
    ([finding](/ddgi/findings/near-field-camera-spots.md)). With DLSS Ray
    Reconstruction or TAA already accumulating, a second history needs a
    clear failing case first.
+
+# Second pass (2026-11-29): noise sources in the inputs
+
+The first pass looked at the blend. This one looked at what goes into it,
+after the Low preset was measured at about 2.7x the flicker of Medium to
+Ultra ([finding](/ddgi/findings/low-quality-ray-noise.md)). Sources:
+RTXGI-DDGI `DDGIVolume.h` and `ProbeBlendingCS.hlsl` (read in full), a
+hobby engine's rotated-ray measurements (VulkanEngine pull request 88).
+
+| Source of noise | Here | RTXGI / literature |
+| --- | --- | --- |
+| Rays per probe | Low 64, Medium 128, High 192, Ultra 256 | Default 256 |
+| Fixed rays (not blended) | A quarter: 16 of 64 at Low | 32 of 256 (an eighth) |
+| Per-update change of a texel | Noise-aware hysteresis, change confirmed twice | Also a hard clamp: if the luminance of the change is above `probeBrightnessThreshold` (0.10, gamma space), the change is multiplied by 0.25 |
+| Big changes | Hysteresis down to 0.4 on a confirmed change | Hysteresis minus 0.75 when the max color change is above `probeIrradianceThreshold` (0.25); darkening always moves at least 1/1024 |
+| Encoding | Linear | Gamma 5 (`probeIrradianceEncodingGamma`) |
+| Distance (visibility) blend | Same hysteresis as irradiance, no noise term | Same: one hysteresis, no clamp, lobe exponent 50 |
+| Light at a ray hit | One light picked by unshadowed weight (`lights_evaluate_direct_lighting`, RIS), plus specular | Not covered; ReGIR (grid of light reservoirs) is the many-light answer |
+
+New candidates, by value for cost (1 and 2 tried):
+
+1. **Steadier Low preset** (trivial). Done 2026-11-29: 128 rays x 512
+   probes per frame, as steady as Medium at Low's cost
+   ([finding](/ddgi/findings/low-quality-ray-noise.md)). Fixed rays at
+   an eighth not tried.
+2. **Brightness clamp of each update** (small, `ddgi_update.glsl`). Scale
+   a texel's change down when its luminance jumps more than a threshold
+   in one update, as RTXGI does. Targets single bright rays (a sunlit
+   patch seen from a dark room) that the firefly clamp and the
+   confirmation rule let through. Risk: slower response to real changes;
+   the confirmed-change path must bypass it. Pair it with the perceptual
+   encoding above, since RTXGI's threshold is in gamma space. Done
+   2026-11-30 for Low and Custom: threshold 0.10 in gamma-5 luminance,
+   skipped for young texels, confirmed changes and fixed-ray gradients;
+   Low `flicker_std` 0.031 to 0.028
+   ([finding](/ddgi/findings/low-quality-ray-noise.md)). Response time
+   and the clamp at Medium not measured.
+3. **Shadow-aware light selection at probe hits** (medium). In an interior
+   lit by the sun through a window, most hits pick the sun by its
+   unshadowed weight and find it shadowed: little light per ray and high
+   variance. Options: always sample the directional light plus one picked
+   light, or a per-probe (or ReGIR grid cell) record of which lights were
+   visible last update, used as the selection weight. Measure with a
+   room that has the sun and a few omni lights.
+4. **Diffuse-only light at probe hits** (small). The probe hit adds the
+   specular term toward the probe; a glossy surface then sends a
+   direction-dependent highlight into one probe texel. Diffuse probes
+   don't need it. Check the energy change first (`mean_linear`).
+5. **Noise-aware distance blend** (small). The visibility moments use the
+   plain hysteresis; at Low, 48 rays with a cos^50 lobe leave few rays per
+   texel, and a noisy mean distance makes the Chebyshev test flip, which
+   shows as light leaking on and off. Use the same noise rule as the
+   irradiance texels, or a higher hysteresis for distance.

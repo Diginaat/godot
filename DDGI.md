@@ -113,7 +113,7 @@ Project settings (`rendering/global_illumination/ddgi/`):
 
 | Setting | Meaning |
 | --- | --- |
-| `quality` | Preset: Low 64 rays / 1024 probes per frame / 6x6 irradiance / 12x12 distance; Medium 128 / 2048 / 6 / 14; High 192 / 4096 / 8 / 14; Ultra 256 / 8192 / 8 / 16; Custom |
+| `quality` | Preset: Low 128 rays / 512 probes per frame / 6x6 irradiance / 12x12 distance (was 64 / 1024 until 2026-11-29); Medium 128 / 2048 / 6 / 14; High 192 / 4096 / 8 / 14; Ultra 256 / 8192 / 8 / 16; Custom |
 | `custom_*` | The four workload values for Custom |
 | `gpu_time_budget_ms` | Optional: lower the probes traced per frame to stay within this GPU time |
 | `light_transition_time` | 0.2 s (at 60 fps): how long surfaces take to fade to a probe's new light |
