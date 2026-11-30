@@ -34,7 +34,7 @@
 
 #include "../core/osc_gi_capabilities.h"
 #include "../core/osc_gi_settings.h"
-#include "modules/osc_gi/shaders/osc_gi_visibility.glsl.gen.h"
+#include "osc_gi_cache.h"
 #include "osc_gi_gpu_scene.h"
 #include "osc_gi_island_cache.h"
 
@@ -46,10 +46,9 @@
 // Decides per view whether OSC-GI is on (project setting,
 // Environment.osc_gi_enabled, device support), keeps per-view state for
 // the views where it is on and frees it where it is off, and keeps the
-// islands of the visible meshes (CPU cache, GPU copy). It takes a view's
-// indirect light only for the debug views (rendering/global_illumination/
-// osc_gi/debug_view) until the caches render light (Phase 4): otherwise
-// begin_view() returns false and the other GI methods keep working.
+// islands of the visible meshes (CPU cache, GPU copy), and runs the
+// radiance caches (OSCGICache), which write the view's indirect light (or
+// a debug view, rendering/global_illumination/osc_gi/debug_view).
 //
 // Threading: every method runs on the render thread. The statistics are
 // written there and only read for logs and tests.
@@ -97,14 +96,12 @@ private:
 	uint32_t last_enabled_frame = 0;
 
 	OSCGIGPUScene gpu_scene;
-	// Created on the first view, freed in free_resources() while the device
-	// still exists (the provider itself outlives the renderer).
-	OscGiVisibilityShaderRD *visibility_shader = nullptr;
-	RID visibility_shader_version;
-	RID visibility_pipeline;
-	bool shaders_ready = false;
+	// GPU resources are created on the first view and freed in
+	// free_resources() while the device still exists (the provider itself
+	// outlives the renderer).
+	OSCGICache cache;
+	uint32_t cache_budget_mib = 0;
 
-	bool _ensure_shaders();
 	void _ensure_gi_textures(RenderSceneBuffersRD *p_render_buffers);
 	void _clear_gi_textures(RenderSceneBuffersRD *p_render_buffers, uint32_t p_view_count);
 

@@ -45,6 +45,7 @@ struct RenderGIRaytracingSceneRD {
 		uint64_t instance_serial = 0; // RenderGeometryInstanceBase::serial; 0 for procedural and MultiMesh geometry.
 		RID mesh;
 		uint32_t surface = 0;
+		float world_scale = 1.0; // Largest axis scale of the instance transform (mesh units to world units).
 	};
 
 	RID tlas;
@@ -53,6 +54,17 @@ struct RenderGIRaytracingSceneRD {
 	RID light_buffer; // RT_LightData.
 	uint32_t geometry_count = 0;
 	const LocalVector<GeometrySource> *geometry_sources = nullptr;
+
+	// The scene's lights in RenderRaytracing's RT_LightData layout (80 bytes
+	// each), gathered for this view.
+	const void *lights = nullptr;
+	uint32_t light_count = 0;
+	uint32_t light_stride = 0;
+
+	// The environment sky's radiance as a 2D octahedral map (null without a
+	// sky background), and its border (uv = oct * (1 - 2 border) + border).
+	RID sky_radiance;
+	float sky_border = 0.0;
 };
 
 // A global illumination method that lives outside the renderer (in a

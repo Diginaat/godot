@@ -3,8 +3,8 @@
 Last updated 2026-11-30. Branch `dev-scgi`, started from `dev` at
 `04212e1898`.
 
-OSC-GI renders nothing yet. What exists is the CPU foundation and the
-renderer hook the GPU passes will use.
+OSC-GI renders multi-bounce diffuse light (first version, 2026-11-30):
+noisy, nearest-entry resolve, no spatial filter yet. See the table.
 
 | Area | State | Where | Tested |
 | --- | --- | --- | --- |
@@ -27,9 +27,12 @@ renderer hook the GPU passes will use.
 | Visibility by ray query (pixel -> surface, triangle, barycentrics, island coordinate) | Built (Phase 3) | `shaders/osc_gi_visibility.glsl` | Debug views |
 | Debug views: islands, mip 0 entries, triangles (`osc_gi/debug_view`) | Built (Phase 3) | `rendering/osc_gi_renderer.cpp` | Screenshots in docs/images |
 | Instance serials, TLAS geometry sources, RT scene handed to the provider | Built (Phase 3) | `renderer_geometry_instance.*`, `render_raytracing.*`, `render_forward_clustered_pt.cpp` | Debug views |
-| GPU hash table, allocation, eviction | Planned, Phase 3 | - | - |
-| Visibility, primary and secondary updates | Planned, Phase 4 | - | - |
-| Multi-bounce, temporal and spatial filters | Planned, Phase 5 | - | - |
+| GPU hash table (rebuilt each frame), block pool with free list, allocation from pixels and rays, eviction after the lifetime, update lists with the paper's rotating quarter | Built (Phase 3) | `shaders/osc_gi_cache.glsl` (EVICT, CLAMP, VISIBILITY), `rendering/osc_gi_cache.*` | Test project screenshots |
+| Secondary entries: direct light from the scene's lights with shadow rays, cosine bounce rays into other secondary entries, emission and albedo from the material table (no textures yet), scratch + commit (no read-write race) | Built (Phase 4) | MODE_SECONDARY, MODE_COMMIT | Test project screenshots |
+| Primary entries: one jittered ray per direction texel, radiance from secondary entries or the sky, temporal blend, SH with exact texel integrals | Built (Phase 4) | MODE_PRIMARY | Test project screenshots |
+| Resolve: SH irradiance of the pixel's entry with its own normal | Built (Phase 4), nearest entry only | MODE_RESOLVE | Test project screenshots |
+| Multi-bounce | Built (secondary entries sample each other) | MODE_SECONDARY | - |
+| Spatial filter, trilinear resolve, parallax correction | Planned, Phase 5 | - | - |
 | ReSTIR DI, emissive sampling | Planned, Phase 6 | - | - |
 | Reflections | Planned, Phase 7 | - | - |
 | World-space fallback | Proposed (D5) | DESIGN_DECISIONS.md | - |
@@ -39,7 +42,9 @@ renderer hook the GPU passes will use.
 No performance or image-quality numbers exist yet: BENCHMARKS.md lists
 what will be measured.
 
-Next step: the GPU hash table and block allocator driven by the
-visibility pass, then the cache updates (Phase 4).
+Next step: Phase 5, the spatial filter in cache space and the trilinear
+resolve, to remove the grain; then textured albedo at secondary hits.
 
-![Mip 0 entries per island](images/debug_entries_interior.png)
+| OSC-GI (first version) | DDGI |
+| --- | --- |
+| ![OSC-GI](images/room_osc.png) | ![DDGI](images/room_ddgi.png) |

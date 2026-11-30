@@ -3266,6 +3266,9 @@
 		<member name="rendering/global_illumination/osc_gi/custom_spatial_filter_radius" type="int" setter="" getter="" default="3">
 			Radius, in cache entries, of the spatial filter that smooths the caches within each surface island. Used only with the Custom quality.
 		</member>
+		<member name="rendering/global_illumination/osc_gi/debug_view" type="int" setter="" getter="" default="0">
+			Shows OSC-GI's cache layout instead of its indirect light: [b]Islands[/b] colors each surface island, [b]Cache Entries[/b] colors each cache entry (dark where none could be allocated). Red marks pixels whose surface the ray tracing scene does not contain; magenta marks surfaces without islands yet.
+		</member>
 		<member name="rendering/global_illumination/osc_gi/diffuse" type="bool" setter="" getter="" default="true">
 			If [code]true[/code], OSC-GI provides diffuse indirect light.
 		</member>

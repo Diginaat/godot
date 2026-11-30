@@ -1,0 +1,363 @@
+/**************************************************************************/
+/*  osc_gi_cache.cpp                                                      */
+/**************************************************************************/
+/*                         This file is part of:                          */
+/*                             GODOT ENGINE                               */
+/*                        https://godotengine.org                         */
+/**************************************************************************/
+/* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
+/* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
+/*                                                                        */
+/* Permission is hereby granted, free of charge, to any person obtaining  */
+/* a copy of this software and associated documentation files (the       */
+/* "Software"), to deal in the Software without restriction, including    */
+/* without limitation the rights to use, copy, modify, merge, publish,    */
+/* distribute, sublicense, and/or sell copies of the Software, and to     */
+/* permit persons to whom the Software is furnished to do so, subject to  */
+/* the following conditions:                                              */
+/*                                                                        */
+/* The above copyright notice and this permission notice shall be         */
+/* included in all copies or substantial portions of the Software.        */
+/*                                                                        */
+/* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,        */
+/* EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF     */
+/* MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. */
+/* IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY   */
+/* CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,   */
+/* TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE      */
+/* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
+/**************************************************************************/
+
+#ifdef RD_ENABLED
+
+#include "osc_gi_cache.h"
+
+#include "../core/radiance_hemisphere.h"
+
+#include "servers/rendering/renderer_rd/environment/gi.h"
+#include "servers/rendering/renderer_rd/forward_clustered/render_raytracing.h"
+#include "servers/rendering/renderer_rd/renderer_scene_render_rd.h"
+#include "servers/rendering/renderer_rd/storage_rd/material_storage.h"
+#include "servers/rendering/renderer_rd/storage_rd/render_data_rd.h"
+#include "servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.h"
+#include "servers/rendering/renderer_rd/storage_rd/texture_storage.h"
+#include "servers/rendering/renderer_rd/uniform_set_cache_rd.h"
+
+#include "core/math/math_funcs_binary.h"
+
+using namespace RendererSceneRenderImplementation;
+
+// The shader reads RenderRaytracing's records by word offset; these pin the
+// offsets it uses (osc_fetch_triangle(), material reads).
+static_assert(offsetof(RT_GeometryData, vertex_buffer_address) == 0, "OSC-GI reads vertex_buffer_address at word 0.");
+static_assert(offsetof(RT_GeometryData, index_buffer_address) == 16, "OSC-GI reads index_buffer_address at word 4.");
+static_assert(offsetof(RT_GeometryData, position_stride) == 28, "OSC-GI reads position_stride at word 7.");
+static_assert(offsetof(RT_GeometryData, index_format) == 60, "OSC-GI reads index_format at word 15.");
+static_assert(offsetof(RT_GeometryData, flags) == 68, "OSC-GI reads flags at word 17.");
+static_assert(sizeof(RT_GeometryData) == 128, "OSC-GI reads 32 words per geometry.");
+static_assert(offsetof(RT_MaterialData, albedo_color) == 16, "OSC-GI reads albedo_color at word 4.");
+static_assert(offsetof(RT_MaterialData, emission_color) == 32, "OSC-GI reads emission_color at word 8.");
+static_assert(offsetof(RT_MaterialData, emission_strength) == 44, "OSC-GI reads emission_strength at word 11.");
+static_assert(sizeof(RT_MaterialData) == 96, "OSC-GI reads 24 words per material.");
+static_assert(sizeof(RT_LightData) == 80, "OSC-GI reads 20 floats per light.");
+
+static constexpr uint32_t MAX_LIGHTS = RT_LIGHTS_MAX;
+static constexpr uint32_t COUNTER_COUNT = 8;
+
+bool OSCGICache::_create_shader() {
+	if (shader != nullptr) {
+		return true;
+	}
+	shader = memnew(OscGiCacheShaderRD);
+	Vector<String> modes;
+	modes.push_back("\n#define MODE_EVICT\n");
+	modes.push_back("\n#define MODE_CLAMP\n");
+	modes.push_back("\n#define MODE_VISIBILITY\n");
+	modes.push_back("\n#define MODE_SECONDARY\n");
+	modes.push_back("\n#define MODE_COMMIT\n");
+	modes.push_back("\n#define MODE_PRIMARY\n");
+	modes.push_back("\n#define MODE_RESOLVE\n");
+	shader->initialize(modes);
+	shader_version = shader->version_create();
+	for (int i = 0; i < MODE_MAX; i++) {
+		const RID s = shader->version_get_shader(shader_version, i);
+		ERR_FAIL_COND_V_MSG(s.is_null(), false, vformat("OSC-GI: cache shader variant %d failed to compile.", i));
+		pipelines[i] = RD::get_singleton()->compute_pipeline_create(s);
+	}
+	return true;
+}
+
+void OSCGICache::_create_buffers() {
+	RD *rd = RD::get_singleton();
+	const uint32_t entries = block_capacity * 4;
+	auto zeroed = [rd](uint32_t p_bytes, uint32_t p_usage = 0) {
+		const RID buffer = rd->storage_buffer_create(p_bytes, {}, p_usage);
+		rd->buffer_clear(buffer, 0, p_bytes);
+		return buffer;
+	};
+	table = zeroed(table_size * 4);
+	block_meta = zeroed(block_capacity * 16);
+	update_list = zeroed((max_primary_updates + max_secondary_updates) * 4);
+	dispatch_args = zeroed(6 * 4, RD::STORAGE_BUFFER_USAGE_DISPATCH_INDIRECT);
+	entry_surface = zeroed(entries * 2 * 16);
+	entry_radiance = zeroed(entries * 64 * 8);
+	entry_scratch = zeroed(max_secondary_updates * SCRATCH_ENTRY_BYTES);
+	entry_sh = zeroed(entries * 9 * 16);
+	entry_material = zeroed(entries * 2 * 16);
+	lights = zeroed(MAX_LIGHTS * sizeof(RT_LightData));
+
+	// Every block starts free.
+	LocalVector<uint32_t> free_blocks;
+	free_blocks.resize(block_capacity);
+	for (uint32_t i = 0; i < block_capacity; i++) {
+		free_blocks[i] = block_capacity - 1 - i;
+	}
+	free_list = rd->storage_buffer_create(block_capacity * 4, Span<uint8_t>(reinterpret_cast<const uint8_t *>(free_blocks.ptr()), block_capacity * 4));
+	uint32_t counter_values[COUNTER_COUNT] = { block_capacity };
+	counters = rd->storage_buffer_create(sizeof(counter_values), Span<uint8_t>(reinterpret_cast<const uint8_t *>(counter_values), sizeof(counter_values)));
+
+	// The exact texel integrals (core/radiance_hemisphere.h): mean direction
+	// per texel, then the mean SH basis as 3 vec4 per texel.
+	const OSCGI::HemisphereTexelIntegrals &integrals = OSCGI::hemisphere_texel_integrals();
+	LocalVector<float> tables;
+	tables.resize((64 + 192) * 4);
+	for (uint32_t t = 0; t < 64; t++) {
+		tables[t * 4 + 0] = integrals.mean_direction[t].x;
+		tables[t * 4 + 1] = integrals.mean_direction[t].y;
+		tables[t * 4 + 2] = integrals.mean_direction[t].z;
+		tables[t * 4 + 3] = 0.0f;
+		for (uint32_t k = 0; k < 12; k++) {
+			tables[(64 + t * 3) * 4 + k] = k < OSCGI::SH_COEFFICIENTS ? integrals.mean_sh[t][k] : 0.0f;
+		}
+	}
+	hemisphere_tables = rd->uniform_buffer_create(tables.size() * sizeof(float), Span<uint8_t>(reinterpret_cast<const uint8_t *>(tables.ptr()), tables.size() * sizeof(float)));
+	frame_params = rd->uniform_buffer_create(sizeof(FrameParams));
+
+	statistics.block_capacity = block_capacity;
+	statistics.memory_bytes = uint64_t(block_capacity) * BLOCK_BYTES + uint64_t(table_size - block_capacity * 2) * 4 + uint64_t(max_secondary_updates) * SCRATCH_ENTRY_BYTES;
+}
+
+bool OSCGICache::initialize(uint64_t p_budget_bytes) {
+	free();
+	if (!_create_shader()) {
+		return false;
+	}
+	// Room for the scratch buffer first, then whole blocks.
+	max_primary_updates = 32768;
+	max_secondary_updates = 16384;
+	const uint64_t scratch = uint64_t(max_secondary_updates) * SCRATCH_ENTRY_BYTES;
+	const uint64_t for_blocks = p_budget_bytes > scratch ? p_budget_bytes - scratch : 0;
+	block_capacity = uint32_t(CLAMP(for_blocks / BLOCK_BYTES, uint64_t(1024), uint64_t(1u << 22)));
+	table_size = Math::next_power_of_2(block_capacity * 2);
+	_create_buffers();
+	print_verbose(vformat("OSC-GI: cache of %d blocks (%d entries), %.1f MiB.", block_capacity, block_capacity * 4, double(statistics.memory_bytes) / (1024.0 * 1024.0)));
+	return true;
+}
+
+void OSCGICache::free() {
+	RD *rd = RD::get_singleton();
+	for (RID *buffer : { &table, &block_meta, &free_list, &counters, &update_list, &dispatch_args, &entry_surface, &entry_radiance, &entry_scratch, &entry_sh, &entry_material, &hemisphere_tables, &lights, &frame_params }) {
+		if (buffer->is_valid() && rd) {
+			rd->free_rid(*buffer);
+		}
+		*buffer = RID();
+	}
+	if (shader != nullptr && rd) {
+		shader->version_free(shader_version); // Frees the pipelines too.
+		memdelete(shader);
+	}
+	shader = nullptr;
+	shader_version = RID();
+	for (RID &pipeline : pipelines) {
+		pipeline = RID();
+	}
+	block_capacity = 0;
+	statistics = Statistics();
+}
+
+void OSCGICache::process(RenderDataRD *p_render_data, RenderSceneBuffersRD *p_render_buffers, const RID *p_normal_roughness_slices, const RenderGIRaytracingSceneRD &p_raytracing, const OSCGIGPUScene &p_scene, const OSCGISettings::Values &p_settings, uint32_t p_frame) {
+	ERR_FAIL_COND(!is_initialized());
+	RD *rd = RD::get_singleton();
+	RendererSceneRenderRD *scene_render = RendererSceneRenderRD::get_singleton();
+	const RenderSceneDataRD *scene_data = p_render_data->scene_data;
+	const uint32_t view_count = scene_data->view_count;
+	const Size2i size = p_render_buffers->get_internal_size();
+
+	// Per-view outputs: the pixel -> entry image lives in the view's buffers.
+	static const StringName scope = SNAME("osc_gi");
+	static const StringName pixel_entry_name = SNAME("pixel_entry");
+	if (p_render_buffers->has_texture(scope, pixel_entry_name)) {
+		const RD::TextureFormat f = p_render_buffers->get_texture_format(scope, pixel_entry_name);
+		if (f.width != uint32_t(size.x) || f.height != uint32_t(size.y)) {
+			p_render_buffers->clear_context(scope);
+		}
+	}
+	if (!p_render_buffers->has_texture(scope, pixel_entry_name)) {
+		p_render_buffers->create_texture(scope, pixel_entry_name, RD::DATA_FORMAT_R32_UINT, RD::TEXTURE_USAGE_STORAGE_BIT, RD::TEXTURE_SAMPLES_1, size);
+	}
+
+	// Frame parameters.
+	FrameParams fp = {};
+	const Vector3 camera = scene_data->cam_transform.origin;
+	fp.camera_position[0] = camera.x;
+	fp.camera_position[1] = camera.y;
+	fp.camera_position[2] = camera.z;
+	fp.camera_position[3] = p_settings.gi_distance;
+	RID sky_texture;
+	const RID environment = p_render_data->environment;
+	if (p_raytracing.sky_radiance.is_valid()) {
+		sky_texture = p_raytracing.sky_radiance;
+		fp.sky[0] = p_raytracing.sky_border;
+		fp.sky[1] = 1.0f - p_raytracing.sky_border * 2.0f;
+		fp.sky[2] = scene_render->environment_get_bg_energy_multiplier(environment);
+		fp.sky[3] = 2.0f; // A blurred level: one texel per direction texel is enough.
+		fp.miss_color[3] = 1.0f;
+	} else if (environment.is_valid() && scene_render->environment_get_background(environment) == RSE::ENV_BG_COLOR) {
+		const Color c = scene_render->environment_get_bg_color(environment).srgb_to_linear() * scene_render->environment_get_bg_energy_multiplier(environment);
+		fp.miss_color[0] = c.r;
+		fp.miss_color[1] = c.g;
+		fp.miss_color[2] = c.b;
+	}
+	if (sky_texture.is_null()) {
+		sky_texture = RendererRD::TextureStorage::get_singleton()->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_BLACK);
+	}
+	fp.frame = p_frame;
+	fp.block_capacity = block_capacity;
+	fp.table_mask = table_size - 1;
+	fp.lifetime = p_settings.cache_lifetime_frames;
+	fp.max_primary_updates = max_primary_updates;
+	fp.max_secondary_updates = max_secondary_updates;
+	fp.light_count = MIN(p_raytracing.light_count, MAX_LIGHTS);
+	fp.secondary_rays = MIN(p_settings.secondary_rays, 64u);
+	fp.diffuse_history = float(p_settings.diffuse_history);
+	fp.primary_mip_bias = p_settings.primary_mip_bias;
+	fp.secondary_size = p_settings.secondary_surface_size;
+	// Radians per pixel: the vertical field of view over the height.
+	const Projection &projection = scene_data->cam_projection;
+	fp.pixel_angle = 2.0f / (MAX(Math::abs(projection.columns[1][1]), 1e-6f) * float(MAX(size.y, 1)));
+	fp.debug_mode = p_settings.debug_view;
+	fp.geometry_count = p_raytracing.geometry_count;
+	rd->buffer_update(frame_params, 0, sizeof(FrameParams), &fp);
+	if (fp.light_count > 0 && p_raytracing.lights != nullptr) {
+		rd->buffer_update(lights, 0, fp.light_count * sizeof(RT_LightData), p_raytracing.lights);
+	}
+
+	// Per-frame resets: the table is rebuilt from the live blocks; the
+	// update counts and the statistics counters start at zero (the free
+	// count, counter 0, carries over).
+	rd->buffer_clear(table, 0, table_size * 4);
+	rd->buffer_clear(dispatch_args, 0, 6 * 4);
+	rd->buffer_clear(counters, 4, (COUNTER_COUNT - 1) * 4);
+
+	const RID linear_sampler = RendererRD::MaterialStorage::get_singleton()->sampler_rd_get_default(RSE::CANVAS_ITEM_TEXTURE_FILTER_LINEAR, RSE::CANVAS_ITEM_TEXTURE_REPEAT_DISABLED);
+	Projection correction;
+	correction.set_depth_correction(true);
+
+	for (uint32_t v = 0; v < view_count; v++) {
+		// The superset of every mode's bindings; each variant uses its own
+		// part (RenderingDevice ignores the rest).
+		LocalVector<RD::Uniform> uniforms;
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_TEXTURE, 0, p_render_buffers->get_depth_texture(v)));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_SAMPLER, 1, linear_sampler));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_ACCELERATION_STRUCTURE, 2, p_raytracing.tlas));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 3, p_scene.get_geometry_map_buffer()));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 4, p_scene.get_surfaces_buffer()));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 5, p_scene.get_triangles_buffer()));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 6, p_scene.get_islands_buffer()));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 7, p_raytracing.geometry_buffer));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 8, p_raytracing.material_buffer));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 9, table));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 10, block_meta));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 11, free_list));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 12, counters));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 13, update_list));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 14, dispatch_args));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 15, entry_surface));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 16, entry_radiance));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 17, entry_scratch));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 18, entry_sh));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 19, entry_material));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 20, hemisphere_tables));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 21, lights));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_TEXTURE, 22, sky_texture));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 23, p_render_buffers->get_texture_slice(scope, pixel_entry_name, v, 0)));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_TEXTURE, 24, p_normal_roughness_slices[v]));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 25, p_render_buffers->get_texture_slice(RB_SCOPE_GI, RB_TEX_AMBIENT, v, 0)));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 26, p_render_buffers->get_texture_slice(RB_SCOPE_GI, RB_TEX_REFLECTION, v, 0)));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 27, frame_params));
+
+		struct ViewPush {
+			float inv_projection[16];
+			float view_to_world[12];
+			int32_t size[2];
+			uint32_t pad[2];
+		} push = {};
+		static_assert(sizeof(ViewPush) == 128, "OSC-GI view push constant must match the shader.");
+		RendererRD::MaterialStorage::store_camera((correction * scene_data->view_projection[v]).inverse(), push.inv_projection);
+		const Transform3D &cam = scene_data->cam_transform;
+		for (int r = 0; r < 3; r++) {
+			push.view_to_world[r * 4 + 0] = cam.basis.rows[r][0];
+			push.view_to_world[r * 4 + 1] = cam.basis.rows[r][1];
+			push.view_to_world[r * 4 + 2] = cam.basis.rows[r][2];
+			push.view_to_world[r * 4 + 3] = cam.origin[r];
+		}
+		push.size[0] = size.x;
+		push.size[1] = size.y;
+
+		auto bind = [&](RD::ComputeListID p_list, Mode p_mode) {
+			rd->compute_list_bind_compute_pipeline(p_list, pipelines[p_mode]);
+			rd->compute_list_bind_uniform_set(p_list, UniformSetCacheRD::get_singleton()->get_cache_vec(shader->version_get_shader(shader_version, p_mode), 0, uniforms), 0);
+		};
+
+		RD::ComputeListID list = rd->compute_list_begin();
+		if (v == 0) {
+			rd->draw_command_begin_label("OSC-GI Evict");
+			bind(list, MODE_EVICT);
+			rd->compute_list_dispatch_threads(list, block_capacity, 1, 1);
+			rd->compute_list_add_barrier(list);
+			bind(list, MODE_CLAMP);
+			rd->compute_list_dispatch(list, 1, 1, 1);
+			rd->compute_list_add_barrier(list);
+			rd->draw_command_end_label();
+		}
+
+		rd->draw_command_begin_label("OSC-GI Visibility");
+		bind(list, MODE_VISIBILITY);
+		rd->compute_list_set_push_constant(list, &push, sizeof(push));
+		rd->compute_list_dispatch_threads(list, size.x, size.y, 1);
+		rd->compute_list_add_barrier(list);
+		rd->draw_command_end_label();
+
+		if (v == 0) {
+			rd->draw_command_begin_label("OSC-GI Secondary");
+			bind(list, MODE_SECONDARY);
+			rd->compute_list_dispatch_indirect(list, dispatch_args, 3 * 4);
+			rd->compute_list_add_barrier(list);
+			bind(list, MODE_COMMIT);
+			rd->compute_list_dispatch_indirect(list, dispatch_args, 3 * 4);
+			rd->compute_list_add_barrier(list);
+			rd->draw_command_end_label();
+
+			rd->draw_command_begin_label("OSC-GI Primary");
+			bind(list, MODE_PRIMARY);
+			rd->compute_list_dispatch_indirect(list, dispatch_args, 0);
+			rd->compute_list_add_barrier(list);
+			rd->draw_command_end_label();
+		}
+
+		if (p_settings.debug_view == 0) {
+			rd->draw_command_begin_label("OSC-GI Resolve");
+			bind(list, MODE_RESOLVE);
+			rd->compute_list_set_push_constant(list, &push, sizeof(push));
+			rd->compute_list_dispatch_threads(list, size.x, size.y, 1);
+			rd->draw_command_end_label();
+		}
+		rd->compute_list_end();
+	}
+}
+
+OSCGICache::~OSCGICache() {
+	free();
+}
+
+#endif // RD_ENABLED

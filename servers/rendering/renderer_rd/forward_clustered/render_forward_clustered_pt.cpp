@@ -626,6 +626,17 @@ bool RenderForwardClusteredPT::_gi_provider_build_raytracing(RenderDataRD *p_ren
 	r_scene.light_buffer = rt_state->light_buffer;
 	r_scene.geometry_count = raytracing->geometry_sources.size();
 	r_scene.geometry_sources = &raytracing->geometry_sources;
+	r_scene.light_count = raytracing->gather_lights(p_render_data, gi_provider_lights, RT_LIGHTS_MAX);
+	r_scene.lights = gi_provider_lights;
+	r_scene.light_stride = sizeof(RT_LightData);
+	const RID env = p_render_data->environment;
+	if (env.is_valid() && environment_get_background(env) == RSE::ENV_BG_SKY) {
+		const RID sky_rid = environment_get_sky(env);
+		if (sky_rid.is_valid()) {
+			r_scene.sky_radiance = sky.sky_get_radiance_2d_texture_rd(sky_rid);
+			r_scene.sky_border = sky.sky_get_uv_border_size(sky_rid);
+		}
+	}
 	return true;
 }
 

@@ -1,5 +1,22 @@
 # OSC-GI changelog
 
+## 2026-11-30 (Phase 3, part 2, and Phase 4)
+
+- The radiance caches on the GPU (shaders/osc_gi_cache.glsl,
+  rendering/osc_gi_cache.*): a block pool sized by the memory budget
+  (Medium: 66,347 blocks, 265,388 entries, 192.5 MiB), a hash table
+  rebuilt each frame from the live blocks, allocation from pixels
+  (primary) and from ray hits (secondary), eviction after the lifetime,
+  update lists with the paper's rotating quarter.
+- Secondary entries: direct light with shadow rays, 32 cosine bounce rays
+  into other secondary entries (multi-bounce over frames), material
+  albedo and emission. Primary entries: one jittered ray per direction
+  texel, temporal blend, SH with exact texel integrals. Resolve with the
+  pixel's own normal. OSC-GI now takes the view's indirect light.
+- Instance surface slots (lighting per instance), world scale for the
+  entry size, the view's lights and sky passed by Forward+.
+- Debug view setting reduced to islands and cache entries.
+
 ## 2026-11-30 (Phase 3, part 1)
 
 - Geometry instances get a serial that is never reused; RenderRaytracing

@@ -2874,6 +2874,8 @@ RTViewportState *RenderRaytracing::build_tlas(const RenderDataRD *p_render_data,
 				source.instance_serial = surf->owner->serial;
 				source.mesh = surf->owner->data->base;
 				source.surface = surf->surface_index;
+				const Vector3 scale = surf->owner->transform.basis.get_scale_abs();
+				source.world_scale = MAX(scale.x, MAX(scale.y, scale.z));
 				geometry_sources.push_back(source);
 			}
 
