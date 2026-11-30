@@ -1,9 +1,13 @@
 # OSC-GI GPU memory layout
 
-Built layout (2026-11-30), rendering/osc_gi_cache.cpp: per entry 720
-bytes (surface 32, radiance 64 x 8, SH 9 x 16, material 32), per block 4
-entries + meta 16 + free list 4 + 2 table slots 8 = 2908 bytes; scratch
-for 16384 secondary updates (8 MiB). Medium (192 MiB): 66,347 blocks.
+Built layout (2026-11-30), rendering/osc_gi_cache.cpp: per entry 864
+bytes (surface 32, radiance 64 x 8, SH and filtered SH 2 x 9 x 16,
+material 32), per block 4 entries + meta 16 + free list 4 + 2 table
+slots 8; scratch for 16384 secondary updates (8 MiB); world grid 52
+bytes per cell (key 4, irradiance, point and normal 3 x 16), at most
+1/16 of the budget. Medium (192 MiB): 53,421 blocks and 131,072 grid
+cells (6.5 MiB). Material textures for ray hits are the path tracer's
+(no copy; one uniform set, D16).
 GPU key: hi = slot (19 bits) << 13 | back side << 12 | secondary << 11 |
 mip << 7 | island bits 16..22; lo = island bits 0..15 << 16 | block y << 8
 | block x.

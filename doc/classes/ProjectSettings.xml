@@ -3231,7 +3231,7 @@
 			[b]Note:[/b] This property is only read when the project starts. To set half-resolution GI at run-time, call [method RenderingServer.gi_set_use_half_resolution] instead.
 		</member>
 		<member name="rendering/global_illumination/osc_gi/adaptive_quality" type="bool" setter="" getter="" default="true">
-			If [code]true[/code], OSC-GI lowers its update rates and cache resolution to stay within [member rendering/global_illumination/osc_gi/gpu_time_budget_ms], changing slowly so quality does not jump from frame to frame. [b]Note:[/b] OSC-GI is in development and does not render yet (see [code]modules/osc_gi/docs[/code]).
+			If [code]true[/code] and [member rendering/global_illumination/osc_gi/gpu_time_budget_ms] is above [code]0[/code], OSC-GI measures its own GPU time and lowers how many cache entries it updates per frame (down to a quarter) while it is over the budget, and raises it again when there is room. It changes slowly, so quality does not jump from frame to frame; fewer updates mean slower reaction to light changes, not a lower resolution.
 		</member>
 		<member name="rendering/global_illumination/osc_gi/custom_cache_lifetime_frames" type="int" setter="" getter="" default="64">
 			Frames a cache block may go unused before it is freed. Used only with the Custom quality.
@@ -3244,9 +3244,6 @@
 		</member>
 		<member name="rendering/global_illumination/osc_gi/custom_gi_distance" type="float" setter="" getter="" default="100.0">
 			Distance from the camera, in meters, within which cache entries are created. Beyond it, the world-space fallback or the environment provides indirect light. Used only with the Custom quality.
-		</member>
-		<member name="rendering/global_illumination/osc_gi/custom_glossy_history" type="int" setter="" getter="" default="3">
-			Most frames of temporal accumulation for glossy reflections, shorter than for diffuse light so reflections stay responsive. Used only with the Custom quality.
 		</member>
 		<member name="rendering/global_illumination/osc_gi/custom_invalidation_sensitivity" type="float" setter="" getter="" default="1.0">
 			How strongly light and geometry changes shorten the temporal history of the cache entries they affect. [code]0[/code] never shortens it. Used only with the Custom quality.
@@ -3263,7 +3260,7 @@
 		<member name="rendering/global_illumination/osc_gi/custom_secondary_surface_size" type="float" setter="" getter="" default="0.3">
 			Side length, in meters, of a cache entry on surfaces that rays hit. Used only with the Custom quality.
 		</member>
-		<member name="rendering/global_illumination/osc_gi/custom_spatial_filter_radius" type="int" setter="" getter="" default="3">
+		<member name="rendering/global_illumination/osc_gi/custom_spatial_filter_radius" type="int" setter="" getter="" default="2">
 			Radius, in cache entries, of the spatial filter that smooths the caches within each surface island. Used only with the Custom quality.
 		</member>
 		<member name="rendering/global_illumination/osc_gi/debug_view" type="int" setter="" getter="" default="0">

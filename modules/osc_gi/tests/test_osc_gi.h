@@ -533,6 +533,10 @@ TEST_CASE("[OSCGI] Presets scale up and clamping removes bad values") {
 	CHECK_FALSE(low.glossy_reflections);
 	CHECK(medium.secondary_rays == 32); // The paper's reference.
 	CHECK(medium.cache_lifetime_frames == 64);
+	CHECK(low.spatial_filter_radius < medium.spatial_filter_radius);
+	CHECK(medium.spatial_filter_radius <= ultra.spatial_filter_radius);
+	CHECK(medium.spatial_filter_radius == 2); // Measured against the path tracer (BENCHMARKS.md).
+	CHECK_FALSE(medium.foliage_world_grid); // D17.
 
 	OSCGISettings::Values bad = medium;
 	bad.primary_mip_bias = NAN;

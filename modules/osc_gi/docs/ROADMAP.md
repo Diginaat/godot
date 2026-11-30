@@ -17,4 +17,4 @@ Each phase ends with a build that passes the smoke tests
 | 8 | Rigid motion invalidation, distance residency, streaming, foliage policy, world-space fallback (D5) | City block and forest under the memory budget (done 2026-11-30: motion, distance, world grid, streaming churn bounded, foliage policy D17; forest 104 MiB own entries or 30 MiB grid) |
 | 9 | Profiling and optimization per pass | BENCHMARKS.md with GPU pass timings (done 2026-11-30: 0.5 to 1.45 ms at 1080p) |
 | 10 | Software tracing feasibility | Decision with measurements (done 2026-11-30: D15, not built; grid hits lose up to 6.4 dB) |
-| 11 | Editor polish, presets final, docs complete | Release notes |
+| 11 | Editor polish, presets final, docs complete | Release notes (done 2026-11-30: RELEASE_NOTES.md; all settings wired, presets measured) |

@@ -1,5 +1,12 @@
 # Update log
 
+## 2026-11-30 (OSC-GI Phase 11)
+
+* **Updated**: OSC-GI module docs: all settings wired (adaptive quality
+  reads OSC-GI's own GPU timestamps), presets measured against the path
+  tracer (Medium, High and Ultra within run noise; the raster's direct
+  light dominates the remaining error), release notes.
+
 ## 2026-11-30 (OSC-GI foliage policy)
 
 * **Updated**: OSC-GI DESIGN_DECISIONS D17 (module docs): foliage in the

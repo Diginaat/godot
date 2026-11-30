@@ -198,6 +198,44 @@ void OSCGICache::free() {
 	statistics = Statistics();
 }
 
+void OSCGICache::_update_adaptive_quality(const OSCGISettings::Values &p_settings) {
+	if (!p_settings.adaptive_quality || p_settings.gpu_time_budget_ms <= 0.0f) {
+		update_scale = 1.0f;
+		return;
+	}
+	// OSC-GI's passes in the last frame whose GPU timestamps are back: each
+	// "OSC-GI <pass>" lasts until the next timestamp ("OSC-GI Done" ends
+	// the group), summed over the frame's views.
+	RD *rd = RD::get_singleton();
+	const uint64_t captured = rd->get_captured_timestamps_frame();
+	const uint32_t count = rd->get_captured_timestamps_count();
+	if (captured == timing_frame || count < 2) {
+		return;
+	}
+	timing_frame = captured;
+	double ms = 0.0;
+	bool found = false;
+	for (uint32_t i = 0; i + 1 < count; i++) {
+		const String name = rd->get_captured_timestamp_name(i);
+		if (name.begins_with("OSC-GI ") && name != "OSC-GI Done") {
+			ms += double(rd->get_captured_timestamp_gpu_time(i + 1) - rd->get_captured_timestamp_gpu_time(i)) / 1000000.0;
+			found = true;
+		}
+	}
+	if (!found) {
+		return;
+	}
+	last_gpu_ms = ms;
+	// Hysteresis: lower by 10% while 5% over the budget, raise by 5% while
+	// 15% under it, so the rate settles instead of swinging every frame.
+	const double budget = p_settings.gpu_time_budget_ms;
+	if (ms > budget * 1.05) {
+		update_scale = MAX(0.25f, update_scale * 0.9f);
+	} else if (ms < budget * 0.85) {
+		update_scale = MIN(1.0f, update_scale * 1.05f);
+	}
+}
+
 void OSCGICache::process(RenderDataRD *p_render_data, RenderSceneBuffersRD *p_render_buffers, const RID *p_normal_roughness_slices, const RenderGIRaytracingSceneRD &p_raytracing, const OSCGIGPUScene &p_scene, const OSCGISettings::Values &p_settings, uint32_t p_frame) {
 	ERR_FAIL_COND(!is_initialized());
 	RD *rd = RD::get_singleton();
@@ -271,6 +309,14 @@ void OSCGICache::process(RenderDataRD *p_render_data, RenderSceneBuffersRD *p_re
 	fp.grid[1] = p_raytracing.non_opaque_instance_count > 0 ? 1 : 0; // Alpha test the rays' candidates.
 	fp.grid[2] = p_settings.foliage_world_grid && p_settings.world_space_fallback ? 1 : 0; // Foliage policy (needs the grid).
 	fp.grid[3] = p_settings.world_space_fallback ? 1 : 0; // Without it, no grid cell is found or made.
+	fp.options[0] = float(p_settings.spatial_filter_radius);
+	fp.options[1] = p_settings.invalidation_sensitivity;
+	fp.options[2] = float((p_settings.diffuse ? 1 : 0) | (p_settings.emissive_lighting ? 2 : 0));
+	if (!p_settings.emissive_lighting) {
+		fp.emissive_count = 0; // No emissive meshes sampled as lights either.
+	}
+	_update_adaptive_quality(p_settings);
+	fp.options[3] = update_scale;
 	rd->buffer_update(frame_params, 0, sizeof(FrameParams), &fp);
 	if (fp.light_count > 0 && p_raytracing.lights != nullptr) {
 		rd->buffer_update(lights, 0, fp.light_count * sizeof(RT_LightData), p_raytracing.lights);
@@ -287,7 +333,7 @@ void OSCGICache::process(RenderDataRD *p_render_data, RenderSceneBuffersRD *p_re
 			statistics.table_full = c[4];
 			statistics.grid_updates = c[6];
 			statistics.grid_full = c[7];
-			print_verbose(vformat("OSC-GI cache: %d of %d blocks live (%.1f MiB), %d free, %d new, %d failed, %d not in the table; world grid %d updates, %d full.", statistics.live_blocks, block_capacity, double(statistics.live_blocks) * BLOCK_BYTES / (1024.0 * 1024.0), statistics.free_blocks, statistics.allocated_blocks, statistics.failed_allocations, statistics.table_full, statistics.grid_updates, statistics.grid_full));
+			print_verbose(vformat("OSC-GI cache: %d of %d blocks live (%.1f MiB), %d free, %d new, %d failed, %d not in the table; world grid %d updates, %d full; update rate %d%% (%.2f ms GPU).", statistics.live_blocks, block_capacity, double(statistics.live_blocks) * BLOCK_BYTES / (1024.0 * 1024.0), statistics.free_blocks, statistics.allocated_blocks, statistics.failed_allocations, statistics.table_full, statistics.grid_updates, statistics.grid_full, int(update_scale * 100.0f + 0.5f), last_gpu_ms));
 		}
 	}
 

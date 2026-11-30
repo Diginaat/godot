@@ -1,5 +1,30 @@
 # OSC-GI benchmarks
 
+## Presets (Phase 11, 2026-11-30)
+
+Against the path tracer at 128 spp (960x540, 32-frame mean) and OSC-GI's
+GPU time at 1080p (RTX 5070):
+
+| Quality | room | interior | outdoor | GPU room / interior / outdoor |
+| --- | --- | --- | --- | --- |
+| Low | 32.7 dB | 40.1 dB | 33.3 dB | 0.92 / 1.14 / 0.85 ms |
+| Medium (default) | 33.1 dB | 40.6 dB | 33.4 dB | 1.14 / 1.46 / 1.21 ms |
+| High | 32.5 dB | 41.0 dB | 33.3 dB | 1.10 / 1.42 / 1.85 ms |
+| Ultra | 32.6 dB | 40.7 dB | 33.2 dB | 1.16 / 1.49 / 1.88 ms |
+
+The views differ by less than run noise (about 0.3 dB) between Medium,
+High and Ultra: their remaining error is the raster's direct light
+(Burley against Lambert, LIMITATIONS.md), not the caches. High and
+Ultra add sharp reflection rays (smooth surfaces; none in these views)
+and reach farther (`gi_distance` 200 and 400 m), which is what costs
+outdoors. Low is 20 to 30% faster for 0.4 dB.
+
+Adaptive quality: interior at 1080p with `gpu_time_budget_ms` 0.8 (it
+takes 1.46 ms): the update rate falls to its floor of 25% and OSC-GI
+settles at 1.06 ms; the per-pixel passes (visibility, resolve) are not
+scaled. `diffuse` and `emissive_lighting` off: runs, room 23.2 dB (no
+indirect light, as expected).
+
 ## Foliage (D17, 2026-11-30)
 
 `--view=forest`: 400 trees, each a trunk and six crossed alpha-scissor

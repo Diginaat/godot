@@ -30,7 +30,9 @@
 
 #include "world_environment.h"
 
+#include "core/config/project_settings.h"
 #include "core/object/class_db.h"
+#include "core/os/os.h"
 #include "scene/3d/node_3d.h"
 #include "scene/main/scene_tree.h"
 #include "scene/main/viewport.h"
@@ -204,6 +206,20 @@ PackedStringArray WorldEnvironment::get_configuration_warnings() const {
 
 	if (compositor.is_valid() && get_viewport()->find_world_3d()->get_compositor() != compositor) {
 		warnings.push_back(("Only the first Compositor has an effect in a scene (or set of instantiated scenes)."));
+	}
+
+	// OSC-GI (modules/osc_gi): on in the Environment, but it cannot run.
+	if (environment.is_valid() && environment->is_osc_gi_enabled()) {
+		static const String osc_setting = "rendering/global_illumination/osc_gi/enabled";
+		if (!ProjectSettings::get_singleton()->has_setting(osc_setting)) {
+			warnings.push_back(RTR("OSC-GI is enabled in the Environment, but this build has no OSC-GI module."));
+		} else if (!bool(GLOBAL_GET(osc_setting))) {
+			warnings.push_back(RTR("OSC-GI is enabled in the Environment, but the project setting \"Rendering > Global Illumination > OSC GI > Enabled\" is off, so it is not used."));
+		} else if (OS::get_singleton()->get_current_rendering_method() != "forward_plus") {
+			warnings.push_back(RTR("OSC-GI needs the Forward+ renderer; other global illumination is used instead."));
+		} else if (OS::get_singleton()->get_current_rendering_driver_name() != "vulkan") {
+			warnings.push_back(RTR("OSC-GI needs the Vulkan rendering driver (it uses hardware ray tracing); other global illumination is used instead."));
+		}
 	}
 
 	return warnings;

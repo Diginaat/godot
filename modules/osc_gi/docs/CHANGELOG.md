@@ -1,5 +1,22 @@
 # OSC-GI changelog
 
+## 2026-11-30 (Phase 11: settings, editor, docs)
+
+- Every setting works: `diffuse`, `emissive_lighting`,
+  `custom_spatial_filter_radius` (Low 1, Medium and High 2, Ultra 3),
+  `custom_invalidation_sensitivity` (change detection and moved
+  instances), `adaptive_quality` with `gpu_time_budget_ms` (entry update
+  rates 25 to 100% from OSC-GI's own GPU timestamps, with hysteresis).
+  `custom_glossy_history` removed: glossy reflections come from the
+  filtered SH (D12).
+- WorldEnvironment shows a configuration warning when its Environment
+  has OSC-GI on but it cannot run (project setting off, not Forward+,
+  not Vulkan, module not built).
+- `--verbose` statistics print the update rate and OSC-GI's GPU time.
+- Docs describe the built state: README, ARCHITECTURE, ALGORITHMS,
+  RENDER_PIPELINE, PERFORMANCE, GPU_MEMORY_LAYOUT, LIMITATIONS; presets
+  measured against the path tracer (BENCHMARKS.md); RELEASE_NOTES.md.
+
 ## 2026-11-30 (foliage policy, D17; world_space_fallback)
 
 - `foliage_world_grid` (off by default): alpha-tested surfaces take the

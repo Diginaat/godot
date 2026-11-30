@@ -43,6 +43,8 @@ noisy, nearest-entry resolve, no spatial filter yet. See the table.
 | Cache statistics with `--verbose` (live, free, new, failed blocks) | Built (Phase 8) | `osc_gi_cache.cpp` | - |
 | Streaming: instances freed and rebuilt, memory bounded (`--churn`) | Built (Phase 8) | `osc_gi_gpu_scene.*`, island cache eviction | BENCHMARKS.md |
 | Foliage policy (D17, off by default); `world_space_fallback` wired | Built (Phase 8) | `osc_foliage()` | BENCHMARKS.md |
+| All settings wired: diffuse, emissive lighting, filter radius, invalidation sensitivity, adaptive quality with a GPU time budget | Built (Phase 11) | `FrameParams::options`, `_update_adaptive_quality()` | BENCHMARKS.md (Presets) |
+| WorldEnvironment configuration warning when OSC-GI cannot run | Built (Phase 11) | `scene/3d/world_environment.cpp` | - |
 | GPU timestamps per pass; resolve and reflections in one pass | Built (Phase 9) | `OSCGICache::process()` | BENCHMARKS.md |
 | Ray hits with material textures (albedo, ORM, emission) and alpha test (D16) | Built | `osc_hit_surface()`, `osc_alpha_hit()` | BENCHMARKS.md |
 | Software tracing | Not built (D15); debug view 5 measures it | `osc_secondary_radiance()` | BENCHMARKS.md |
@@ -50,7 +52,11 @@ noisy, nearest-entry resolve, no spatial filter yet. See the table.
 BENCHMARKS.md has the image quality against the path tracer (128 spp
 references) and the GPU time per pass.
 
-Next step: Phase 11 (editor polish, presets, docs complete). The largest remaining brightness difference against the path
+All roadmap phases are done (RELEASE_NOTES.md). Open work, by expected
+gain against the path tracer: the raster's Burley diffuse against the
+path tracer's Lambert (about 8% in the room; a decision for the
+renderer, not OSC-GI), specular bounces in the secondary cache, islands
+for MultiMesh (the stress view's 24.7 dB), and island serialization. The largest remaining brightness difference against the path
 tracer is the raster's Burley diffuse against the path tracer's Lambert
 (BENCHMARKS.md).
 

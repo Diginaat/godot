@@ -78,8 +78,16 @@ layout(set = 0, binding = 27, std140) uniform FrameParamsBlock {
 	float emissive_exposure; // Scene emissive exposure normalization (as the path tracer).
 	vec4 reflection; // x: roughness below which reflections trace rays, y: 1 glossy on, z: 1 sharp on.
 	uvec4 grid; // x: world grid cells - 1 (D5), y: 1 when instances need the alpha test, z: 1 foliage in the world grid, w: 1 world grid on.
+	vec4 options; // x: spatial filter radius, y: invalidation sensitivity (0 never), z: flags (1 diffuse, 2 emissive lighting), w: update rate scale (adaptive quality).
 }
 params;
+
+// Entries updated per frame at most (whole blocks of 4), scaled down by the
+// adaptive quality while OSC-GI is over its GPU time budget.
+uint osc_update_limit(bool p_secondary) {
+	uint limit = p_secondary ? params.max_secondary_updates : params.max_primary_updates;
+	return max(uint(float(limit) * params.options.w) & ~3u, 64u);
+}
 
 // --- Scene ----------------------------------------------------------------
 
@@ -586,6 +594,9 @@ OscSurface osc_hit_surface(OscHit p_hit, float p_footprint) {
 		}
 	}
 	s.albedo = color * (1.0 - clamp(metallic, 0.0, 1.0));
+	if ((uint(params.options.z) & 2u) == 0u) {
+		s.emission = vec3(0.0); // emissive_lighting off.
+	}
 	return s;
 }
 
@@ -724,7 +735,8 @@ void main() {
 		for (uint e = 0u; e < 4u; e++) {
 			uint entry = block * 4u + e;
 			float count = entry_surface[entry * 2u + 1u].w;
-			entry_surface[entry * 2u + 1u].w = min(count, 3.0);
+			// 3 samples at invalidation_sensitivity 1, fewer above, none cut at 0.
+			entry_surface[entry * 2u + 1u].w = params.options.y > 0.0 ? min(count, max(1.0, 3.0 / params.options.y)) : count;
 			if (secondary_block) {
 				entry_surface[entry * 2u].w = count > 0.0 ? -1.0 : 0.0;
 			}
@@ -741,7 +753,7 @@ void main() {
 	}
 	bool secondary = (meta.w & OSC_BLOCK_SECONDARY) != 0u;
 	uint args_index = secondary ? 3u : 0u;
-	uint limit = secondary ? params.max_secondary_updates : params.max_primary_updates;
+	uint limit = osc_update_limit(secondary);
 	uint first = atomicAdd(dispatch_args[args_index], 4u);
 	if (first + 4u > limit) {
 		return; // Over budget; MODE_CLAMP trims the count, NEW stays for next frame.
@@ -758,8 +770,8 @@ void main() {
 
 #if defined(MODE_CLAMP)
 void main() {
-	dispatch_args[0] = min(dispatch_args[0], params.max_primary_updates);
-	dispatch_args[3] = min(dispatch_args[3], params.max_secondary_updates);
+	dispatch_args[0] = min(dispatch_args[0], osc_update_limit(false));
+	dispatch_args[3] = min(dispatch_args[3], osc_update_limit(true));
 	dispatch_args[1] = 1u;
 	dispatch_args[2] = 1u;
 	dispatch_args[4] = 1u;
@@ -1308,7 +1320,7 @@ void main() {
 	float count = normal_count.w;
 	float lit_now = dot(shared_lit[0], vec3(0.2126, 0.7152, 0.0722));
 	float lit_before = entry_material[entry * 2u].w;
-	if (count > 0.0 && abs(lit_now - lit_before) > 0.25 * max(lit_before, lit_now) + 1e-4) {
+	if (count > 0.0 && abs(lit_now - lit_before) * params.options.y > 0.25 * max(lit_before, lit_now) + 1e-4) {
 		count = min(count, 1.0);
 	}
 	barrier(); // Every thread read lit_before before thread 0 replaces it.
@@ -1442,7 +1454,7 @@ void main() {
 	float mean_now = dot(shared_sh[0] / 64.0, vec3(0.2126, 0.7152, 0.0722));
 	// The first SH coefficient is 0.2821 * 2 pi times the mean radiance.
 	float mean_before = dot(entry_sh[entry * 9u].rgb, vec3(0.2126, 0.7152, 0.0722)) / (0.282094792 * OSC_TAU);
-	if (count > 0.0 && abs(mean_now - mean_before) > 0.35 * max(mean_before, mean_now) + 1e-4) {
+	if (count > 0.0 && abs(mean_now - mean_before) * params.options.y > 0.35 * max(mean_before, mean_now) + 1e-4) {
 		count = min(count, 1.0);
 	}
 	barrier();
@@ -1499,7 +1511,7 @@ void main() {
 		sum[k] = entry_sh[entry * 9u + k].rgb;
 	}
 	float weight_sum = 1.0;
-	const int radius = 2;
+	int radius = int(params.options.x); // spatial_filter_radius.
 	for (int dy = -radius; dy <= radius; dy++) {
 		for (int dx = -radius; dx <= radius; dx++) {
 			ivec2 n = coord + ivec2(dx, dy);
@@ -1555,7 +1567,10 @@ vec3 osc_entry_irradiance(uint p_entry, vec3 p_world_normal, out bool r_valid) {
 // buffer: rgb E / pi (the shader multiplies by the albedo), a coverage.
 vec4 osc_resolve_ambient(ivec2 p_pixel, uvec4 p_entries, vec3 p_world_normal) {
 	vec4 ambient = vec4(0.0);
-	if ((p_entries.x & OSC_GRID_PIXEL) != 0u) {
+	if ((uint(params.options.z) & 1u) == 0u) {
+		// diffuse off: no coverage, the material keeps the environment's
+		// ambient light (reflections may still come from OSC-GI).
+	} else if ((p_entries.x & OSC_GRID_PIXEL) != 0u) {
 		vec4 irradiance = grid_data[(p_entries.x & ~OSC_GRID_PIXEL) * 3u];
 		if (irradiance.w > 0.0) {
 			ambient = vec4(irradiance.rgb / OSC_PI, 1.0);

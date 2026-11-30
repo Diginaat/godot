@@ -89,9 +89,10 @@ public:
 		uint32_t emissive_count;
 		float emissive_exposure;
 		float reflection[4]; // Roughness threshold, glossy on, sharp on, unused.
-		uint32_t grid[4]; // World grid cells - 1 (D5), unused x3.
+		uint32_t grid[4]; // World grid cells - 1 (D5), alpha test on, foliage in the grid, grid on.
+		float options[4]; // Spatial filter radius, invalidation sensitivity, flags (1 diffuse, 2 emissive lighting), update rate scale.
 	};
-	static_assert(sizeof(FrameParams) == 144, "FrameParams must match std140 in the shader.");
+	static_assert(sizeof(FrameParams) == 160, "FrameParams must match std140 in the shader.");
 
 	// Bytes per block of entry data (4 entries), for the memory budget.
 	static constexpr uint32_t ENTRY_BYTES = 2 * 16 + 64 * 8 + 2 * 9 * 16 + 2 * 16; // Surface, radiance, SH and filtered SH, material.
@@ -143,6 +144,13 @@ private:
 	// (the path tracer's bindless list, in a set made for this shader).
 	RID material_texture_set;
 	uint64_t material_texture_version = UINT64_MAX;
+
+	// Adaptive quality: the entry update rates' scale (0.25 to 1), from
+	// OSC-GI's GPU time in the last frame RenderingDevice reported.
+	float update_scale = 1.0f;
+	uint64_t timing_frame = UINT64_MAX;
+	double last_gpu_ms = 0.0;
+	void _update_adaptive_quality(const OSCGISettings::Values &p_settings);
 
 	uint32_t block_capacity = 0;
 	uint32_t table_size = 0;

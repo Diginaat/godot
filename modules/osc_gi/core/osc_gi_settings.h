@@ -37,8 +37,8 @@
 //
 // A preset fills every value; Custom reads the advanced settings instead.
 // The preset numbers are starting points taken from the paper's reference
-// configuration and scaled around it. They are not measured in this
-// renderer yet (docs/IMPLEMENTATION_STATUS.md).
+// configuration and scaled around it. Measured against the path tracer
+// in docs/BENCHMARKS.md (Presets).
 class OSCGISettings {
 public:
 	enum Quality {
@@ -92,16 +92,17 @@ public:
 		// Cosine-weighted rays per updated secondary entry (paper: 32).
 		uint32_t secondary_rays = 32;
 
-		// Maximum temporal sample counts: the blend weight is 1/count, capped
-		// at 1/history (paper section 3.3: 4 to 8 diffuse, below 4 glossy).
+		// Maximum temporal sample count: the blend weight is 1/count, capped
+		// at 1/history (paper section 3.3: 4 to 8). Glossy reflections come
+		// from the filtered SH (D12) and need no history of their own.
 		uint32_t diffuse_history = 8;
-		uint32_t glossy_history = 3;
 
 		// Frames an entry may go unused before its block is freed (paper: 64).
 		uint32_t cache_lifetime_frames = 64;
 
-		// Separable cache-space blur radius in entries (paper: 3).
-		uint32_t spatial_filter_radius = 3;
+		// Cache-space blur radius in entries, within an island (paper: 3;
+		// 2 measured as good against the path tracer at less cost).
+		uint32_t spatial_filter_radius = 2;
 
 		// Below this roughness, sharp reflections trace dedicated rays; above
 		// it, the primary cache is importance sampled (paper: 0.2).
@@ -111,8 +112,9 @@ public:
 		// temporal history of the entries it touches (0 = never, 1 = default).
 		float invalidation_sensitivity = 1.0;
 
-		// Lets the scheduler lower update rates and resolution to meet the
-		// GPU time budget, with hysteresis.
+		// With a GPU time budget: lowers the entry update rates (down to a
+		// quarter) while OSC-GI's measured GPU time is above the budget, and
+		// raises them again below it, with hysteresis.
 		bool adaptive_quality = true;
 
 		// Debug view written into the GI buffers instead of indirect light:

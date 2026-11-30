@@ -54,7 +54,7 @@ OSCGISettings::Values OSCGISettings::get_preset(Quality p_quality) {
 			v.primary_mip_bias = 3.0;
 			v.secondary_surface_size = 0.4;
 			v.secondary_rays = 16;
-			v.spatial_filter_radius = 2;
+			v.spatial_filter_radius = 1;
 			break;
 		case QUALITY_MEDIUM:
 			// The paper's reference configuration.
@@ -73,6 +73,7 @@ OSCGISettings::Values OSCGISettings::get_preset(Quality p_quality) {
 			v.primary_mip_bias = 1.5;
 			v.secondary_surface_size = 0.2;
 			v.secondary_rays = 64;
+			v.spatial_filter_radius = 3;
 			break;
 		case QUALITY_CUSTOM:
 		case QUALITY_MAX:
@@ -109,7 +110,6 @@ void OSCGISettings::register_project_settings() {
 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, _setting("custom_secondary_surface_size"), PROPERTY_HINT_RANGE, "0.05,2,0.01,suffix:m"), d.secondary_surface_size);
 	GLOBAL_DEF(PropertyInfo(Variant::INT, _setting("custom_secondary_rays"), PROPERTY_HINT_RANGE, "4,128,4"), int(d.secondary_rays));
 	GLOBAL_DEF(PropertyInfo(Variant::INT, _setting("custom_diffuse_history"), PROPERTY_HINT_RANGE, "1,32,1"), int(d.diffuse_history));
-	GLOBAL_DEF(PropertyInfo(Variant::INT, _setting("custom_glossy_history"), PROPERTY_HINT_RANGE, "1,32,1"), int(d.glossy_history));
 	GLOBAL_DEF(PropertyInfo(Variant::INT, _setting("custom_cache_lifetime_frames"), PROPERTY_HINT_RANGE, "8,1024,1"), int(d.cache_lifetime_frames));
 	GLOBAL_DEF(PropertyInfo(Variant::INT, _setting("custom_spatial_filter_radius"), PROPERTY_HINT_RANGE, "0,8,1"), int(d.spatial_filter_radius));
 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, _setting("custom_reflection_roughness_threshold"), PROPERTY_HINT_RANGE, "0,1,0.01"), d.reflection_roughness_threshold);
@@ -130,7 +130,6 @@ OSCGISettings::Values OSCGISettings::read_project_settings() {
 		v.secondary_surface_size = GLOBAL_GET(_setting("custom_secondary_surface_size"));
 		v.secondary_rays = int(GLOBAL_GET(_setting("custom_secondary_rays")));
 		v.diffuse_history = int(GLOBAL_GET(_setting("custom_diffuse_history")));
-		v.glossy_history = int(GLOBAL_GET(_setting("custom_glossy_history")));
 		v.cache_lifetime_frames = int(GLOBAL_GET(_setting("custom_cache_lifetime_frames")));
 		v.spatial_filter_radius = int(GLOBAL_GET(_setting("custom_spatial_filter_radius")));
 		v.reflection_roughness_threshold = GLOBAL_GET(_setting("custom_reflection_roughness_threshold"));
@@ -162,7 +161,6 @@ OSCGISettings::Values OSCGISettings::clamped(const Values &p_values) {
 	v.secondary_surface_size = CLAMP(v.secondary_surface_size, 0.01f, 10.0f);
 	v.secondary_rays = CLAMP(v.secondary_rays, 1u, 256u);
 	v.diffuse_history = CLAMP(v.diffuse_history, 1u, 64u);
-	v.glossy_history = CLAMP(v.glossy_history, 1u, 64u);
 	v.cache_lifetime_frames = CLAMP(v.cache_lifetime_frames, 2u, 65535u);
 	v.spatial_filter_radius = MIN(v.spatial_filter_radius, 8u);
 	v.reflection_roughness_threshold = CLAMP(v.reflection_roughness_threshold, 0.0f, 1.0f);
