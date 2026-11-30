@@ -1,5 +1,14 @@
 # Update log
 
+## 2026-11-30 (unbiased path tracer references)
+
+* **Added**: [The path traced reference was the mean of tonemapped noisy frames](/mistakes/averaged-tonemapped-noisy-reference.md):
+  16 spp references were ~6% dark; at 128 spp OSC-GI is room 32.8 dB,
+  interior 40.8, outdoor 33.4, stress 24.7, bleed 33.6.
+* **Updated**: [Compare with the path tracer](/osc-gi/pathtracer-reference.md):
+  the raster's direct light matches within 2% with Lambert; Burley is ~8%
+  brighter.
+
 ## 2026-11-30 (OSC-GI world grid)
 
 * **Updated**: [World-space fallback](/osc-gi/world-space-fallback.md) is

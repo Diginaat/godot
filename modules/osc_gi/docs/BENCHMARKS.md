@@ -1,5 +1,33 @@
 # OSC-GI benchmarks
 
+## Against unbiased path tracer references (2026-11-30)
+
+The earlier references (below) averaged tonemapped frames of 16 spp;
+the path tracer does not accumulate between frames, and the mean of
+mapped noisy frames is darker than the converged image (room 0.2293
+against 0.2411 at 128 spp; kb/mistakes/averaged-tonemapped-noisy-reference.md).
+All numbers above this section's date use the biased references: their
+brightness ratios are about 6% high and their PSNR low.
+
+References now: `--pt=1 --spp=128 --bounces=8 --diffuse_bounces=8
+--frames=60 --measure=64`. OSC-GI with the world grid, 32-frame mean,
+960x540, RTX 5070, Medium.
+
+| View | OSC-GI | Brightness | No GI |
+| --- | --- | --- | --- |
+| room | 32.8 dB | 1.080 | 22.8 dB (0.833) |
+| interior | 40.8 dB | 0.992 | 14.2 dB (3.610) |
+| outdoor | 33.4 dB | 1.043 | 23.8 dB (1.091) |
+| stress (MultiMesh) | 24.7 dB | 1.065 | 17.4 dB (0.761) |
+| bleed | 33.6 dB | 1.030 | 18.5 dB (0.924) |
+
+Raster direct light against the path tracer with one bounce at 64 spp,
+room, `--lambert --nospec` (the path tracer's BRDF): within 2% on lit
+surfaces; lower near the emissive panels, whose direct light the raster
+does not have (OSC-GI adds it as indirect light). With Godot's default
+Burley diffuse the raster is about 8% brighter than the path tracer's
+Lambert, which is most of the room's remaining 1.08.
+
 ## Phase 8: world grid (2026-11-30)
 
 Path tracer with 8 diffuse bounces, 960x540, RTX 5070, Medium; OSC-GI

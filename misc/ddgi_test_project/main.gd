@@ -784,6 +784,13 @@ func _mat(p_albedo: Color, p_roughness := 0.8, p_metallic := 0.0) -> StandardMat
 	m.albedo_color = p_albedo
 	m.roughness = p_roughness
 	m.metallic = p_metallic
+	# --lambert: Lambert diffuse (the path tracer's BRDF) instead of the
+	# default Burley, to compare the raster's direct light with it.
+	if args.has("lambert"):
+		m.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT
+	# --nospec: no specular reflection (direct light comparisons).
+	if args.has("nospec"):
+		m.metallic_specular = 0.0
 	return m
 
 

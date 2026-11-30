@@ -36,6 +36,14 @@ direct light alone against the path tracer's direct light (one bounce) is
 specular light, and light falloff differ. That, not OSC-GI, is now most of
 the remaining error.
 
+# Update: the 16 spp references were biased
+
+The references above averaged tonemapped 16 spp frames and were about 6%
+too dark (see [the mistake](/mistakes/averaged-tonemapped-noisy-reference.md)).
+At 128 spp: room 32.8 dB, interior 40.8 dB, outdoor 33.4 dB, brightness
+within 8%; the raster's direct light matches the path tracer within 2%
+with Lambert diffuse (Godot's default Burley is about 8% brighter).
+
 # How to apply
 
 - Path traced references for GI need `--diffuse_bounces=8`.

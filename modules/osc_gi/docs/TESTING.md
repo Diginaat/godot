@@ -79,7 +79,11 @@ bin\godot.windows.editor.x86_64.console.exe --rendering-driver vulkan --path mis
 ```
 
 Then PSNR, mean error and brightness ratio (BENCHMARKS.md has the
-results). `--diffuse_bounces=8` matters: the path tracer's default of 2
+results). Make references at `--spp=128` (with `--frames=60
+--measure=64`): the path tracer does not accumulate between frames, and
+a mean of tonemapped 16 spp frames is about 6% too dark. `--lambert`
+gives the test materials Lambert diffuse (the path tracer's BRDF) and
+`--nospec` turns their specular off, for direct light comparisons. `--diffuse_bounces=8` matters: the path tracer's default of 2
 diffuse bounces is not converged GI. Debug views 3 (direct light only)
 and 4 (single bounce) split the error into direct and indirect parts.
 

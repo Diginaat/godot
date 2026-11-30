@@ -66,3 +66,4 @@ What worked is in [successes](/successes/).
 * [The export template was built before the new module](/mistakes/template-older-than-the-module.md) - build the template after the module's last config change; check the class is in the template before an exported run
 * [An engine limit capped the benchmark workload](/mistakes/engine-limit-capped-the-workload.md) - check ERROR lines and a workload sanity value before reading numbers; one CSV per row shape
 * [SDK build outside the developer shell](/mistakes/sdk-build-outside-the-dev-shell.md) - build PhysX/Blast/Flow inside vcvars64 -vcvars_ver=14.44; CUDA 12.8 rejects v145
+* [The path traced reference was the mean of tonemapped noisy frames](/mistakes/averaged-tonemapped-noisy-reference.md) - 16 spp frames averaged after tonemapping were ~6% too dark; make references at 128 spp and check that more spp does not brighten them
