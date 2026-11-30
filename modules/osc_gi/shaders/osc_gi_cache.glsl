@@ -33,8 +33,11 @@
 //                 through a GGX-shaped lobe (no rays); smoother ones trace one
 //                 reflection ray (GGX visible normal sample) whose hit reads
 //                 the secondary cache.
+// MODE_GRID       per world grid cell (D5): updates the cells that no
+//                 secondary entry feeds (surfaces without islands, beyond
+//                 the GI distance).
 
-#if defined(MODE_VISIBILITY) || defined(MODE_SECONDARY) || defined(MODE_PRIMARY) || defined(MODE_REFLECT)
+#if defined(MODE_VISIBILITY) || defined(MODE_SECONDARY) || defined(MODE_PRIMARY) || defined(MODE_REFLECT) || defined(MODE_GRID)
 #define USES_RAYS
 #extension GL_EXT_ray_query : require
 #extension GL_EXT_buffer_reference : require
@@ -73,6 +76,7 @@ layout(set = 0, binding = 27, std140) uniform FrameParamsBlock {
 	uint emissive_count; // Emissive meshes sampled as lights (RT_EmissiveMeshData).
 	float emissive_exposure; // Scene emissive exposure normalization (as the path tracer).
 	vec4 reflection; // x: roughness below which reflections trace rays, y: 1 glossy on, z: 1 sharp on.
+	uvec4 grid; // x: world grid cells - 1 (D5).
 }
 params;
 
@@ -119,7 +123,7 @@ layout(set = 0, binding = 7, std430) restrict readonly buffer GeometryData {
 };
 #endif
 
-#if defined(MODE_PRIMARY) || defined(MODE_SECONDARY) || defined(MODE_REFLECT)
+#if defined(MODE_PRIMARY) || defined(MODE_SECONDARY) || defined(MODE_REFLECT) || defined(MODE_GRID)
 // RenderRaytracing's RT_MaterialData (96 bytes = 24 words per geometry).
 layout(set = 0, binding = 8, std430) restrict readonly buffer MaterialData {
 	uint material_words[];
@@ -145,7 +149,7 @@ layout(set = 0, binding = 11, std430) restrict coherent buffer FreeList {
 };
 
 // 0 free blocks, 1 allocation failures, 2 allocations, 3 live blocks,
-// 4 table full, 5 rays traced.
+// 4 table full, 5 rays traced, 6 world grid updates, 7 world grid full.
 layout(set = 0, binding = 12, std430) restrict coherent buffer Counters {
 	uint counters[];
 };
@@ -169,7 +173,7 @@ layout(set = 0, binding = 15, std430) restrict coherent buffer EntrySurface {
 	vec4 entry_surface[];
 };
 
-#if defined(MODE_SECONDARY) || defined(MODE_COMMIT) || defined(MODE_PRIMARY) || defined(MODE_REFLECT)
+#if defined(MODE_SECONDARY) || defined(MODE_COMMIT) || defined(MODE_PRIMARY) || defined(MODE_REFLECT) || defined(MODE_GRID)
 // Per entry, 64 texels of rgb radiance + hit distance as two half2.
 layout(set = 0, binding = 16, std430) restrict coherent buffer EntryRadiance {
 	uvec2 entry_radiance[];
@@ -204,7 +208,7 @@ layout(set = 0, binding = 29, std430) restrict coherent buffer EntrySHFiltered {
 };
 #endif
 
-#if defined(MODE_PRIMARY) || defined(MODE_SECONDARY) || defined(MODE_REFLECT)
+#if defined(MODE_PRIMARY) || defined(MODE_SECONDARY) || defined(MODE_REFLECT) || defined(MODE_GRID)
 // Per entry: albedo (rgb), emission (rgb).
 layout(set = 0, binding = 19, std430) restrict coherent buffer EntryMaterial {
 	vec4 entry_material[];
@@ -222,7 +226,7 @@ layout(set = 0, binding = 22) uniform texture2D sky_radiance;
 layout(set = 0, binding = 1) uniform sampler linear_sampler;
 #endif
 
-#if defined(MODE_SECONDARY)
+#if defined(MODE_SECONDARY) || defined(MODE_GRID)
 // RT_LightData (80 bytes = 20 floats).
 layout(set = 0, binding = 21, std430) restrict readonly buffer Lights {
 	float light_words[];
@@ -514,7 +518,7 @@ bool osc_hit_key(OscHit p_hit, bool p_secondary, float p_target_size, out uvec2 
 	return true;
 }
 
-#if defined(MODE_SECONDARY) || defined(MODE_PRIMARY) || defined(MODE_REFLECT)
+#if defined(MODE_SECONDARY) || defined(MODE_PRIMARY) || defined(MODE_REFLECT) || defined(MODE_GRID)
 vec3 osc_sky(vec3 p_direction) {
 	if (params.miss_color.w > 0.5) {
 		vec2 uv = osc_vec3_to_oct(p_direction) * params.sky.y + params.sky.x;
@@ -612,6 +616,81 @@ void main() {
 }
 #endif
 
+// --- World-space fallback (DESIGN_DECISIONS.md D5) ------------------------
+//
+// A hash grid of irradiance. A cell is a position quantized at a size that
+// grows with the distance from the camera, plus the dominant axis of the
+// normal (6 faces), so the two sides of a wall never share a cell.
+// Secondary entries feed the cell they lie in after each update; cells on
+// surfaces without entries (no islands: MultiMesh, procedural geometry; or
+// beyond the GI distance) are updated by MODE_GRID. The grid is read only
+// where no entry answers (ray hits and pixels), so it never blends over the
+// on-surface caches. Irradiance, not outgoing light: a reader applies its
+// own surface's albedo and emission.
+#if defined(MODE_VISIBILITY) || defined(MODE_SECONDARY) || defined(MODE_PRIMARY) || defined(MODE_REFLECT) || defined(MODE_GRID) || defined(MODE_RESOLVE)
+layout(set = 0, binding = 32, std430) restrict coherent buffer GridKeys {
+	uint grid_keys[]; // 0 empty, else the cell's check value.
+};
+// Per cell 3 vec4: [0] irradiance rgb, sample count; [1] sample point xyz,
+// last used frame (bits); [2] normal xyz, last frame a secondary entry fed
+// it (bits, 0 never).
+layout(set = 0, binding = 33, std430) restrict coherent buffer GridData {
+	vec4 grid_data[];
+};
+// A pixel whose surface has no entries points at its grid cell:
+// pixel_entry.x = cell | OSC_GRID_PIXEL.
+#define OSC_GRID_PIXEL 0x80000000u
+#endif
+
+#if defined(MODE_VISIBILITY) || defined(MODE_SECONDARY) || defined(MODE_PRIMARY) || defined(MODE_REFLECT) || defined(MODE_GRID)
+// The cell's slot hash (x) and check value (y, never 0).
+uvec2 osc_grid_key(vec3 p_position, vec3 p_normal) {
+	float size = max(params.secondary_size * 2.0, distance(p_position, params.camera_position.xyz) * params.pixel_angle * OSC_GRID_MIN_PIXELS);
+	uint level = uint(clamp(ceil(log2(size / max(params.secondary_size, 1e-4))), 0.0, 15.0));
+	float cell_size = params.secondary_size * exp2(float(level));
+	ivec3 c = ivec3(floor(p_position / cell_size));
+	vec3 an = abs(p_normal);
+	uint axis = (an.x >= an.y && an.x >= an.z) ? 0u : (an.y >= an.z ? 1u : 2u);
+	uint face = axis * 2u + (p_normal[axis] < 0.0 ? 1u : 0u);
+	uint h = osc_hash(uint(c.x) ^ osc_hash(uint(c.y) ^ osc_hash(uint(c.z) ^ osc_hash((level << 3u) | face))));
+	return uvec2(h, osc_hash(h ^ 0x9E3779B9u) | 1u);
+}
+
+// The cell of a key, or OSC_INVALID. With p_allocate, claims an empty cell
+// or one unused for the lifetime (reused in place, so probe chains stay
+// whole) with the given surface point. Marks the cell used this frame.
+uint osc_grid_find(uvec2 p_key, bool p_allocate, vec3 p_position, vec3 p_normal) {
+	for (uint probe = 0u; probe < OSC_GRID_PROBES; probe++) {
+		uint cell = (p_key.x + probe) & params.grid.x;
+		uint k = grid_keys[cell];
+		if (k == p_key.y) {
+			if (floatBitsToUint(grid_data[cell * 3u + 1u].w) != params.frame) {
+				grid_data[cell * 3u + 1u].w = uintBitsToFloat(params.frame);
+			}
+			return cell;
+		}
+		if (k == 0u && !p_allocate) {
+			return OSC_INVALID;
+		}
+		if (!p_allocate || (k != 0u && params.frame - floatBitsToUint(grid_data[cell * 3u + 1u].w) <= params.lifetime)) {
+			continue;
+		}
+		uint previous = atomicCompSwap(grid_keys[cell], k, p_key.y);
+		if (previous == k) {
+			grid_data[cell * 3u] = vec4(0.0);
+			grid_data[cell * 3u + 1u] = vec4(p_position, uintBitsToFloat(params.frame));
+			grid_data[cell * 3u + 2u] = vec4(p_normal, uintBitsToFloat(0u));
+			return cell;
+		}
+		if (previous == p_key.y) {
+			return cell;
+		}
+	}
+	atomicAdd(counters[7], 1u);
+	return OSC_INVALID;
+}
+#endif
+
 #if defined(MODE_VISIBILITY)
 vec3 osc_debug_color(uint p_value) {
 	uint h = osc_hash(p_value);
@@ -649,7 +728,8 @@ void main() {
 			// Entry size: 2^bias pixels at this distance (paper: mip bias).
 			float pixel_world = dist * params.pixel_angle;
 			OscLocation location;
-			if (osc_hit_location(hit, pixel_world * exp2(params.primary_mip_bias), location)) {
+			bool has_islands = osc_hit_location(hit, pixel_world * exp2(params.primary_mip_bias), location);
+			if (has_islands) {
 				// The four entries around the pixel, clamped to the island
 				// (entry centers at +0.5): bilinear weights for the resolve.
 				vec2 f = location.coord - 0.5;
@@ -689,6 +769,16 @@ void main() {
 			} else {
 				debug = vec4(1.0, 0.0, 1.0, 1.0);
 			}
+			if (!has_islands) {
+				// No islands (MultiMesh, procedural geometry): the world grid
+				// cell here (D5), updated by MODE_GRID. Not for surfaces beyond
+				// the GI distance: there the grid's coarse cells measured worse
+				// than the renderer's own ambient light (outdoor view, 0.6 dB).
+				uint cell = osc_grid_find(osc_grid_key(hit.position, hit.normal), true, hit.position, hit.normal);
+				if (cell != OSC_INVALID) {
+					entries = uvec4(cell | OSC_GRID_PIXEL, 0u, 0u, 0u);
+				}
+			}
 		}
 	}
 	// Debug view 3: no indirect light at all (full coverage, black), to
@@ -705,7 +795,27 @@ void main() {
 }
 #endif
 
-#if defined(MODE_SECONDARY) || defined(MODE_PRIMARY) || defined(MODE_REFLECT)
+#if defined(MODE_SECONDARY) || defined(MODE_PRIMARY) || defined(MODE_REFLECT) || defined(MODE_GRID)
+
+
+// Outgoing radiance at a hit from the grid cell's irradiance and the hit's
+// own material; with p_allocate a missing cell is created there (the hit
+// shows only its emission until the cell is updated).
+vec3 osc_grid_radiance(OscHit p_hit, bool p_allocate, bool p_without_emission) {
+	uint m = p_hit.geometry * 24u;
+	vec3 emission = p_without_emission ? vec3(0.0) : vec3(uintBitsToFloat(material_words[m + 8u]), uintBitsToFloat(material_words[m + 9u]), uintBitsToFloat(material_words[m + 10u])) * (uintBitsToFloat(material_words[m + 11u]) * params.emissive_exposure);
+	uint cell = osc_grid_find(osc_grid_key(p_hit.position, p_hit.normal), p_allocate, p_hit.position, p_hit.normal);
+	if (cell == OSC_INVALID) {
+		return emission;
+	}
+	vec4 irradiance = grid_data[cell * 3u];
+	if (irradiance.w <= 0.0) {
+		return emission;
+	}
+	vec3 albedo = vec3(uintBitsToFloat(material_words[m + 4u]), uintBitsToFloat(material_words[m + 5u]), uintBitsToFloat(material_words[m + 6u]));
+	return emission + albedo * irradiance.rgb / OSC_PI;
+}
+
 shared vec3 shared_light[64];
 #if defined(MODE_SECONDARY)
 shared vec3 shared_emissive[64];
@@ -722,13 +832,21 @@ vec3 osc_secondary_radiance(OscHit p_hit, vec3 p_direction) {
 	// at their distance from the camera (paper: secondary resolution falls
 	// with distance), so far geometry takes few blocks.
 	float far_size = distance(p_hit.position, params.camera_position.xyz) * params.pixel_angle * OSC_SECONDARY_MIN_PIXELS;
+#if defined(MODE_SECONDARY) || defined(MODE_GRID)
+	// Secondary entries and grid cells sample emissive meshes directly
+	// (next-event estimation); a bounce ray that hits one must not add its
+	// emission again, only the light it reflects.
+	bool without_emission = params.emissive_count > 0u && (osc_geometry_word(p_hit.geometry, 17u) & 8u) != 0u;
+#else
+	bool without_emission = false;
+#endif
 	if (!osc_hit_key(p_hit, true, max(params.secondary_size, far_size), key, entry_in_block)) {
-		return vec3(0.0);
+		return osc_grid_radiance(p_hit, true, without_emission); // No islands: the world grid.
 	}
 	bool near = distance(p_hit.position, params.camera_position.xyz) < params.camera_position.w;
 	uint block = near ? osc_table_find_or_allocate(key, OSC_BLOCK_SECONDARY) : osc_table_find(key);
 	if (block == OSC_INVALID) {
-		return vec3(0.0);
+		return osc_grid_radiance(p_hit, true, without_emission); // Beyond the GI distance, or the pool is full.
 	}
 	uint entry = block * 4u + entry_in_block;
 	if (block_meta[block].z != params.frame) {
@@ -751,25 +869,22 @@ vec3 osc_secondary_radiance(OscHit p_hit, vec3 p_direction) {
 			float strength = uintBitsToFloat(material_words[m + 11u]) * params.emissive_exposure;
 			entry_material[entry * 2u + 1u] = vec4(uintBitsToFloat(material_words[m + 8u]), uintBitsToFloat(material_words[m + 9u]), uintBitsToFloat(material_words[m + 10u]), 0.0) * strength;
 		}
-		return vec3(0.0);
+		// Until its first update, the grid cell around it (fed by its
+		// neighbors) stands in.
+		return osc_grid_radiance(p_hit, false, without_emission);
 	}
 	vec3 local = osc_to_local(-p_direction, normal_count.xyz);
 	uint texel = osc_texel_from_direction(local);
 	float d;
 	vec3 radiance = osc_unpack_radiance(entry_radiance[entry * 64u + texel], d);
-#if defined(MODE_SECONDARY)
-	// Secondary entries sample emissive meshes directly (next-event
-	// estimation); a bounce ray that hits one must not add its emission
-	// again, only the light it reflects.
-	if (params.emissive_count > 0u && (osc_geometry_word(p_hit.geometry, 17u) & 8u) != 0u) {
+	if (without_emission) {
 		radiance = max(radiance - entry_material[entry * 2u + 1u].rgb, vec3(0.0));
 	}
-#endif
 	return radiance;
 }
 #endif
 
-#if defined(MODE_SECONDARY)
+#if defined(MODE_SECONDARY) || defined(MODE_GRID)
 float osc_light_word(uint p_light, uint p_word) {
 	return light_words[p_light * 20u + p_word];
 }
@@ -952,7 +1067,9 @@ vec3 osc_sample_emissive(vec3 p_position, vec3 p_normal, inout uint r_seed) {
 	float pdf_mesh = chosen_weight / total;
 	return emitted * cos_surface * cos_light / dist_sq * (float(primitive_count) * area / pdf_mesh);
 }
+#endif
 
+#if defined(MODE_SECONDARY)
 void main() {
 	uint list_slot = gl_WorkGroupID.x;
 	uint entry = update_list[params.max_primary_updates + list_slot];
@@ -1041,6 +1158,72 @@ void main() {
 		blended = vec3(0.0);
 	}
 	entry_scratch[list_slot * 64u + texel] = osc_pack_radiance(blended, 0.0);
+
+	// Feed the world grid cell this entry lies in (D5) with this update's
+	// irradiance (direct, plus pi times the mean bounce radiance).
+	if (texel == 0u) {
+		vec3 irradiance = direct + OSC_PI * indirect;
+		uint cell = osc_grid_find(osc_grid_key(position.xyz, normal), true, position.xyz, normal);
+		if (cell != OSC_INVALID && !any(isnan(irradiance)) && !any(isinf(irradiance))) {
+			uint base = cell * 3u;
+			vec4 r = grid_data[base];
+			float w = 1.0 / min(r.w + 1.0, OSC_GRID_HISTORY);
+			grid_data[base] = vec4(r.w > 0.0 ? mix(r.rgb, irradiance, w) : irradiance, r.w + 1.0);
+			grid_data[base + 2u].w = uintBitsToFloat(params.frame);
+		}
+	}
+}
+#endif
+
+#if defined(MODE_GRID)
+// Per world grid cell used last frame that no secondary entry fed lately:
+// light and emissive samples with shadow rays, OSC_GRID_RAYS cosine bounce
+// rays into the secondary cache, a temporal blend (new and young cells
+// every frame, the rest one frame in four).
+void main() {
+	uint cell = gl_GlobalInvocationID.x;
+	if (cell > params.grid.x || grid_keys[cell] == 0u) {
+		return;
+	}
+	uint base = cell * 3u;
+	vec4 point = grid_data[base + 1u];
+	if (params.frame - floatBitsToUint(point.w) > 1u) {
+		return;
+	}
+	uint fed = floatBitsToUint(grid_data[base + 2u].w);
+	if (fed != 0u && params.frame - fed < 8u) {
+		return; // Secondary entries keep it current.
+	}
+	vec4 r = grid_data[base];
+	if (r.w >= 4.0 && ((cell + params.frame) & 3u) != 0u) {
+		return;
+	}
+	atomicAdd(counters[6], 1u);
+	vec3 normal = normalize(grid_data[base + 2u].xyz);
+	uint seed = osc_hash(cell * 7919u + 1u) ^ osc_hash(params.frame * 31u + 17u);
+	vec3 direct = vec3(0.0);
+	if (params.light_count > 0u) {
+		direct += osc_sample_light(point.xyz, normal, seed);
+	}
+	if (params.emissive_count > 0u) {
+		direct += osc_sample_emissive(point.xyz, normal, seed);
+	}
+	vec3 indirect = vec3(0.0);
+	if (params.debug_mode != 4u) {
+		for (uint i = 0u; i < OSC_GRID_RAYS; i++) {
+			vec3 direction = osc_to_world(osc_cosine_direction(vec2(osc_random(seed), osc_random(seed))), normal);
+			OscHit hit = osc_trace(osc_offset_origin(point.xyz, normal), direction, 0.0, 1e4);
+			indirect += hit.valid ? osc_secondary_radiance(hit, direction) : osc_sky(direction);
+		}
+		indirect /= float(OSC_GRID_RAYS);
+	}
+	vec3 irradiance = direct + OSC_PI * indirect;
+	float w = 1.0 / min(r.w + 1.0, OSC_GRID_HISTORY);
+	vec3 blended = r.w > 0.0 ? mix(r.rgb, irradiance, w) : irradiance;
+	if (any(isnan(blended)) || any(isinf(blended))) {
+		blended = vec3(0.0);
+	}
+	grid_data[base] = vec4(blended, r.w + 1.0);
 }
 #endif
 
@@ -1211,7 +1394,15 @@ void main() {
 	uvec4 entries = imageLoad(pixel_entry, pixel);
 	vec2 f = imageLoad(pixel_weight, pixel).xy;
 	vec4 ambient = vec4(0.0);
-	if (any(notEqual(entries, uvec4(0u)))) {
+	if ((entries.x & OSC_GRID_PIXEL) != 0u) {
+		vec4 irradiance = grid_data[(entries.x & ~OSC_GRID_PIXEL) * 3u];
+		if (irradiance.w > 0.0) {
+			ambient = vec4(irradiance.rgb / OSC_PI, 1.0);
+		}
+		if (any(isnan(ambient)) || any(isinf(ambient))) {
+			ambient = vec4(0.0);
+		}
+	} else if (any(notEqual(entries, uvec4(0u)))) {
 		ivec2 nr_size = textureSize(sampler2D(normal_roughness_buffer, nearest_sampler), 0);
 		ivec2 nr_pixel = min(ivec2((vec2(pixel) + 0.5) * vec2(nr_size) / vec2(view.size)), nr_size - 1);
 		vec3 view_normal = texelFetch(sampler2D(normal_roughness_buffer, nearest_sampler), nr_pixel, 0).xyz * 2.0 - 1.0;
@@ -1271,8 +1462,8 @@ void main() {
 		return;
 	}
 	uvec4 entries = imageLoad(pixel_entry, pixel);
-	if (all(equal(entries, uvec4(0u)))) {
-		return; // Not OSC-GI's pixel: the resolve already wrote no coverage.
+	if (all(equal(entries, uvec4(0u))) || (entries.x & OSC_GRID_PIXEL) != 0u) {
+		return; // Not OSC-GI's pixel, or a world grid pixel: the resolve's marker stays.
 	}
 	ivec2 tex_size = textureSize(sampler2D(depth_buffer, linear_sampler), 0);
 	ivec2 tex_pixel = min(ivec2((vec2(pixel) + 0.5) * vec2(tex_size) / vec2(view.size)), tex_size - 1);

@@ -62,7 +62,32 @@ Risk: an 8-bit generation repeats after 256 reuses of a slot; the
 directory drops keys on eviction so no live structure keeps an old
 handle that long.
 
-## D5. World-space fallback next to the on-surface caches (2026-11-30, proposed)
+## D5. World-space fallback next to the on-surface caches (2026-11-30, built)
+
+Built as below, with irradiance instead of outgoing radiance (a reader
+applies its own surface's albedo and emission, so one cell serves
+surfaces of different materials). Cells: position quantized at
+max(2 x secondary size, 64 pixels at the cell's distance), rounded to a
+power of two of the secondary size, plus the dominant normal axis (6
+faces); 8 linear probes; cells unused for the lifetime are reused in
+place. Secondary entries feed their cell; MODE_GRID updates the cells used
+last frame that no entry fed in 8 frames.
+
+Read where no entry answers: ray hits on surfaces without islands, beyond
+the GI distance, when the pool is full, and before a secondary entry's
+first update; pixels on surfaces without islands. Not pixels beyond the
+GI distance: there the coarse cells measured 0.6 dB worse than the
+renderer's own ambient light (outdoor view).
+
+Measured against the path tracer (8 diffuse bounces, 960x540): stress
+view (4,000 MultiMesh cubes) 17.9 to 23.7 dB; room indirect light error
+17.2% to 12.6%, indirect 0.88x to 1.08x of the path tracer's (the front
+wall behind the camera had no islands, so rays found it black). The
+room's whole-frame PSNR fell (30.3 to 28.9 dB) because the raster's
+direct light is 1.19x the path tracer's there; with too little indirect
+light the two errors had cancelled. Interior and outdoor unchanged.
+
+Original proposal:
 
 What: a spatial hash grid (position + normal octant, distance-scaled
 cells) of outgoing radiance, written by secondary updates, read only where

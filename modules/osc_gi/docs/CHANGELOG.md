@@ -1,5 +1,21 @@
 # OSC-GI changelog
 
+## 2026-11-30 (Phase 8, part 2: world grid)
+
+- World-space fallback (D5, now built): a hash grid of irradiance, cells
+  by position (size growing with distance, at least 64 pixels) and the
+  dominant normal axis. Secondary entries feed their cell after each
+  update; MODE_GRID updates cells no entry feeds (light, emissive and 4
+  bounce samples, history 16). Medium: 131,072 cells, 6.5 MiB.
+- Read only where no entry answers: ray hits on surfaces without islands
+  (MultiMesh, procedural geometry, meshes never in view), beyond the GI
+  distance, a full pool, and secondary entries before their first update;
+  and pixels on surfaces without islands.
+- Against the path tracer: stress view (4,000 MultiMesh cubes) 17.9 to
+  23.7 dB; room indirect light error 17.2% to 12.6% (the room's front
+  wall, never in view, had no islands and was black to rays); interior
+  40.4 dB, outdoor 31.5 dB unchanged.
+
 ## 2026-11-30 (Phase 8, part 1)
 
 - Moving objects: instances whose transform changed this frame are passed

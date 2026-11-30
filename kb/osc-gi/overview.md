@@ -25,7 +25,7 @@ radiance caching[^krivanek].
 
 # State (2026-11-30)
 
-On branch `dev-scgi`, Phases 0 to 7 built: islands built in the background from GPU buffers, primary and secondary radiance caches on the GPU (hash table, free list, eviction, rotating updates), multi-bounce diffuse light, light and emissive mesh sampling, change detection, bilinear resolve with a cache-space filter, and reflections (sharp rays, glossy from filtered SH). Against the path tracer with 8 diffuse bounces: room 30.3 dB, interior 40.4 dB, brightness within 5%. Phase 8 part 1: moved instances keep their entries, secondary entries grow with distance (outdoor 8,466 live blocks). Next: streaming, foliage, the world-space fallback. Exact state:
+On branch `dev-scgi`, Phases 0 to 7 built: islands built in the background from GPU buffers, primary and secondary radiance caches on the GPU (hash table, free list, eviction, rotating updates), multi-bounce diffuse light, light and emissive mesh sampling, change detection, bilinear resolve with a cache-space filter, and reflections (sharp rays, glossy from filtered SH). Against the path tracer with 8 diffuse bounces: room 30.3 dB, interior 40.4 dB, brightness within 5%. Phase 8 part 1: moved instances keep their entries, secondary entries grow with distance (outdoor 8,466 live blocks). The world-space fallback grid (D5) covers surfaces without islands (MultiMesh, procedural). Next: streaming, foliage, the raster direct light against the path tracer. Exact state:
 [IMPLEMENTATION_STATUS.md](../../modules/osc_gi/docs/IMPLEMENTATION_STATUS.md).
 
 # How it fits

@@ -85,6 +85,7 @@ bool OSCGICache::_create_shader() {
 	modes.push_back("\n#define MODE_FILTER\n");
 	modes.push_back("\n#define MODE_RESOLVE\n");
 	modes.push_back("\n#define MODE_REFLECT\n");
+	modes.push_back("\n#define MODE_GRID\n");
 	shader->initialize(modes);
 	shader_version = shader->version_create();
 	for (int i = 0; i < MODE_MAX; i++) {
@@ -115,6 +116,8 @@ void OSCGICache::_create_buffers() {
 	entry_material = zeroed(entries * 2 * 16);
 	lights = zeroed(MAX_LIGHTS * sizeof(RT_LightData));
 	empty_emissive = zeroed(sizeof(RT_EmissiveMeshData));
+	grid_keys = zeroed(grid_cells * 4);
+	grid_data = zeroed(grid_cells * 3 * 16);
 
 	// Every block starts free.
 	LocalVector<uint32_t> free_blocks;
@@ -144,7 +147,8 @@ void OSCGICache::_create_buffers() {
 	frame_params = rd->uniform_buffer_create(sizeof(FrameParams));
 
 	statistics.block_capacity = block_capacity;
-	statistics.memory_bytes = uint64_t(block_capacity) * BLOCK_BYTES + uint64_t(table_size - block_capacity * 2) * 4 + uint64_t(max_secondary_updates) * SCRATCH_ENTRY_BYTES;
+	statistics.memory_bytes = uint64_t(block_capacity) * BLOCK_BYTES + uint64_t(table_size - block_capacity * 2) * 4 + uint64_t(max_secondary_updates) * SCRATCH_ENTRY_BYTES + uint64_t(grid_cells) * GRID_CELL_BYTES;
+	statistics.grid_cells = grid_cells;
 }
 
 bool OSCGICache::initialize(uint64_t p_budget_bytes) {
@@ -155,18 +159,21 @@ bool OSCGICache::initialize(uint64_t p_budget_bytes) {
 	// Room for the scratch buffer first, then whole blocks.
 	max_primary_updates = 32768;
 	max_secondary_updates = 16384;
-	const uint64_t scratch = uint64_t(max_secondary_updates) * SCRATCH_ENTRY_BYTES;
+	// The world grid (D5): about 1/16 of the budget, a power of two of
+	// cells (Medium: 131,072 cells, 8.5 MiB).
+	grid_cells = CLAMP(Math::next_power_of_2(uint32_t(MIN(p_budget_bytes / 16 / GRID_CELL_BYTES, uint64_t(1u << 22)))) / 2, 1u << 14, 1u << 20);
+	const uint64_t scratch = uint64_t(max_secondary_updates) * SCRATCH_ENTRY_BYTES + uint64_t(grid_cells) * GRID_CELL_BYTES;
 	const uint64_t for_blocks = p_budget_bytes > scratch ? p_budget_bytes - scratch : 0;
 	block_capacity = uint32_t(CLAMP(for_blocks / BLOCK_BYTES, uint64_t(1024), uint64_t(1u << 22)));
 	table_size = Math::next_power_of_2(block_capacity * 2);
 	_create_buffers();
-	print_verbose(vformat("OSC-GI: cache of %d blocks (%d entries), %.1f MiB.", block_capacity, block_capacity * 4, double(statistics.memory_bytes) / (1024.0 * 1024.0)));
+	print_verbose(vformat("OSC-GI: cache of %d blocks (%d entries), world grid of %d cells, %.1f MiB.", block_capacity, block_capacity * 4, grid_cells, double(statistics.memory_bytes) / (1024.0 * 1024.0)));
 	return true;
 }
 
 void OSCGICache::free() {
 	RD *rd = RD::get_singleton();
-	for (RID *buffer : { &table, &block_meta, &free_list, &counters, &update_list, &dispatch_args, &entry_surface, &entry_radiance, &entry_scratch, &entry_sh, &entry_sh_filtered, &entry_material, &hemisphere_tables, &lights, &frame_params, &empty_emissive }) {
+	for (RID *buffer : { &table, &block_meta, &free_list, &counters, &update_list, &dispatch_args, &entry_surface, &entry_radiance, &entry_scratch, &entry_sh, &entry_sh_filtered, &entry_material, &hemisphere_tables, &lights, &frame_params, &empty_emissive, &grid_keys, &grid_data }) {
 		if (buffer->is_valid() && rd) {
 			rd->free_rid(*buffer);
 		}
@@ -182,6 +189,7 @@ void OSCGICache::free() {
 		pipeline = RID();
 	}
 	block_capacity = 0;
+	grid_cells = 0;
 	statistics = Statistics();
 }
 
@@ -254,21 +262,24 @@ void OSCGICache::process(RenderDataRD *p_render_data, RenderSceneBuffersRD *p_re
 	fp.reflection[0] = p_settings.reflection_roughness_threshold;
 	fp.reflection[1] = p_settings.glossy_reflections ? 1.0f : 0.0f;
 	fp.reflection[2] = p_settings.sharp_reflections ? 1.0f : 0.0f;
+	fp.grid[0] = grid_cells - 1;
 	rd->buffer_update(frame_params, 0, sizeof(FrameParams), &fp);
 	if (fp.light_count > 0 && p_raytracing.lights != nullptr) {
 		rd->buffer_update(lights, 0, fp.light_count * sizeof(RT_LightData), p_raytracing.lights);
 	}
 
 	if (OS::get_singleton()->is_stdout_verbose() && p_frame % STATISTICS_FRAMES == 0) {
-		const Vector<uint8_t> data = rd->buffer_get_data(counters, 0, 5 * 4);
-		if (data.size() == 5 * 4) {
+		const Vector<uint8_t> data = rd->buffer_get_data(counters, 0, COUNTER_COUNT * 4);
+		if (data.size() == COUNTER_COUNT * 4) {
 			const uint32_t *c = reinterpret_cast<const uint32_t *>(data.ptr());
 			statistics.free_blocks = c[0];
 			statistics.failed_allocations = c[1];
 			statistics.allocated_blocks = c[2];
 			statistics.live_blocks = c[3];
 			statistics.table_full = c[4];
-			print_verbose(vformat("OSC-GI cache: %d of %d blocks live (%.1f MiB), %d free, %d new, %d failed, %d not in the table.", statistics.live_blocks, block_capacity, double(statistics.live_blocks) * BLOCK_BYTES / (1024.0 * 1024.0), statistics.free_blocks, statistics.allocated_blocks, statistics.failed_allocations, statistics.table_full));
+			statistics.grid_updates = c[6];
+			statistics.grid_full = c[7];
+			print_verbose(vformat("OSC-GI cache: %d of %d blocks live (%.1f MiB), %d free, %d new, %d failed, %d not in the table; world grid %d updates, %d full.", statistics.live_blocks, block_capacity, double(statistics.live_blocks) * BLOCK_BYTES / (1024.0 * 1024.0), statistics.free_blocks, statistics.allocated_blocks, statistics.failed_allocations, statistics.table_full, statistics.grid_updates, statistics.grid_full));
 		}
 	}
 
@@ -319,6 +330,8 @@ void OSCGICache::process(RenderDataRD *p_render_data, RenderSceneBuffersRD *p_re
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 29, entry_sh_filtered));
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 30, fp.emissive_count > 0 ? p_raytracing.emissive_mesh_buffer : empty_emissive));
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 31, p_scene.get_moved_slots_buffer()));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 32, grid_keys));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 33, grid_data));
 
 		struct ViewPush {
 			float inv_projection[16];
@@ -369,6 +382,12 @@ void OSCGICache::process(RenderDataRD *p_render_data, RenderSceneBuffersRD *p_re
 			rd->compute_list_add_barrier(list);
 			bind(list, MODE_COMMIT);
 			rd->compute_list_dispatch_indirect(list, dispatch_args, 3 * 4);
+			rd->compute_list_add_barrier(list);
+			rd->draw_command_end_label();
+
+			rd->draw_command_begin_label("OSC-GI World Grid");
+			bind(list, MODE_GRID);
+			rd->compute_list_dispatch_threads(list, grid_cells, 1, 1);
 			rd->compute_list_add_barrier(list);
 			rd->draw_command_end_label();
 

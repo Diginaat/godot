@@ -63,6 +63,7 @@ public:
 		MODE_FILTER,
 		MODE_RESOLVE,
 		MODE_REFLECT,
+		MODE_GRID,
 		MODE_MAX,
 	};
 
@@ -88,13 +89,15 @@ public:
 		uint32_t emissive_count;
 		float emissive_exposure;
 		float reflection[4]; // Roughness threshold, glossy on, sharp on, unused.
+		uint32_t grid[4]; // World grid cells - 1 (D5), unused x3.
 	};
-	static_assert(sizeof(FrameParams) == 128, "FrameParams must match std140 in the shader.");
+	static_assert(sizeof(FrameParams) == 144, "FrameParams must match std140 in the shader.");
 
 	// Bytes per block of entry data (4 entries), for the memory budget.
 	static constexpr uint32_t ENTRY_BYTES = 2 * 16 + 64 * 8 + 2 * 9 * 16 + 2 * 16; // Surface, radiance, SH and filtered SH, material.
 	static constexpr uint32_t BLOCK_BYTES = 4 * ENTRY_BYTES + 16 + 4 + 2 * 4; // Entries, meta, free list, table.
 	static constexpr uint32_t SCRATCH_ENTRY_BYTES = 64 * 8;
+	static constexpr uint32_t GRID_CELL_BYTES = 4 + 3 * 16; // Key, irradiance, point, normal.
 
 	struct Statistics {
 		uint32_t block_capacity = 0;
@@ -106,6 +109,9 @@ public:
 		uint32_t allocated_blocks = 0; // New blocks in that frame.
 		uint32_t failed_allocations = 0; // Pool empty.
 		uint32_t table_full = 0;
+		uint32_t grid_cells = 0;
+		uint32_t grid_updates = 0; // Cells updated by MODE_GRID in that frame.
+		uint32_t grid_full = 0; // Grid lookups that found no free cell.
 	};
 	static constexpr uint32_t STATISTICS_FRAMES = 120;
 
@@ -130,6 +136,9 @@ private:
 	RID lights;
 	RID frame_params;
 	RID empty_emissive; // Bound when the scene has no emissive meshes.
+	RID grid_keys;
+	RID grid_data;
+	uint32_t grid_cells = 0;
 
 	uint32_t block_capacity = 0;
 	uint32_t table_size = 0;

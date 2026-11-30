@@ -22,6 +22,13 @@
 // Smallest secondary entry, in pixels at its distance from the camera.
 #define OSC_SECONDARY_MIN_PIXELS 32.0
 
+// World grid (D5): smallest cell in pixels at its distance, probes per
+// lookup, bounce rays per cell update, history length.
+#define OSC_GRID_MIN_PIXELS 64.0
+#define OSC_GRID_PROBES 8u
+#define OSC_GRID_RAYS 4u
+#define OSC_GRID_HISTORY 16.0
+
 // Table values: 0 empty, block + 1, or a pending claim (high bit) tagged
 // with bits of the key's hash, so a thread that finds its own key being
 // inserted waits for the next frame instead of inserting a duplicate.

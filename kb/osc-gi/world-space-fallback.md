@@ -1,9 +1,9 @@
 ---
-type: Proposal
+type: Decision
 title: World-space fallback next to the surface caches
 description: A coarse world-space hash grid for the cases on-surface entries cannot cover, read only where no valid entry exists.
 tags: [osc-gi, gi, world-space, proposal]
-status: draft
+status: stable
 generated: { by: claude_code/claude-opus-5-5, at: 2026-11-30T00:00:00Z }
 sources:
   - id: paper
@@ -59,5 +59,9 @@ cells.
 
 # Status
 
-Not built. Decision D5 in the module's DESIGN_DECISIONS.md; to be
-measured after Phase 5 (dark frames after disocclusion with and without).
+Built 2026-11-30 (Phase 8), as an irradiance grid: readers apply their own
+albedo and emission. Read by rays where no entry answers and by pixels on
+surfaces without islands; not by pixels beyond the GI distance (0.6 dB
+worse outdoors than the renderer's ambient light). Against the path
+tracer: MultiMesh stress view 17.9 to 23.7 dB, room indirect error 17.2%
+to 12.6%. Numbers and rules: D5 in the module's DESIGN_DECISIONS.md.

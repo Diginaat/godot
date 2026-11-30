@@ -1,5 +1,13 @@
 # Update log
 
+## 2026-11-30 (OSC-GI world grid)
+
+* **Updated**: [World-space fallback](/osc-gi/world-space-fallback.md) is
+  built: MultiMesh stress view 17.9 to 23.7 dB against the path tracer,
+  room indirect error 17.2% to 12.6%. The room's whole-frame PSNR fell
+  because the raster's direct light (1.19x) no longer cancels too little
+  indirect light: split direct and indirect before judging a GI change.
+
 ## 2026-11-30 (OSC-GI Phase 8, part 1)
 
 * **Updated**: [OSC-GI overview](/osc-gi/overview.md): moved instances keep

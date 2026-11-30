@@ -1,5 +1,24 @@
 # OSC-GI benchmarks
 
+## Phase 8: world grid (2026-11-30)
+
+Path tracer with 8 diffuse bounces, 960x540, RTX 5070, Medium; OSC-GI
+32-frame mean.
+
+| View | Before the grid | With the grid | Note |
+| --- | --- | --- | --- |
+| stress (4,000 MultiMesh cubes) | 17.9 dB, 0.787 | 23.7 dB, 1.090 | cubes had no coverage |
+| room | 30.3 dB, 1.046 | 28.9 dB, 1.135 | indirect error 17.2% to 12.6% |
+| interior | 40.2 dB | 40.4 dB | |
+| outdoor | 31.6 dB | 31.5 dB | grid pixels beyond the GI distance: 31.0 dB, not used |
+
+Room split (`split_direct.py`: raster direct light against the path
+tracer with one bounce, the rest as indirect): direct 1.19x the path
+tracer; indirect 0.88x without the grid, 1.08x with it.
+
+World grid work (stress view): about 200 cells updated per frame, none
+full.
+
 ## Phase 8: moving objects and distance (2026-11-30)
 
 Path tracer with 8 diffuse bounces as reference; 960x540, RTX 5070.

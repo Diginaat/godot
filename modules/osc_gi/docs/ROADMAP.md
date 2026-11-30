@@ -14,7 +14,7 @@ Each phase ends with a build that passes the smoke tests
 | 5 | Secondary multi-bounce, temporal and spatial filters, parallax correction, mip transitions | Converges to the path tracer within a measured FLIP; no energy gain over bounces |
 | 6 | ReSTIR DI, emissive meshes, light changes | Many-light interior steady; light-off response measured (built 2026-11-30: 40.4 dB, 90% in 108 frames) |
 | 7 | Glossy (importance sampled) and sharp (rays) reflections, SSR and probe priority | Roughness gradient scene against the path tracer (built 2026-11-30: room 30.3 dB, glossy better than off) |
-| 8 | Rigid motion invalidation, distance residency, streaming, foliage policy, world-space fallback (D5) | City block and forest under the memory budget (motion and distance built 2026-11-30: outdoor 8,466 of 55,378 blocks) |
+| 8 | Rigid motion invalidation, distance residency, streaming, foliage policy, world-space fallback (D5) | City block and forest under the memory budget (motion, distance and world grid built 2026-11-30: outdoor 8,466 of 55,378 blocks; MultiMesh stress view 23.7 dB) |
 | 9 | Profiling and optimization per pass | BENCHMARKS.md with GPU pass timings |
 | 10 | Software tracing feasibility | Decision with measurements |
 | 11 | Editor polish, presets final, docs complete | Release notes |
