@@ -94,6 +94,11 @@ the measurement starts; the path tracer reference uses the same switches.
 in place. `--verbose` prints the cache's live and failed blocks and the
 moved instance surfaces every 120 frames.
 
+Textures and alpha test: `--view=texture`, a closed room lit by the sun
+through a roof opening under an alpha-scissor leaf canopy, with a
+checker floor and a striped poster. Flat-colored views cannot show
+whether ray hits see the material's textures and alpha (D16).
+
 ## Planned rendering tests
 
 Scenes in a test project (Phase 4 on): empty, Cornell box, thin walls

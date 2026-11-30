@@ -48,6 +48,11 @@ public:
 
 	RID get_uniform_set() const { return uniform_set; }
 	uint32_t get_texture_count() const { return textures.size(); }
+	// The textures by index, and a number that changes whenever an index
+	// gets a different texture (for users that build their own set, such
+	// as compute shaders: a set is made for one shader's stages).
+	const LocalVector<RID> &get_textures() const { return textures; }
+	uint64_t get_version() const { return version; }
 	bool is_initialized() const { return rd != nullptr; }
 	bool is_finalized() const { return uniform_set.is_valid(); }
 
@@ -63,4 +68,5 @@ private:
 	RID default_texture;
 	RID uniform_set;
 	bool needs_refinalize = false;
+	uint64_t version = 0;
 };

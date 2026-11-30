@@ -62,6 +62,9 @@ void BindlessBlock::begin_frame() {
 
 	for (uint32_t i = 1; i < textures.size(); i++) {
 		if (!rd->texture_is_valid(textures[i])) {
+			if (textures[i] != default_texture) {
+				version++;
+			}
 			textures[i] = default_texture;
 			if (free_indices_count < free_indices.size()) {
 				free_indices[free_indices_count] = i;
@@ -110,6 +113,7 @@ uint32_t BindlessBlock::add_texture(RID p_texture) {
 	}
 
 	texture_to_index[p_texture] = index;
+	version++;
 	return index;
 }
 
@@ -150,6 +154,7 @@ void BindlessBlock::clear() {
 	}
 	uniform_set = RID();
 	textures.clear();
+	version++;
 	texture_to_index.clear();
 	free_indices.clear();
 	free_indices_count = 0;

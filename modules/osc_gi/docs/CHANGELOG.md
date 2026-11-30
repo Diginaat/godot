@@ -1,5 +1,17 @@
 # OSC-GI changelog
 
+## 2026-11-30 (textures and alpha test at ray hits, D16)
+
+- Ray hits read the material's albedo, ORM and emission textures (the
+  path tracer's bindless list, in OSC-GI's own compute set) at a mip
+  that covers the entry, grid cell or reflection footprint; diffuse
+  reflectance is base color times (1 - metallic), as the path tracer.
+- Alpha test on every ray, shadow rays included: alpha scissor, alpha
+  blend (stochastic), refraction. Rays stay opaque-flagged when the
+  scene has no non-opaque instance.
+- Sharp reflections see textures at the ray's footprint.
+- Test view `texture`: 24.9 to 31.3 dB against the path tracer.
+
 ## 2026-11-30 (Phase 10: software tracing feasibility)
 
 - Debug view 5, World Grid Hits: every ray hit is lit from the world grid

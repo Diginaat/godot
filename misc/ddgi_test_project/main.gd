@@ -21,6 +21,9 @@ extends Node3D
 ##   reflect  a showroom with a glossy floor, a mirror and a water pool
 ##            (planar reflections), metal spheres and a box-projected
 ##            reflection probe, a skylight, a moving light and ball
+##   texture  a closed room lit by the sun through a roof opening under an
+##            alpha-scissor leaf canopy (dappled light), with a checker
+##            textured floor and a striped poster (texture color bleeding)
 
 const VIEWS := {
 	"room": [Vector3(0, 2.0, 3.6), Vector3(0, 1.6, -2.0)],
@@ -30,8 +33,9 @@ const VIEWS := {
 	"bleed": [Vector3(600.0, 1.6, -5.0), Vector3(600.0, 1.1, 2.0)],
 	"tunnel": [Vector3(800.0, 1.4, 4.5), Vector3(800.3, 1.0, -6.0)],
 	"reflect": [Vector3(1001.5, 1.7, 4.2), Vector3(1000.0, 0.9, -2.0)],
+	"texture": [Vector3(1203.3, 2.2, 3.3), Vector3(1199.0, 0.4, -1.5)],
 }
-const VIEW_KEYS := ["room", "outdoor", "stress", "interior", "bleed", "tunnel", "reflect"]
+const VIEW_KEYS := ["room", "outdoor", "stress", "interior", "bleed", "tunnel", "reflect", "texture"]
 const GI_MODES := ["none", "sdfgi", "ddgi"]
 const DEBUG_MODE_COUNT := 7
 
@@ -80,6 +84,7 @@ func _ready() -> void:
 	_build_bleed(Vector3(600, 0, 0))
 	_build_tunnel(Vector3(800, 0, 0))
 	_build_reflect(Vector3(1000, 0, 0))
+	_build_texture(Vector3(1200, 0, 0))
 
 	camera = Camera3D.new()
 	camera.fov = 60.0
@@ -260,6 +265,10 @@ func _set_view(p_view: String) -> void:
 		# _build_bleed()).
 		sun.rotation_degrees = Vector3(-30, 75, 0)
 		sun.light_energy = float(args.get("sun", "4.0"))
+	elif view == "texture":
+		# Steep, through the roof opening and the canopy (_build_texture()).
+		sun.rotation_degrees = Vector3(-62, 25, 0)
+		sun.light_energy = float(args.get("sun", "3.0"))
 	# The sun is for the outdoor and stress areas; the room is closed anyway.
 	_update_hud()
 
@@ -1095,6 +1104,90 @@ func _build_bleed(o: Vector3) -> void:
 		jitter_object = func() -> void:
 			step[0] += 1
 			ball.position.x += 0.0001 if step[0] % 2 == 0 else -0.0001
+
+
+# Textures and alpha test against the path tracer: a closed room 8 x 8 m
+# and 3 m high, lit only by the sun through a 2 x 2 m roof opening under a
+# leaf canopy (an alpha-scissor plane, half leaves, half holes). The floor
+# is an orange and white checker (0.5 m tiles), the back wall carries a
+# blue and yellow striped poster: their bounce light is the textures' mean
+# color, not the material's white.
+func _build_texture(o: Vector3) -> void:
+	var room := Node3D.new()
+	room.name = "Texture"
+	room.position = o
+	add_child(room)
+	var white := _mat(Color(0.8, 0.8, 0.8))
+	_box(room, Vector3(0, -0.5, 0), Vector3(9, 1, 9), white) # Base under the floor.
+	_box(room, Vector3(0, 1.5, -4.25), Vector3(9, 3, 0.5), white) # Back wall.
+	_box(room, Vector3(0, 1.5, 4.25), Vector3(9, 3, 0.5), white) # Front wall.
+	_box(room, Vector3(-4.25, 1.5, 0), Vector3(0.5, 3, 8), white) # Left wall.
+	_box(room, Vector3(4.25, 1.5, 0), Vector3(0.5, 3, 8), white) # Right wall.
+	# The roof around a 2 x 2 m opening at its center.
+	_box(room, Vector3(0, 3.15, -2.75), Vector3(9, 0.3, 3.5), white)
+	_box(room, Vector3(0, 3.15, 2.75), Vector3(9, 0.3, 3.5), white)
+	_box(room, Vector3(-2.75, 3.15, 0), Vector3(3.5, 0.3, 2), white)
+	_box(room, Vector3(2.75, 3.15, 0), Vector3(3.5, 0.3, 2), white)
+
+	# Checker floor: 16 x 16 tiles over 8 m.
+	var checker := Image.create(256, 256, false, Image.FORMAT_RGB8)
+	for y in 256:
+		for x in 256:
+			var on := ((x / 16) + (y / 16)) % 2 == 0
+			checker.set_pixel(x, y, Color(0.95, 0.45, 0.08) if on else Color(0.9, 0.9, 0.9))
+	checker.generate_mipmaps()
+	var floor_mat := _mat(Color.WHITE)
+	floor_mat.albedo_texture = ImageTexture.create_from_image(checker)
+	var floor_mesh := PlaneMesh.new()
+	floor_mesh.size = Vector2(8, 8)
+	var floor_mi := MeshInstance3D.new()
+	floor_mi.mesh = floor_mesh
+	floor_mi.material_override = floor_mat
+	floor_mi.position = Vector3(0, 0.001, 0)
+	room.add_child(floor_mi)
+
+	# Striped poster on the back wall, 6 x 2.4 m, 8 vertical stripes.
+	var stripes := Image.create(128, 64, false, Image.FORMAT_RGB8)
+	for y in 64:
+		for x in 128:
+			stripes.set_pixel(x, y, Color(0.1, 0.25, 0.85) if (x / 16) % 2 == 0 else Color(0.95, 0.8, 0.1))
+	stripes.generate_mipmaps()
+	var poster_mat := _mat(Color.WHITE)
+	poster_mat.albedo_texture = ImageTexture.create_from_image(stripes)
+	var poster_mesh := QuadMesh.new()
+	poster_mesh.size = Vector2(6, 2.4)
+	var poster := MeshInstance3D.new()
+	poster.mesh = poster_mesh
+	poster.material_override = poster_mat
+	poster.position = Vector3(0, 1.5, -3.99)
+	room.add_child(poster)
+
+	# Leaf canopy 0.3 m above the opening: green disks (leaves) on a
+	# transparent plane, alpha scissor, both faces.
+	var leaves := Image.create(256, 256, false, Image.FORMAT_RGBA8)
+	leaves.fill(Color(0.2, 0.45, 0.1, 0.0))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for i in 90:
+		var c := Vector2(rng.randf() * 256.0, rng.randf() * 256.0)
+		var r := rng.randf_range(10.0, 22.0)
+		for y in range(int(c.y - r), int(c.y + r) + 1):
+			for x in range(int(c.x - r), int(c.x + r) + 1):
+				if Vector2(x, y).distance_to(c) <= r:
+					leaves.set_pixel(posmod(x, 256), posmod(y, 256), Color(0.2, 0.45, 0.1, 1.0))
+	leaves.generate_mipmaps()
+	var leaf_mat := _mat(Color.WHITE)
+	leaf_mat.albedo_texture = ImageTexture.create_from_image(leaves)
+	leaf_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	leaf_mat.alpha_scissor_threshold = 0.5
+	leaf_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var canopy_mesh := PlaneMesh.new()
+	canopy_mesh.size = Vector2(4, 4)
+	var canopy := MeshInstance3D.new()
+	canopy.mesh = canopy_mesh
+	canopy.material_override = leaf_mat
+	canopy.position = Vector3(0, 3.6, 0)
+	room.add_child(canopy)
 
 
 # A grid texture like a prototype level's: light tiles, dark lines.

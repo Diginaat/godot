@@ -1,5 +1,11 @@
 # Update log
 
+## 2026-11-30 (OSC-GI textures and alpha at ray hits)
+
+* **Added**: [Flat-colored test scenes hid that OSC-GI's rays ignored textures and alpha](/mistakes/flat-test-scenes-hid-texture-gap.md):
+  a textured view with an alpha-scissor canopy went from 24.9 to 31.3 dB
+  against the path tracer once hits read textures and alpha test.
+
 ## 2026-11-30 (OSC-GI software tracing decision)
 
 * **Added**: [OSC-GI has no software tracing](/osc-gi/software-tracing.md):

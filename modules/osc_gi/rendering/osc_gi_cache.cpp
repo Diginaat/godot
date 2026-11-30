@@ -179,6 +179,11 @@ void OSCGICache::free() {
 		}
 		*buffer = RID();
 	}
+	if (material_texture_set.is_valid() && rd && rd->uniform_set_is_valid(material_texture_set)) {
+		rd->free_rid(material_texture_set);
+	}
+	material_texture_set = RID();
+	material_texture_version = UINT64_MAX;
 	if (shader != nullptr && rd) {
 		shader->version_free(shader_version); // Frees the pipelines too.
 		memdelete(shader);
@@ -263,6 +268,7 @@ void OSCGICache::process(RenderDataRD *p_render_data, RenderSceneBuffersRD *p_re
 	fp.reflection[1] = p_settings.glossy_reflections ? 1.0f : 0.0f;
 	fp.reflection[2] = p_settings.sharp_reflections ? 1.0f : 0.0f;
 	fp.grid[0] = grid_cells - 1;
+	fp.grid[1] = p_raytracing.non_opaque_instance_count > 0 ? 1 : 0; // Alpha test the rays' candidates.
 	rd->buffer_update(frame_params, 0, sizeof(FrameParams), &fp);
 	if (fp.light_count > 0 && p_raytracing.lights != nullptr) {
 		rd->buffer_update(lights, 0, fp.light_count * sizeof(RT_LightData), p_raytracing.lights);
@@ -291,6 +297,36 @@ void OSCGICache::process(RenderDataRD *p_render_data, RenderSceneBuffersRD *p_re
 	rd->buffer_clear(counters, 4, (COUNTER_COUNT - 1) * 4);
 
 	const RID linear_sampler = RendererRD::MaterialStorage::get_singleton()->sampler_rd_get_default(RSE::CANVAS_ITEM_TEXTURE_FILTER_LINEAR, RSE::CANVAS_ITEM_TEXTURE_REPEAT_DISABLED);
+	const RID material_sampler = RendererRD::MaterialStorage::get_singleton()->sampler_rd_get_default(RSE::CANVAS_ITEM_TEXTURE_FILTER_LINEAR_WITH_MIPMAPS, RSE::CANVAS_ITEM_TEXTURE_REPEAT_ENABLED);
+
+	// The material textures for the ray hits' albedo, emission and alpha
+	// test. The path tracer's bindless set is made for its own shader's
+	// stages, so this shader gets its own set with the same list; it is
+	// remade when an index gets a different texture, or when a texture in
+	// it was freed (RenderingDevice then drops the set).
+	const bool material_set_stale = material_texture_set.is_null() || !rd->uniform_set_is_valid(material_texture_set) || material_texture_version != p_raytracing.material_textures_version;
+	if (material_set_stale) {
+		if (material_texture_set.is_valid() && rd->uniform_set_is_valid(material_texture_set)) {
+			rd->free_rid(material_texture_set);
+		}
+		const RID white = RendererRD::TextureStorage::get_singleton()->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_WHITE);
+		RD::Uniform u;
+		u.uniform_type = RD::UNIFORM_TYPE_TEXTURE;
+		u.binding = 0;
+		u.variable_count = true;
+		if (p_raytracing.material_textures != nullptr) {
+			for (const RID &texture : *p_raytracing.material_textures) {
+				u.append_id(rd->texture_is_valid(texture) ? texture : white);
+			}
+		}
+		if (u.get_id_count() == 0) {
+			u.append_id(white);
+		}
+		Vector<RD::Uniform> set_uniforms;
+		set_uniforms.push_back(u);
+		material_texture_set = rd->uniform_set_create(set_uniforms, shader->version_get_shader(shader_version, MODE_SECONDARY), 1);
+		material_texture_version = p_raytracing.material_textures_version;
+	}
 	Projection correction;
 	correction.set_depth_correction(true);
 
@@ -332,6 +368,7 @@ void OSCGICache::process(RenderDataRD *p_render_data, RenderSceneBuffersRD *p_re
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 31, p_scene.get_moved_slots_buffer()));
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 32, grid_keys));
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 33, grid_data));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_SAMPLER, 34, material_sampler));
 
 		struct ViewPush {
 			float inv_projection[16];
@@ -354,6 +391,9 @@ void OSCGICache::process(RenderDataRD *p_render_data, RenderSceneBuffersRD *p_re
 		auto bind = [&](RD::ComputeListID p_list, Mode p_mode) {
 			rd->compute_list_bind_compute_pipeline(p_list, pipelines[p_mode]);
 			rd->compute_list_bind_uniform_set(p_list, UniformSetCacheRD::get_singleton()->get_cache_vec(shader->version_get_shader(shader_version, p_mode), 0, uniforms), 0);
+			if (p_mode == MODE_VISIBILITY || p_mode == MODE_SECONDARY || p_mode == MODE_PRIMARY || p_mode == MODE_REFLECT || p_mode == MODE_GRID) {
+				rd->compute_list_bind_uniform_set(p_list, material_texture_set, 1); // The ray modes (USES_RAYS).
+			}
 		};
 
 		// Each pass group in its own compute list, with a GPU timestamp

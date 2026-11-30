@@ -631,6 +631,12 @@ bool RenderForwardClusteredPT::_gi_provider_build_raytracing(RenderDataRD *p_ren
 	r_scene.light_stride = sizeof(RT_LightData);
 	r_scene.emissive_mesh_buffer = rt_state->emissive_mesh_buffer;
 	r_scene.emissive_mesh_count = rt_state->emissive_mesh_buffer.is_valid() ? raytracing->emissive_meshes.size() : 0;
+	const BindlessBlock *bindless = raytracing->get_bindless_block();
+	if (bindless && bindless->is_initialized() && bindless->get_texture_count() > 0) {
+		r_scene.material_textures = &bindless->get_textures();
+		r_scene.material_textures_version = bindless->get_version();
+	}
+	r_scene.non_opaque_instance_count = raytracing->get_non_opaque_instance_count();
 	const RID env = p_render_data->environment;
 	if (env.is_valid() && environment_get_background(env) == RSE::ENV_BG_SKY) {
 		const RID sky_rid = environment_get_sky(env);

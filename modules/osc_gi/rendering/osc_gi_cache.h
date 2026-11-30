@@ -139,6 +139,10 @@ private:
 	RID grid_keys;
 	RID grid_data;
 	uint32_t grid_cells = 0;
+	// Set 1 of the ray modes: the material textures RT_MaterialData indexes
+	// (the path tracer's bindless list, in a set made for this shader).
+	RID material_texture_set;
+	uint64_t material_texture_version = UINT64_MAX;
 
 	uint32_t block_capacity = 0;
 	uint32_t table_size = 0;

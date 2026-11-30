@@ -233,6 +233,31 @@ Measured (Medium, 960x540): outdoor 55,371 of 55,378 blocks live with
 now 19,581; room 14,203, now 13,283. Against the path tracer: room 30.3
 dB, interior 40.2 dB (unchanged), outdoor 31.7 dB.
 
+## D16. Ray hits read the material's textures and alpha (2026-11-30)
+
+What: every OSC-GI ray hit evaluates the material as the path tracer's
+StandardMaterial3D hit group does: albedo texture times color, ORM
+metallic, emission texture, and diffuse reflectance base color times (1 -
+metallic). Candidates of non-opaque instances are alpha tested (scissor
+threshold, stochastic alpha blend, refraction always hit) on every ray,
+shadow rays included. The textures are the path tracer's bindless list
+(`RenderGIRaytracingSceneRD::material_textures`), in a set OSC-GI makes
+for its compute shader. The mip level covers the footprint the value
+stands for: the entry size for a secondary entry's material, the cell
+size for world grid hits, the ray's footprint for sharp reflections
+(the entry's light scaled by the fine over the entry's albedo).
+
+Why: rays used the material color only and traced every instance as
+opaque, so textured surfaces bounced the wrong color and alpha-scissor
+foliage blocked all light (kb/mistakes/flat-test-scenes-hid-texture-gap.md).
+The flat-colored test views could not show it.
+
+Measured (`--view=texture`, 128 spp references, 960x540, Medium): 24.9
+dB and brightness 0.73 before, 31.3 dB and 1.04 after. The other views
+unchanged (room 32.7, interior 40.8, outdoor 33.4, stress 24.7, bleed
+33.8 dB). Cost at 1080p: up to 0.06 ms (interior 1.47 to 1.53 ms);
+rays stay opaque-flagged when the scene has no non-opaque instance.
+
 ## D15. No software tracing (Phase 10, 2026-11-30)
 
 What: OSC-GI keeps hardware ray queries for every ray. No distance-field

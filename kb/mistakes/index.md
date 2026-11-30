@@ -67,3 +67,4 @@ What worked is in [successes](/successes/).
 * [An engine limit capped the benchmark workload](/mistakes/engine-limit-capped-the-workload.md) - check ERROR lines and a workload sanity value before reading numbers; one CSV per row shape
 * [SDK build outside the developer shell](/mistakes/sdk-build-outside-the-dev-shell.md) - build PhysX/Blast/Flow inside vcvars64 -vcvars_ver=14.44; CUDA 12.8 rejects v145
 * [The path traced reference was the mean of tonemapped noisy frames](/mistakes/averaged-tonemapped-noisy-reference.md) - 16 spp frames averaged after tonemapping were ~6% too dark; make references at 128 spp and check that more spp does not brighten them
+* [Flat-colored test scenes hid that OSC-GI's rays ignored textures and alpha](/mistakes/flat-test-scenes-hid-texture-gap.md) - all views used plain colors; a textured, alpha-scissor view went from 24.9 to 31.3 dB once hits read textures and alpha test

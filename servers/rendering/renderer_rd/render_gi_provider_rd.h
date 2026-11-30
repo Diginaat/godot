@@ -71,6 +71,15 @@ struct RenderGIRaytracingSceneRD {
 	// RT_EmissiveMeshData, 96 bytes each), as the path tracer samples them.
 	RID emissive_mesh_buffer;
 	uint32_t emissive_mesh_count = 0;
+
+	// The material textures RT_MaterialData's *_texture_idx index (the
+	// path tracer's bindless set 1), and a number that changes whenever an
+	// index gets a different texture. Null when there are none.
+	const LocalVector<RID> *material_textures = nullptr;
+	uint64_t material_textures_version = 0;
+	// TLAS instances without the force-opaque flag (alpha-tested materials).
+	// With none, rays can be traced opaque, which is faster.
+	uint32_t non_opaque_instance_count = 0;
 };
 
 // A global illumination method that lives outside the renderer (in a

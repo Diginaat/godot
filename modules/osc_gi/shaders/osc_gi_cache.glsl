@@ -42,6 +42,7 @@
 #extension GL_EXT_ray_query : require
 #extension GL_EXT_buffer_reference : require
 #extension GL_EXT_buffer_reference_uvec2 : require
+#extension GL_EXT_nonuniform_qualifier : require
 #endif
 
 #if defined(MODE_SECONDARY) || defined(MODE_PRIMARY)
@@ -76,7 +77,7 @@ layout(set = 0, binding = 27, std140) uniform FrameParamsBlock {
 	uint emissive_count; // Emissive meshes sampled as lights (RT_EmissiveMeshData).
 	float emissive_exposure; // Scene emissive exposure normalization (as the path tracer).
 	vec4 reflection; // x: roughness below which reflections trace rays, y: 1 glossy on, z: 1 sharp on.
-	uvec4 grid; // x: world grid cells - 1 (D5).
+	uvec4 grid; // x: world grid cells - 1 (D5), y: 1 when instances need the alpha test.
 }
 params;
 
@@ -123,11 +124,19 @@ layout(set = 0, binding = 7, std430) restrict readonly buffer GeometryData {
 };
 #endif
 
-#if defined(MODE_PRIMARY) || defined(MODE_SECONDARY) || defined(MODE_REFLECT) || defined(MODE_GRID)
-// RenderRaytracing's RT_MaterialData (96 bytes = 24 words per geometry).
+#if defined(USES_RAYS)
+// RenderRaytracing's RT_MaterialData (96 bytes = 24 words per geometry):
+// 0 albedo texture, 2 ORM texture, 3 emission texture, 4-7 albedo color,
+// 8-10 emission color, 11 emission strength, 12 metallic, 15 flags,
+// 16-17 UV scale, 18-19 UV offset.
 layout(set = 0, binding = 8, std430) restrict readonly buffer MaterialData {
 	uint material_words[];
 };
+
+// The textures RT_MaterialData indexes (the path tracer's bindless list;
+// index 0 is white), and a trilinear repeating sampler.
+layout(set = 1, binding = 0) uniform texture2D material_textures[];
+layout(set = 0, binding = 34) uniform sampler material_sampler;
 #endif
 
 // --- Cache structures -----------------------------------------------------
@@ -367,13 +376,10 @@ uint osc_geometry_word(uint p_geometry, uint p_word) {
 // Object-space corner positions of a triangle, from the geometry's vertex
 // and index buffers through their device addresses (RT_GeometryData).
 // Compressed meshes are in their AABB's unit space, as their BLAS is.
-void osc_fetch_triangle(uint p_geometry, uint p_primitive, out vec3 r_p0, out vec3 r_p1, out vec3 r_p2) {
-	uvec2 vertex_address = uvec2(osc_geometry_word(p_geometry, 0u), osc_geometry_word(p_geometry, 1u));
+// The vertex indices of a triangle (16-bit, 32-bit or no index buffer).
+uvec3 osc_triangle_indices(uint p_geometry, uint p_primitive) {
 	uvec2 index_address = uvec2(osc_geometry_word(p_geometry, 4u), osc_geometry_word(p_geometry, 5u));
-	uint position_stride = osc_geometry_word(p_geometry, 7u);
 	uint index_format = osc_geometry_word(p_geometry, 15u);
-	uint flags = osc_geometry_word(p_geometry, 17u);
-
 	uvec3 index = uvec3(p_primitive * 3u) + uvec3(0u, 1u, 2u);
 	if (index_format == 0u) {
 		OscWords words = OscWords(index_address);
@@ -383,6 +389,98 @@ void osc_fetch_triangle(uint p_geometry, uint p_primitive, out vec3 r_p0, out ve
 		OscWords words = OscWords(index_address);
 		index = uvec3(words.v[index.x], words.v[index.y], words.v[index.z]);
 	}
+	return index;
+}
+
+// UV1 at the corners of a triangle (RT_GeometryData attributes; compressed
+// meshes store unorm16 UVs scaled by uv_scale_packed), or false without.
+bool osc_triangle_uvs(uint p_geometry, uvec3 p_index, out vec2 r_uv[3]) {
+	uint uv_offset = osc_geometry_word(p_geometry, 13u);
+	uvec2 attribute_address = uvec2(osc_geometry_word(p_geometry, 2u), osc_geometry_word(p_geometry, 3u));
+	if (uv_offset == 0xFFFFFFFFu || all(equal(attribute_address, uvec2(0u)))) {
+		return false;
+	}
+	uint stride = osc_geometry_word(p_geometry, 12u) / 4u;
+	uint offset = uv_offset / 4u;
+	OscWords attributes = OscWords(attribute_address);
+	if ((osc_geometry_word(p_geometry, 17u) & 1u) != 0u) {
+		vec2 scale = unpackHalf2x16(osc_geometry_word(p_geometry, 14u));
+		for (uint k = 0u; k < 3u; k++) {
+			uint packed = attributes.v[p_index[k] * stride + offset];
+			r_uv[k] = vec2(float(packed & 0xFFFFu), float(packed >> 16u)) / 65535.0;
+			if (scale.x != 0.0 || scale.y != 0.0) {
+				r_uv[k] = (r_uv[k] - 0.5) * scale;
+			}
+		}
+	} else {
+		for (uint k = 0u; k < 3u; k++) {
+			uint word = p_index[k] * stride + offset;
+			r_uv[k] = vec2(uintBitsToFloat(attributes.v[word]), uintBitsToFloat(attributes.v[word + 1u]));
+		}
+	}
+	return true;
+}
+
+// A material texture's value at a UV and mip level (index 0 is white).
+vec4 osc_material_texture(uint p_texture, vec2 p_uv, float p_lod) {
+	return textureLod(sampler2D(material_textures[nonuniformEXT(p_texture)], material_sampler), p_uv, p_lod);
+}
+
+// The material's UV transform (StandardMaterial3D uv1_scale, uv1_offset).
+vec2 osc_material_uv(uint p_m, vec2 p_uv) {
+	vec2 scale = vec2(uintBitsToFloat(material_words[p_m + 16u]), uintBitsToFloat(material_words[p_m + 17u]));
+	vec2 offset = vec2(uintBitsToFloat(material_words[p_m + 18u]), uintBitsToFloat(material_words[p_m + 19u]));
+	return p_uv * scale + offset;
+}
+
+// Whether a ray stops at a candidate triangle of a non-opaque instance, as
+// the path tracer's any-hit test (ray_query_alpha_test()): alpha scissor
+// at the material's threshold, alpha blend with probability alpha (by a
+// hash of the ray and the triangle), refraction always.
+bool osc_alpha_hit(uint p_geometry, uint p_primitive, vec2 p_barycentrics, uint p_ray_hash) {
+	uint m = p_geometry * 24u;
+	uint flags = material_words[m + 15u];
+	if ((flags & 16u) != 0u) {
+		return true;
+	}
+	float alpha = uintBitsToFloat(material_words[m + 7u]);
+	uint texture_index = material_words[m];
+	vec2 uv[3];
+	if (texture_index != 0u && osc_triangle_uvs(p_geometry, osc_triangle_indices(p_geometry, p_primitive), uv)) {
+		vec3 b = vec3(1.0 - p_barycentrics.x - p_barycentrics.y, p_barycentrics);
+		alpha *= osc_material_texture(texture_index, osc_material_uv(m, b.x * uv[0] + b.y * uv[1] + b.z * uv[2]), 0.0).a;
+	}
+	if ((flags & 8u) != 0u) {
+		uint h = osc_hash(p_ray_hash ^ osc_hash(p_geometry * 9781u + osc_hash(p_primitive)));
+		return float(h) / 4294967296.0 < alpha;
+	}
+	return alpha >= float((flags >> 16u) & 0xFFu) / 255.0;
+}
+
+// A hash of a ray, for the alpha blend test (the same ray agrees with
+// itself, different rays and frames differ).
+uint osc_ray_hash(vec3 p_origin, vec3 p_direction) {
+	return osc_hash(floatBitsToUint(p_origin.x) ^ osc_hash(floatBitsToUint(p_origin.y) ^ osc_hash(floatBitsToUint(p_origin.z) ^ osc_hash(floatBitsToUint(p_direction.x) ^ osc_hash(floatBitsToUint(p_direction.y) + params.frame)))));
+}
+
+// Runs a ray query to its end, alpha testing the candidates of non-opaque
+// instances (instances without alpha are built opaque and never stop here).
+// A macro: a ray query cannot be a function parameter. Without non-opaque
+// instances in the scene, rays are traced opaque (OSC_RAY_FLAGS), faster.
+#define OSC_RAY_FLAGS (params.grid.y != 0u ? gl_RayFlagsNoneEXT : gl_RayFlagsOpaqueEXT)
+#define osc_proceed(m_query, m_ray_hash) \
+	while (rayQueryProceedEXT(m_query)) { \
+		if (rayQueryGetIntersectionTypeEXT(m_query, false) == gl_RayQueryCandidateIntersectionTriangleEXT && \
+				osc_alpha_hit(rayQueryGetIntersectionInstanceCustomIndexEXT(m_query, false), rayQueryGetIntersectionPrimitiveIndexEXT(m_query, false), rayQueryGetIntersectionBarycentricsEXT(m_query, false), m_ray_hash)) { \
+			rayQueryConfirmIntersectionEXT(m_query); \
+		} \
+	}
+
+void osc_fetch_triangle(uint p_geometry, uint p_primitive, out vec3 r_p0, out vec3 r_p1, out vec3 r_p2) {
+	uvec2 vertex_address = uvec2(osc_geometry_word(p_geometry, 0u), osc_geometry_word(p_geometry, 1u));
+	uint position_stride = osc_geometry_word(p_geometry, 7u);
+	uint flags = osc_geometry_word(p_geometry, 17u);
+	uvec3 index = osc_triangle_indices(p_geometry, p_primitive);
 
 	OscWords vertices = OscWords(vertex_address);
 	vec3 corners[3];
@@ -410,15 +508,15 @@ struct OscHit {
 	vec3 position;
 	vec3 normal; // Geometric, facing the ray origin.
 	bool back; // The ray met the triangle's back face.
+	float area; // The triangle's world area.
 };
 
 OscHit osc_trace(vec3 p_origin, vec3 p_direction, float p_t_min, float p_t_max) {
 	OscHit hit;
 	hit.valid = false;
 	rayQueryEXT query;
-	rayQueryInitializeEXT(query, tlas, gl_RayFlagsOpaqueEXT, 0xFF, p_origin, p_t_min, p_direction, p_t_max);
-	while (rayQueryProceedEXT(query)) {
-	}
+	rayQueryInitializeEXT(query, tlas, OSC_RAY_FLAGS, 0xFF, p_origin, p_t_min, p_direction, p_t_max);
+	osc_proceed(query, osc_ray_hash(p_origin, p_direction));
 	if (rayQueryGetIntersectionTypeEXT(query, true) == gl_RayQueryCommittedIntersectionNoneEXT) {
 		return hit;
 	}
@@ -438,10 +536,57 @@ OscHit osc_trace(vec3 p_origin, vec3 p_direction, float p_t_min, float p_t_max) 
 	p2 = object_to_world * vec4(p2, 1.0);
 	vec3 n = cross(p1 - p0, p2 - p0);
 	float n_length = length(n);
+	hit.area = 0.5 * n_length;
 	n = n_length > 0.0 ? n / n_length : -p_direction;
 	hit.back = dot(n, p_direction) > 0.0;
 	hit.normal = hit.back ? -n : n;
 	return hit;
+}
+
+// A hit's material as the path tracer's StandardMaterial3D hit group sees
+// it: textures times colors. p_footprint is the world size the result
+// stands for (a cache entry, a grid cell); the texture mip covers it, so
+// the value is the texture's mean over that area.
+struct OscSurface {
+	vec3 albedo; // Diffuse reflectance (base color times 1 - metallic).
+	vec3 emission; // Radiance, with the scene's exposure normalization.
+};
+
+OscSurface osc_hit_surface(OscHit p_hit, float p_footprint) {
+	uint m = p_hit.geometry * 24u;
+	vec3 color = vec3(uintBitsToFloat(material_words[m + 4u]), uintBitsToFloat(material_words[m + 5u]), uintBitsToFloat(material_words[m + 6u]));
+	float metallic = uintBitsToFloat(material_words[m + 12u]);
+	uint flags = material_words[m + 15u];
+	OscSurface s;
+	s.emission = vec3(uintBitsToFloat(material_words[m + 8u]), uintBitsToFloat(material_words[m + 9u]), uintBitsToFloat(material_words[m + 10u])) * (uintBitsToFloat(material_words[m + 11u]) * params.emissive_exposure);
+
+	uint albedo_texture = material_words[m];
+	uint orm_texture = material_words[m + 2u];
+	uint emission_texture = (flags & 2u) != 0u ? material_words[m + 3u] : 0u;
+	vec2 uv[3];
+	if ((albedo_texture | orm_texture | emission_texture) != 0u && osc_triangle_uvs(p_hit.geometry, osc_triangle_indices(p_hit.geometry, p_hit.primitive), uv)) {
+		vec3 b = vec3(1.0 - p_hit.barycentrics.x - p_hit.barycentrics.y, p_hit.barycentrics);
+		vec2 hit_uv = osc_material_uv(m, b.x * uv[0] + b.y * uv[1] + b.z * uv[2]);
+		// Texels per world unit from the triangle's UV and world areas.
+		vec2 e1 = osc_material_uv(m, uv[1]) - osc_material_uv(m, uv[0]);
+		vec2 e2 = osc_material_uv(m, uv[2]) - osc_material_uv(m, uv[0]);
+		float uv_area = 0.5 * abs(e1.x * e2.y - e1.y * e2.x);
+		float uv_per_world = sqrt(uv_area / max(p_hit.area, 1e-12));
+		if (albedo_texture != 0u) {
+			vec2 size = vec2(textureSize(sampler2D(material_textures[nonuniformEXT(albedo_texture)], material_sampler), 0));
+			color *= osc_material_texture(albedo_texture, hit_uv, log2(max(p_footprint * uv_per_world * max(size.x, size.y), 1.0))).rgb;
+		}
+		if (orm_texture != 0u) {
+			vec2 size = vec2(textureSize(sampler2D(material_textures[nonuniformEXT(orm_texture)], material_sampler), 0));
+			metallic *= osc_material_texture(orm_texture, hit_uv, log2(max(p_footprint * uv_per_world * max(size.x, size.y), 1.0))).b;
+		}
+		if (emission_texture != 0u) {
+			vec2 size = vec2(textureSize(sampler2D(material_textures[nonuniformEXT(emission_texture)], material_sampler), 0));
+			s.emission *= osc_material_texture(emission_texture, hit_uv, log2(max(p_footprint * uv_per_world * max(size.x, size.y), 1.0))).rgb;
+		}
+	}
+	s.albedo = color * (1.0 - clamp(metallic, 0.0, 1.0));
+	return s;
 }
 
 struct OscLocation {
@@ -802,8 +947,10 @@ void main() {
 // own material; with p_allocate a missing cell is created there (the hit
 // shows only its emission until the cell is updated).
 vec3 osc_grid_radiance(OscHit p_hit, bool p_allocate, bool p_without_emission) {
-	uint m = p_hit.geometry * 24u;
-	vec3 emission = p_without_emission ? vec3(0.0) : vec3(uintBitsToFloat(material_words[m + 8u]), uintBitsToFloat(material_words[m + 9u]), uintBitsToFloat(material_words[m + 10u])) * (uintBitsToFloat(material_words[m + 11u]) * params.emissive_exposure);
+	// The material over the cell's size (osc_grid_key()).
+	float cell_size = max(2.0 * params.secondary_size, distance(p_hit.position, params.camera_position.xyz) * params.pixel_angle * OSC_GRID_MIN_PIXELS);
+	OscSurface surface = osc_hit_surface(p_hit, cell_size);
+	vec3 emission = p_without_emission ? vec3(0.0) : surface.emission;
 	uint cell = osc_grid_find(osc_grid_key(p_hit.position, p_hit.normal), p_allocate, p_hit.position, p_hit.normal);
 	if (cell == OSC_INVALID) {
 		return emission;
@@ -812,8 +959,7 @@ vec3 osc_grid_radiance(OscHit p_hit, bool p_allocate, bool p_without_emission) {
 	if (irradiance.w <= 0.0) {
 		return emission;
 	}
-	vec3 albedo = vec3(uintBitsToFloat(material_words[m + 4u]), uintBitsToFloat(material_words[m + 5u]), uintBitsToFloat(material_words[m + 6u]));
-	return emission + albedo * irradiance.rgb / OSC_PI;
+	return emission + surface.albedo * irradiance.rgb / OSC_PI;
 }
 
 shared vec3 shared_light[64];
@@ -822,10 +968,15 @@ shared vec3 shared_emissive[64];
 shared vec3 shared_lit[64];
 #endif
 
+// The entry the last osc_secondary_radiance() read, or OSC_INVALID when it
+// answered from the world grid or the sky.
+uint osc_last_entry = OSC_INVALID;
+
 // Outgoing radiance of the secondary entry a ray hit, toward the ray's
 // origin. Requests the entry when it does not exist yet (it is updated
 // from the next frame on); until then the ray returns black.
 vec3 osc_secondary_radiance(OscHit p_hit, vec3 p_direction) {
+	osc_last_entry = OSC_INVALID;
 	uvec2 key;
 	uint entry_in_block;
 	// Secondary entries cover at least OSC_SECONDARY_MIN_PIXELS pixels
@@ -869,10 +1020,11 @@ vec3 osc_secondary_radiance(OscHit p_hit, vec3 p_direction) {
 		if (point_state == 0.0) {
 			entry_surface[entry * 2u] = vec4(p_hit.position, 1.0);
 			entry_surface[entry * 2u + 1u] = vec4(p_hit.normal, 0.0);
-			uint m = p_hit.geometry * 24u;
-			entry_material[entry * 2u] = vec4(uintBitsToFloat(material_words[m + 4u]), uintBitsToFloat(material_words[m + 5u]), uintBitsToFloat(material_words[m + 6u]), 0.0);
-			float strength = uintBitsToFloat(material_words[m + 11u]) * params.emissive_exposure;
-			entry_material[entry * 2u + 1u] = vec4(uintBitsToFloat(material_words[m + 8u]), uintBitsToFloat(material_words[m + 9u]), uintBitsToFloat(material_words[m + 10u]), 0.0) * strength;
+			// The material's mean over the entry (the texture mip that
+			// covers its size).
+			OscSurface surface = osc_hit_surface(p_hit, max(params.secondary_size, far_size));
+			entry_material[entry * 2u] = vec4(surface.albedo, 0.0);
+			entry_material[entry * 2u + 1u] = vec4(surface.emission, 0.0);
 		}
 		// Until its first update, the grid cell around it (fed by its
 		// neighbors) stands in.
@@ -885,6 +1037,7 @@ vec3 osc_secondary_radiance(OscHit p_hit, vec3 p_direction) {
 	if (without_emission) {
 		radiance = max(radiance - entry_material[entry * 2u + 1u].rgb, vec3(0.0));
 	}
+	osc_last_entry = entry;
 	return radiance;
 }
 #endif
@@ -934,9 +1087,8 @@ vec3 osc_light_irradiance(uint p_light, vec3 p_position, vec3 p_normal, bool p_s
 	}
 	if (p_shadow) {
 		rayQueryEXT query;
-		rayQueryInitializeEXT(query, tlas, gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsOpaqueEXT, 0xFF, osc_offset_origin(p_position, p_normal), 0.0, to_light, max(dist - 0.01, 0.0));
-		while (rayQueryProceedEXT(query)) {
-		}
+		rayQueryInitializeEXT(query, tlas, gl_RayFlagsTerminateOnFirstHitEXT | OSC_RAY_FLAGS, 0xFF, osc_offset_origin(p_position, p_normal), 0.0, to_light, max(dist - 0.01, 0.0));
+		osc_proceed(query, osc_ray_hash(p_position, to_light));
 		if (rayQueryGetIntersectionTypeEXT(query, true) != gl_RayQueryCommittedIntersectionNoneEXT) {
 			return vec3(0.0);
 		}
@@ -1061,9 +1213,8 @@ vec3 osc_sample_emissive(vec3 p_position, vec3 p_normal, inout uint r_seed) {
 		return vec3(0.0);
 	}
 	rayQueryEXT query;
-	rayQueryInitializeEXT(query, tlas, gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsOpaqueEXT, 0xFF, osc_offset_origin(p_position, p_normal), 0.0, l, dist * 0.999);
-	while (rayQueryProceedEXT(query)) {
-	}
+	rayQueryInitializeEXT(query, tlas, gl_RayFlagsTerminateOnFirstHitEXT | OSC_RAY_FLAGS, 0xFF, osc_offset_origin(p_position, p_normal), 0.0, l, dist * 0.999);
+	osc_proceed(query, osc_ray_hash(p_position, l));
 	if (rayQueryGetIntersectionTypeEXT(query, true) != gl_RayQueryCommittedIntersectionNoneEXT) {
 		return vec3(0.0);
 	}
@@ -1575,6 +1726,18 @@ void main() {
 		}
 		OscHit hit = osc_trace(osc_offset_origin(world, n), direction, 0.0, 1e4);
 		specular = hit.valid ? osc_secondary_radiance(hit, direction) : osc_sky(direction);
+		if (hit.valid && osc_last_entry != OSC_INVALID) {
+			// The entry holds the light at its own size, with the texture's
+			// mean over it; the mirror sees the texture at the ray's
+			// footprint (as the path tracer): reflected light scaled by the
+			// fine over the entry's albedo, the fine emission in place.
+			float footprint = (distance(world, params.camera_position.xyz) + hit.distance) * params.pixel_angle;
+			OscSurface fine = osc_hit_surface(hit, footprint);
+			vec3 coarse_albedo = entry_material[osc_last_entry * 2u].rgb;
+			vec3 reflected = max(specular - entry_material[osc_last_entry * 2u + 1u].rgb, vec3(0.0));
+			vec3 detail = mix(vec3(1.0), fine.albedo / max(coarse_albedo, vec3(1e-3)), greaterThan(coarse_albedo, vec3(1e-3)));
+			specular = fine.emission + reflected * detail;
+		}
 		written = true;
 	}
 	if (written) {

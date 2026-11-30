@@ -1,5 +1,23 @@
 # OSC-GI benchmarks
 
+## Textures and alpha test at ray hits (D16, 2026-11-30)
+
+`--view=texture` (checker floor, striped poster, alpha-scissor leaf
+canopy over a roof opening) against the path tracer at 128 spp, 960x540,
+Medium, 32-frame mean:
+
+| | PSNR | Brightness |
+| --- | --- | --- |
+| Before (material color, opaque rays) | 24.9 dB | 0.726 |
+| Textures and alpha test | 31.3 dB | 1.044 |
+| No GI | 11.5 dB | 7.33 (sky ambient in a closed room) |
+
+Other views after the change: room 32.7, interior 40.8, outdoor 33.4,
+stress 24.7, bleed 33.8 dB (unchanged within run noise). GPU time at
+1080p, OSC-GI total: room 1.21 to 1.25 ms, interior 1.47 to 1.53 ms
+(visibility, secondary and primary each a little slower), texture view
+1.35 ms.
+
 ## Software tracing proxy (Phase 10, 2026-11-30)
 
 Debug view 5 (World Grid Hits, `--osc_debug=5`) lights every ray hit

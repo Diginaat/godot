@@ -475,6 +475,7 @@ class RenderRaytracing {
 	uint64_t blas_generation = 1;
 	LocalVector<Transform3D> blas_transforms;
 	LocalVector<uint32_t> instance_flags;
+	uint32_t non_opaque_instance_count = 0; // Instances without FORCE_OPAQUE (alpha test candidates), last built TLAS.
 	LocalVector<uint8_t> instance_masks; // Per-instance ray mask (0x00 = invisible to rays, 0xFF = normal, RT_INSTANCE_MASK_MOVING)
 	/// Objects that keep moving, for DDGI (DDGI_SKIP_MOVING_OBJECTS, off with the near-field rays):
 	/// per geometry instance, the last frame it moved and on how many frames
@@ -603,6 +604,8 @@ public:
 	SceneShaderRaytracing *get_shader() const { return shader; }
 
 	RID get_bindless_uniform_set() const { return bindless_uniform_set; }
+	const BindlessBlock *get_bindless_block() const { return bindless_block; }
+	uint32_t get_non_opaque_instance_count() const { return non_opaque_instance_count; }
 	RID get_mat_ubo_pool_buffer() const { return mat_ubo_pool_buffer; }
 
 	~RenderRaytracing();

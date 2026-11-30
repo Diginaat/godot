@@ -2109,9 +2109,13 @@ void RenderRaytracing::finalize_buffers(RTViewportState *p_state) {
 
 	// Double-sided instances report back faces as real surfaces. DDGI probe
 	// rays treat every other back face hit as "the probe is inside geometry".
+	non_opaque_instance_count = 0;
 	for (uint32_t i = 0; i < instance_flags.size() && i < geometry_data.size(); i++) {
 		if (instance_flags[i] & RD::ACCELERATION_STRUCTURE_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT) {
 			geometry_data[i].flags |= RT_GEOM_FLAG_DOUBLE_SIDED;
+		}
+		if (!(instance_flags[i] & RD::ACCELERATION_STRUCTURE_INSTANCE_FORCE_OPAQUE_BIT)) {
+			non_opaque_instance_count++;
 		}
 	}
 
