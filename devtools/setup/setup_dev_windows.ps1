@@ -85,7 +85,11 @@ if ($Mono) {
 
 # 2. SCons and the D3D12 dependencies.
 Step "Installing SCons and the D3D12 build dependencies"
+# Windows PowerShell 5.1 turns the redirected stderr of a missing module into
+# an error record, which "Stop" would end the script on; the exit code decides.
+$ErrorActionPreference = "Continue"
 python -m SCons --version *> $null
+$ErrorActionPreference = "Stop"
 if ($LASTEXITCODE -ne 0) {
 	Info "Installing SCons"
 	python -m pip install --user scons
@@ -100,6 +104,15 @@ if ((Test-Path (Join-Path $deps "agility_sdk")) -and (Get-ChildItem $deps -Direc
 	python misc/scripts/install_d3d12_sdk_windows.py
 	if ($LASTEXITCODE -ne 0) { Fail "install_d3d12_sdk_windows.py failed." }
 	Ok "D3D12 dependencies installed"
+}
+# Screen reader support (accesskit=yes is the default): configure stops without it.
+if (Test-Path (Join-Path $deps "accesskit")) {
+	Ok "AccessKit in $deps"
+} else {
+	Info "Downloading AccessKit"
+	python misc/scripts/install_accesskit.py
+	if ($LASTEXITCODE -ne 0) { Fail "install_accesskit.py failed." }
+	Ok "AccessKit installed"
 }
 
 # 3. Remotes (names as in CUSTOM_BUILD.md).

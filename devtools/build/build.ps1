@@ -34,6 +34,10 @@ function Invoke-Scons([string]$SconsTarget, [bool]$WithMono) {
 	$label = "$SconsTarget$(if ($WithMono) { ' (.NET)' })"
 	Write-Host "== Building $label" -ForegroundColor Cyan
 	$start = Get-Date
+	# Windows PowerShell 5.1 turns each stderr line of a native command into an
+	# error record when the output is redirected; with "Stop" the first
+	# compiler warning would end the build. The exit code decides instead.
+	$ErrorActionPreference = "Continue"
 	python @sconsArgs
 	if ($LASTEXITCODE -ne 0) { throw "Build of $label failed." }
 	Write-Host ("   done in {0:N1} min" -f ((Get-Date) - $start).TotalMinutes) -ForegroundColor Green
