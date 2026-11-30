@@ -301,7 +301,11 @@ straight.
     (`using_gi_provider`, `gi_provider_active_this_frame`, wherever
     `using_ddgi` asks for GI buffers), and `Environment.osc_gi_enabled`
     through `RenderingServer::environment_set_osc_gi_enabled()` down to
-    `RendererEnvironmentStorage`. If upstream restructures the GI slot,
+    `RendererEnvironmentStorage`. Also `RenderGeometryInstanceBase::serial`
+    (never reused), `RenderRaytracing::geometry_sources` (pushed next to
+    every `geometry_data` entry), `_gi_provider_build_raytracing()` in
+    `RenderForwardClusteredPT`, and the `free_resources()` call in
+    `~RenderForwardClustered()`. If upstream restructures the GI slot,
     keep the provider call next to DDGI's. See
     [modules/osc_gi/AGENTS.md](modules/osc_gi/AGENTS.md).
   - The weather module (`modules/weather/`: wind, `Weather`, profiles, effects),

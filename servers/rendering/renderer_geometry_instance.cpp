@@ -30,6 +30,13 @@
 
 #include "servers/rendering/renderer_geometry_instance.h"
 
+#include "core/templates/safe_refcount.h"
+
+uint64_t RenderGeometryInstanceBase::_next_serial() {
+	static SafeNumeric<uint64_t> counter;
+	return counter.increment();
+}
+
 void RenderGeometryInstanceBase::set_skeleton(RID p_skeleton) {
 	data->skeleton = p_skeleton;
 

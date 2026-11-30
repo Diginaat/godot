@@ -2033,7 +2033,12 @@ void RenderForwardClustered::_pre_opaque_render(RenderDataRD *p_render_data, boo
 
 	if (render_gi) {
 		if (gi_provider_active_this_frame) {
-			RenderGIProviderRD::get_registered()->process_view(p_render_data, p_normal_roughness_slices);
+			RenderGIRaytracingSceneRD rt_scene;
+			const bool has_rt = !p_render_data->scene_data->mirror_pass && _gi_provider_build_raytracing(p_render_data, rt_scene);
+			RenderGIProviderRD::get_registered()->process_view(p_render_data, p_normal_roughness_slices, has_rt ? &rt_scene : nullptr);
+			// Fence after the provider's passes, as after DDGI: its ray queries
+			// read geometry through buffer addresses the render graph cannot see.
+			RD::get_singleton()->capture_timestamp("After GI Provider");
 		} else if (ddgi_active_this_frame) {
 			_ddgi_process(p_render_data, p_normal_roughness_slices);
 		} else {
@@ -6566,6 +6571,9 @@ RenderForwardClustered::RenderForwardClustered() {
 }
 
 RenderForwardClustered::~RenderForwardClustered() {
+	if (RenderGIProviderRD *gi_provider = RenderGIProviderRD::get_registered()) {
+		gi_provider->free_resources(); // Before the RenderingDevice is gone.
+	}
 	gpu_instances_readbacks_alive = false;
 	_gpu_instances_free();
 	if (gpu_instance_cull.version.is_valid()) {

@@ -32,6 +32,7 @@
 
 #include "core/templates/paged_allocator.h"
 #include "servers/rendering/multi_uma_buffer.h"
+#include "servers/rendering/renderer_rd/render_gi_provider_rd.h"
 #include "servers/rendering/renderer_rd/cluster_builder_rd.h"
 #include "servers/rendering/renderer_rd/effects/dlss.h"
 #include "servers/rendering/renderer_rd/effects/fsr2.h"
@@ -1706,6 +1707,10 @@ protected:
 	// A registered RenderGIProviderRD (module GI, OSC-GI) owns this view's GI
 	// buffers; set around _pre_opaque_render() like ddgi_active_this_frame.
 	bool gi_provider_active_this_frame = false;
+	// Builds the view's ray tracing scene for the GI provider (implemented by
+	// RenderForwardClusteredPT, which owns RenderRaytracing). False without
+	// ray tracing.
+	virtual bool _gi_provider_build_raytracing(RenderDataRD *p_render_data, RenderGIRaytracingSceneRD &r_scene) { return false; }
 
 	// Planar reflections selected for the view being rendered (set in _render_scene()).
 	bool planar_reflections_active = false;

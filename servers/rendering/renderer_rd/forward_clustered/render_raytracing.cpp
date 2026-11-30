@@ -548,6 +548,7 @@ void RenderRaytracing::prepare_frame() {
 	instance_masks.clear();
 	sbt_offsets.clear();
 	geometry_data.clear();
+	geometry_sources.clear();
 	material_data.clear();
 	motion_indices.clear();
 	motion_transforms.clear();
@@ -2646,6 +2647,7 @@ RTViewportState *RenderRaytracing::build_tlas(const RenderDataRD *p_render_data,
 				geom.aabb_size_y = (float)ps->culling_aabb.size.y;
 				geom.aabb_size_z = (float)ps->culling_aabb.size.z;
 				geometry_data.push_back(geom);
+				geometry_sources.push_back(RenderGIRaytracingSceneRD::GeometrySource()); // Procedural: no surface.
 
 				if (inst->transform_status == RenderForwardClustered::GeometryInstanceForwardClustered::TransformStatus::MOVED) {
 					motion_indices.push_back((int32_t)motion_transforms.size());
@@ -2867,6 +2869,13 @@ RTViewportState *RenderRaytracing::build_tlas(const RenderDataRD *p_render_data,
 
 			blass.push_back(surf_data->blas);
 			geometry_data.push_back(surf_data->geometry);
+			{
+				RenderGIRaytracingSceneRD::GeometrySource source;
+				source.instance_serial = surf->owner->serial;
+				source.mesh = surf->owner->data->base;
+				source.surface = surf->surface_index;
+				geometry_sources.push_back(source);
+			}
 
 			if (inst->transform_status == RenderForwardClustered::GeometryInstanceForwardClustered::TransformStatus::MOVED) {
 				motion_indices.push_back((int32_t)motion_transforms.size());
@@ -3008,6 +3017,7 @@ RTViewportState *RenderRaytracing::build_tlas(const RenderDataRD *p_render_data,
 			blass.push_back(merged_sd.blas);
 			blas_transforms.push_back(pending.instance_transform);
 			geometry_data.push_back(merged_sd.geometry);
+			geometry_sources.push_back(RenderGIRaytracingSceneRD::GeometrySource()); // MultiMesh: not cached yet.
 			const bool hg_pending = _rt_hit_group_pending(pending.mat_data, rt_shader_singleton, p_rt_flags);
 			sbt_offsets.push_back(hg_pending ? 0u : pending.mat_data->rt_sbt_offset);
 			material_data.push_back(hg_pending ? _rt_pending_material(pending.mat_data->data) : pending.mat_data->data);
@@ -3067,6 +3077,7 @@ RTViewportState *RenderRaytracing::build_tlas(const RenderDataRD *p_render_data,
 				blass.push_back(surf_data->blas);
 				blas_transforms.push_back(final_transform);
 				geometry_data.push_back(surf_data->geometry);
+				geometry_sources.push_back(RenderGIRaytracingSceneRD::GeometrySource()); // MultiMesh instance: not cached yet.
 				const bool hg_pending = _rt_hit_group_pending(pending.mat_data, rt_shader_singleton, p_rt_flags);
 				sbt_offsets.push_back(hg_pending ? 0u : pending.mat_data->rt_sbt_offset);
 				material_data.push_back(hg_pending ? _rt_pending_material(pending.mat_data->data) : pending.mat_data->data);

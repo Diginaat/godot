@@ -30,9 +30,30 @@
 
 #pragma once
 
+#include "core/templates/local_vector.h"
 #include "core/templates/rid.h"
 
 class RenderDataRD;
+
+// The ray tracing scene of a view, as the renderer built it for this frame
+// (RenderRaytracing::build_tlas()). Valid only during process_view().
+struct RenderGIRaytracingSceneRD {
+	// Where a TLAS instance came from. The TLAS instance custom index (the
+	// hit's gl_InstanceCustomIndexEXT) indexes geometry_sources and the
+	// geometry buffer alike.
+	struct GeometrySource {
+		uint64_t instance_serial = 0; // RenderGeometryInstanceBase::serial; 0 for procedural and MultiMesh geometry.
+		RID mesh;
+		uint32_t surface = 0;
+	};
+
+	RID tlas;
+	RID geometry_buffer; // RT_GeometryData per TLAS instance (render_raytracing.h).
+	RID material_buffer; // RT_MaterialData per TLAS instance.
+	RID light_buffer; // RT_LightData.
+	uint32_t geometry_count = 0;
+	const LocalVector<GeometrySource> *geometry_sources = nullptr;
+};
 
 // A global illumination method that lives outside the renderer (in a
 // module) and plugs into Forward+'s GI slot: after the depth prepass, it
@@ -66,9 +87,16 @@ public:
 
 	// After the depth prepass, only when begin_view() returned true. Must
 	// write every pixel of the GI ambient buffer (alpha is coverage) and
-	// reflection buffer of each view slice.
-	virtual void process_view(RenderDataRD *p_render_data, const RID *p_normal_roughness_slices) = 0;
+	// reflection buffer of each view slice. p_raytracing is the view's ray
+	// tracing scene, or null when the renderer could not build one (no ray
+	// tracing support, or a mirror pass).
+	virtual void process_view(RenderDataRD *p_render_data, const RID *p_normal_roughness_slices, const RenderGIRaytracingSceneRD *p_raytracing) = 0;
 
 	// Before upscaling, only when begin_view() returned true.
 	virtual void debug_draw_view(RenderDataRD *p_render_data) {}
+
+	// The renderer is shutting down: free every RenderingDevice resource
+	// now, while the device still exists. The provider may be asked for
+	// views again only after a new renderer starts.
+	virtual void free_resources() {}
 };

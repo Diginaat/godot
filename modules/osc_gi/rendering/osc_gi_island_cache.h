@@ -131,6 +131,7 @@ private:
 	uint64_t next_id = 1;
 	uint32_t readbacks_this_frame = 0;
 	uint32_t builds_running = 0;
+	uint64_t version = 0;
 	Statistics statistics;
 
 	static void _build_task(void *p_job);
@@ -154,6 +155,18 @@ public:
 	void update(uint32_t p_frame);
 
 	const Statistics &get_statistics() const { return statistics; }
+
+	// Changes whenever the set of ready surfaces changes (a build finished,
+	// a ready entry was dropped), so GPU copies know when to refresh.
+	uint64_t get_version() const { return version; }
+
+	struct ReadySurface {
+		RID mesh;
+		uint32_t surface = 0;
+		const OSCGISurfaceIslands *islands = nullptr;
+	};
+	// The ready surfaces, valid until the next update() or request().
+	void get_ready_surfaces(LocalVector<ReadySurface> &r_surfaces) const;
 
 	// Drops everything (OSC-GI was turned off in every view).
 	void clear();

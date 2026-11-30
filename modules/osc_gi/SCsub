@@ -6,6 +6,14 @@ Import("env_modules")
 
 env_osc_gi = env_modules.Clone()
 
+# RenderingDevice shaders (ShaderRD classes in *.glsl.gen.h).
+if "RD_GLSL" in env["BUILDERS"]:
+    shader_includes = [str(f) for f in Glob("shaders/*_inc.glsl")]
+    shader_files = [str(f) for f in Glob("shaders/*.glsl") if str(f) not in shader_includes]
+    env_osc_gi.Depends([f + ".gen.h" for f in shader_files], shader_includes + ["#glsl_builders.py"])
+    for shader_file in shader_files:
+        env_osc_gi.RD_GLSL(shader_file)
+
 module_obj = []
 
 env_osc_gi.add_source_files(module_obj, "*.cpp")

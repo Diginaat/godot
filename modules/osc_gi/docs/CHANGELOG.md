@@ -1,5 +1,19 @@
 # OSC-GI changelog
 
+## 2026-11-30 (Phase 3, part 1)
+
+- Geometry instances get a serial that is never reused; RenderRaytracing
+  records which instance surface each TLAS geometry came from; Forward+
+  builds the TLAS for the GI provider and passes it to `process_view()`
+  (with a timestamp fence after it, as after DDGI); the provider frees its
+  GPU resources from the renderer's destructor.
+- Island data on the GPU and a visibility pass: a ray query from the
+  camera to each pixel's depth finds the surface, triangle and island
+  coordinate without touching the prepass.
+- Debug views (`rendering/global_illumination/osc_gi/debug_view`):
+  islands, mip 0 cache entries, triangles. DDGI test project: no ray
+  misses, no surfaces without islands in the room and interior views.
+
 ## 2026-11-30 (Phase 2)
 
 - Exact triangle lookup with per-cell triangle lists; memory follows the

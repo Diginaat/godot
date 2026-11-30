@@ -91,7 +91,14 @@ public:
 
 // Base implementation of RenderGeometryInstance shared by internal renderers.
 class RenderGeometryInstanceBase : public RenderGeometryInstance {
+	static uint64_t _next_serial();
+
 public:
+	// Unique for the process lifetime, never reused (unlike the pointer):
+	// identifies the instance in caches that outlive a frame (OSC-GI's
+	// per-instance lighting). Fork-specific, see CUSTOM_BUILD.md.
+	uint64_t serial = _next_serial();
+
 	// setup
 	uint32_t base_flags = 0;
 	uint32_t flags_cache = 0;

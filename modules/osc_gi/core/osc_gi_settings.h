@@ -110,6 +110,10 @@ public:
 		// Lets the scheduler lower update rates and resolution to meet the
 		// GPU time budget, with hysteresis.
 		bool adaptive_quality = true;
+
+		// Debug view written into the GI buffers instead of indirect light:
+		// 0 off, 1 islands, 2 mip 0 entries, 3 triangles.
+		uint32_t debug_view = 0;
 	};
 
 	static Values get_preset(Quality p_quality);

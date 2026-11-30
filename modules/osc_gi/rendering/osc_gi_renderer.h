@@ -34,6 +34,8 @@
 
 #include "../core/osc_gi_capabilities.h"
 #include "../core/osc_gi_settings.h"
+#include "modules/osc_gi/shaders/osc_gi_visibility.glsl.gen.h"
+#include "osc_gi_gpu_scene.h"
 #include "osc_gi_island_cache.h"
 
 #include "servers/rendering/renderer_rd/render_gi_provider_rd.h"
@@ -41,12 +43,13 @@
 
 // OSC-GI's entry point in the renderer: the registered GI provider.
 //
-// Phase 1b: decides per view whether OSC-GI is on (project setting,
+// Decides per view whether OSC-GI is on (project setting,
 // Environment.osc_gi_enabled, device support), keeps per-view state for
-// the views where it is on and frees it where it is off. It does not take
-// the view's indirect light yet (begin_view() returns false), so the
-// other GI methods keep working; Phase 4 makes it return true once it
-// writes the GI buffers.
+// the views where it is on and frees it where it is off, and keeps the
+// islands of the visible meshes (CPU cache, GPU copy). It takes a view's
+// indirect light only for the debug views (rendering/global_illumination/
+// osc_gi/debug_view) until the caches render light (Phase 4): otherwise
+// begin_view() returns false and the other GI methods keep working.
 //
 // Threading: every method runs on the render thread. The statistics are
 // written there and only read for logs and tests.
@@ -93,13 +96,28 @@ private:
 	uint32_t last_logged_ready = UINT32_MAX;
 	uint32_t last_enabled_frame = 0;
 
+	OSCGIGPUScene gpu_scene;
+	// Created on the first view, freed in free_resources() while the device
+	// still exists (the provider itself outlives the renderer).
+	OscGiVisibilityShaderRD *visibility_shader = nullptr;
+	RID visibility_shader_version;
+	RID visibility_pipeline;
+	bool shaders_ready = false;
+
+	bool _ensure_shaders();
+	void _ensure_gi_textures(RenderSceneBuffersRD *p_render_buffers);
+	void _clear_gi_textures(RenderSceneBuffersRD *p_render_buffers, uint32_t p_view_count);
+
 	bool _is_enabled_for(const RenderDataRD *p_render_data);
 	void _free_view(RenderSceneBuffersRD *p_render_buffers);
 	void _request_visible_islands(const RenderDataRD *p_render_data);
 
 public:
 	virtual bool begin_view(RenderDataRD *p_render_data) override;
-	virtual void process_view(RenderDataRD *p_render_data, const RID *p_normal_roughness_slices) override;
+	virtual void process_view(RenderDataRD *p_render_data, const RID *p_normal_roughness_slices, const RenderGIRaytracingSceneRD *p_raytracing) override;
+	virtual void free_resources() override;
+
+	~OSCGIRenderer();
 
 	const Statistics &get_statistics() const { return statistics; }
 	const OSCGIIslandCache &get_island_cache() const { return island_cache; }

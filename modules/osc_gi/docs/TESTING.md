@@ -57,6 +57,18 @@ while it changes, then `view state freed` and `island cache cleared`.
 601 KiB; interior 44 surfaces, 339 islands, 26546 triangles, 1.8 MiB;
 nothing failed. 21 unit tests, 43,921 assertions pass; smoke tests pass.
 
+## Debug views (Phase 3)
+
+```
+bin\godot.windows.editor.x86_64.console.exe --rendering-driver vulkan --path misc\ddgi_test_project -- --view=interior --gi=ddgi --anim=0 --res=1280x720 --frames=180 --osc=1 --osc_debug=2 --shot=entries.png
+```
+
+`--osc_debug` 1 islands, 2 mip 0 entries (checker), 3 triangles. Red
+would mark pixels whose ray found nothing (raster and BLAS disagree),
+magenta surfaces without islands, yellow rejected triangles. 2026-11-30
+(RTX 5070): none of them in the room and interior views; the checker
+lies flat and continuous on every island (docs/images).
+
 ## Planned rendering tests
 
 Scenes in a test project (Phase 4 on): empty, Cornell box, thin walls

@@ -182,6 +182,7 @@ void OSCGIIslandCache::_finish_build(Entry *p_entry) {
 		p_entry->islands = job->result;
 		p_entry->state = STATE_READY;
 		statistics.builds_finished++;
+		version++;
 	}
 	memdelete(job);
 }
@@ -199,6 +200,9 @@ void OSCGIIslandCache::_drop(const SurfaceKey &p_key) {
 	}
 	if (entry->job != nullptr) {
 		memdelete(entry->job);
+	}
+	if (entry->state == STATE_READY) {
+		version++;
 	}
 	entries_by_id.erase(entry->id);
 	entries.erase(p_key);
@@ -239,6 +243,19 @@ const OSCGISurfaceIslands *OSCGIIslandCache::request(RID p_mesh, uint32_t p_surf
 	entries_by_id.insert(entry->id, entry);
 	_start_reading(entry, surface);
 	return nullptr;
+}
+
+void OSCGIIslandCache::get_ready_surfaces(LocalVector<ReadySurface> &r_surfaces) const {
+	r_surfaces.clear();
+	for (const KeyValue<SurfaceKey, Entry *> &E : entries) {
+		if (E.value->state == STATE_READY) {
+			ReadySurface ready;
+			ready.mesh = E.key.mesh;
+			ready.surface = E.key.surface;
+			ready.islands = &E.value->islands;
+			r_surfaces.push_back(ready);
+		}
+	}
 }
 
 void OSCGIIslandCache::update(uint32_t p_frame) {

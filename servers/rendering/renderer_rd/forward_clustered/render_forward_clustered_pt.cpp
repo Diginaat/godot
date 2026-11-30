@@ -608,6 +608,27 @@ void RenderForwardClusteredPT::_ddgi_process(RenderDataRD *p_render_data, const 
 	RD::get_singleton()->draw_command_end_label();
 }
 
+bool RenderForwardClusteredPT::_gi_provider_build_raytracing(RenderDataRD *p_render_data, RenderGIRaytracingSceneRD &r_scene) {
+	if (!_setup_rt() || !raytracing->get_shader()) {
+		return false;
+	}
+	// The provider's rays never write the camera outputs (as DDGI's probe rays).
+	uint32_t rt_flags = SceneShaderRaytracing::compute_rt_flags(p_render_data->environment, false);
+	rt_flags &= ~uint32_t(SceneShaderRaytracing::RT_FLAG_DEBUG_VIS_ENABLED | SceneShaderRaytracing::RT_FLAG_DLSS_RR_ENABLED);
+	RENDER_TIMESTAMP("GI Provider Build Acceleration Structures");
+	RTViewportState *rt_state = raytracing->build_tlas(p_render_data, rt_flags);
+	if (rt_state == nullptr || rt_state->tlas.is_null()) {
+		return false;
+	}
+	r_scene.tlas = rt_state->tlas;
+	r_scene.geometry_buffer = rt_state->geometry_buffer;
+	r_scene.material_buffer = rt_state->material_buffer;
+	r_scene.light_buffer = rt_state->light_buffer;
+	r_scene.geometry_count = raytracing->geometry_sources.size();
+	r_scene.geometry_sources = &raytracing->geometry_sources;
+	return true;
+}
+
 bool RenderForwardClusteredPT::_ddgi_get_fog_resources(RenderSceneBuffersRD *p_render_buffers, RID &r_data_buffer, RID &r_probe_buffer, RID &r_irradiance_atlas, RID &r_distance_atlas) {
 	return ddgi && ddgi->get_sampling_resources(p_render_buffers, r_data_buffer, r_probe_buffer, r_irradiance_atlas, r_distance_atlas);
 }

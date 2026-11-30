@@ -30,6 +30,8 @@
 
 #pragma once
 
+#include "servers/rendering/renderer_rd/render_gi_provider_rd.h"
+
 #include "core/math/transform_3d.h"
 #include "core/string/string_name.h"
 #include "core/templates/hash_map.h"
@@ -442,6 +444,9 @@ class RenderRaytracing {
 
 	// Per-frame scratch arrays.
 	LocalVector<RT_GeometryData> geometry_data;
+	// Parallel to geometry_data: which instance surface each TLAS instance
+	// came from, for GI providers that key caches by surface (OSC-GI).
+	LocalVector<RenderGIRaytracingSceneRD::GeometrySource> geometry_sources;
 	LocalVector<RT_MaterialData> material_data;
 	LocalVector<int32_t> motion_indices; ///< Per-instance: index into motion_transforms[], or -1.
 	LocalVector<RT_InstanceMotionData> motion_transforms; ///< Compact: only moving instances.

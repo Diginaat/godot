@@ -23,7 +23,10 @@ renderer hook the GPU passes will use.
 | Provider: per-view state created when on, freed when off; never takes the view yet | Built (Phase 1b) | `rendering/osc_gi_renderer.*` | On/off run |
 | Editor UI beyond the Environment property | Planned | - | - |
 | Island serialization (import cache) | Planned | - | - |
-| Island and triangle debug views | Moved to Phase 3 (needs the visibility pass) | - | - |
+| Island data on the GPU (surface and triangle records, per-frame geometry map) | Built (Phase 3) | `rendering/osc_gi_gpu_scene.*` | Debug views |
+| Visibility by ray query (pixel -> surface, triangle, barycentrics, island coordinate) | Built (Phase 3) | `shaders/osc_gi_visibility.glsl` | Debug views |
+| Debug views: islands, mip 0 entries, triangles (`osc_gi/debug_view`) | Built (Phase 3) | `rendering/osc_gi_renderer.cpp` | Screenshots in docs/images |
+| Instance serials, TLAS geometry sources, RT scene handed to the provider | Built (Phase 3) | `renderer_geometry_instance.*`, `render_raytracing.*`, `render_forward_clustered_pt.cpp` | Debug views |
 | GPU hash table, allocation, eviction | Planned, Phase 3 | - | - |
 | Visibility, primary and secondary updates | Planned, Phase 4 | - | - |
 | Multi-bounce, temporal and spatial filters | Planned, Phase 5 | - | - |
@@ -36,6 +39,7 @@ renderer hook the GPU passes will use.
 No performance or image-quality numbers exist yet: BENCHMARKS.md lists
 what will be measured.
 
-Next step: Phase 3, island data on the GPU, the visibility pass (ray
-query per pixel), the GPU hash table and allocator, and the first debug
-views (islands, cache coverage).
+Next step: the GPU hash table and block allocator driven by the
+visibility pass, then the cache updates (Phase 4).
+
+![Mip 0 entries per island](images/debug_entries_interior.png)
