@@ -629,6 +629,8 @@ bool RenderForwardClusteredPT::_gi_provider_build_raytracing(RenderDataRD *p_ren
 	r_scene.light_count = raytracing->gather_lights(p_render_data, gi_provider_lights, RT_LIGHTS_MAX);
 	r_scene.lights = gi_provider_lights;
 	r_scene.light_stride = sizeof(RT_LightData);
+	r_scene.emissive_mesh_buffer = rt_state->emissive_mesh_buffer;
+	r_scene.emissive_mesh_count = rt_state->emissive_mesh_buffer.is_valid() ? raytracing->emissive_meshes.size() : 0;
 	const RID env = p_render_data->environment;
 	if (env.is_valid() && environment_get_background(env) == RSE::ENV_BG_SKY) {
 		const RID sky_rid = environment_get_sky(env);

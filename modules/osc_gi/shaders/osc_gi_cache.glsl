@@ -28,8 +28,13 @@
 // MODE_RESOLVE    per pixel: SH irradiance of the four entries around the
 //                 pixel (bilinear in cache space) with the pixel's own
 //                 normal, into the GI ambient buffer.
+// MODE_REFLECT    per pixel: reflections (paper section 3.6). Rough enough
+//                 surfaces read the incoming radiance of their primary entry
+//                 through a GGX-shaped lobe (no rays); smoother ones trace one
+//                 reflection ray (GGX visible normal sample) whose hit reads
+//                 the secondary cache.
 
-#if defined(MODE_VISIBILITY) || defined(MODE_SECONDARY) || defined(MODE_PRIMARY)
+#if defined(MODE_VISIBILITY) || defined(MODE_SECONDARY) || defined(MODE_PRIMARY) || defined(MODE_REFLECT)
 #define USES_RAYS
 #extension GL_EXT_ray_query : require
 #extension GL_EXT_buffer_reference : require
@@ -38,7 +43,7 @@
 
 #if defined(MODE_SECONDARY) || defined(MODE_PRIMARY)
 layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
-#elif defined(MODE_VISIBILITY) || defined(MODE_RESOLVE)
+#elif defined(MODE_VISIBILITY) || defined(MODE_RESOLVE) || defined(MODE_REFLECT)
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 #else
 layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
@@ -65,8 +70,9 @@ layout(set = 0, binding = 27, std140) uniform FrameParamsBlock {
 	float pixel_angle; // Radians per pixel at the screen center.
 	uint debug_mode;
 	uint geometry_count;
-	uint view_index;
-	uint pad0;
+	uint emissive_count; // Emissive meshes sampled as lights (RT_EmissiveMeshData).
+	float emissive_exposure; // Scene emissive exposure normalization (as the path tracer).
+	vec4 reflection; // x: roughness below which reflections trace rays, y: 1 glossy on, z: 1 sharp on.
 }
 params;
 
@@ -113,7 +119,7 @@ layout(set = 0, binding = 7, std430) restrict readonly buffer GeometryData {
 };
 #endif
 
-#if defined(MODE_PRIMARY) || defined(MODE_SECONDARY)
+#if defined(MODE_PRIMARY) || defined(MODE_SECONDARY) || defined(MODE_REFLECT)
 // RenderRaytracing's RT_MaterialData (96 bytes = 24 words per geometry).
 layout(set = 0, binding = 8, std430) restrict readonly buffer MaterialData {
 	uint material_words[];
@@ -163,7 +169,7 @@ layout(set = 0, binding = 15, std430) restrict coherent buffer EntrySurface {
 	vec4 entry_surface[];
 };
 
-#if defined(MODE_SECONDARY) || defined(MODE_COMMIT) || defined(MODE_PRIMARY)
+#if defined(MODE_SECONDARY) || defined(MODE_COMMIT) || defined(MODE_PRIMARY) || defined(MODE_REFLECT)
 // Per entry, 64 texels of rgb radiance + hit distance as two half2.
 layout(set = 0, binding = 16, std430) restrict coherent buffer EntryRadiance {
 	uvec2 entry_radiance[];
@@ -183,14 +189,14 @@ layout(set = 0, binding = 18, std430) restrict coherent buffer EntrySH {
 };
 #endif
 
-#if defined(MODE_FILTER) || defined(MODE_RESOLVE)
+#if defined(MODE_FILTER) || defined(MODE_RESOLVE) || defined(MODE_REFLECT)
 // The same after the spatial filter; what the resolve reads.
 layout(set = 0, binding = 29, std430) restrict coherent buffer EntrySHFiltered {
 	vec4 entry_sh_filtered[];
 };
 #endif
 
-#if defined(MODE_PRIMARY) || defined(MODE_SECONDARY)
+#if defined(MODE_PRIMARY) || defined(MODE_SECONDARY) || defined(MODE_REFLECT)
 // Per entry: albedo (rgb), emission (rgb).
 layout(set = 0, binding = 19, std430) restrict coherent buffer EntryMaterial {
 	vec4 entry_material[];
@@ -213,6 +219,10 @@ layout(set = 0, binding = 1) uniform sampler linear_sampler;
 layout(set = 0, binding = 21, std430) restrict readonly buffer Lights {
 	float light_words[];
 };
+// RenderRaytracing's RT_EmissiveMeshData (96 bytes = 24 floats).
+layout(set = 0, binding = 30, std430) restrict readonly buffer EmissiveMeshes {
+	float emissive_words[];
+};
 #endif
 
 #if defined(MODE_VISIBILITY)
@@ -220,7 +230,7 @@ layout(set = 0, binding = 0) uniform texture2D depth_buffer;
 layout(set = 0, binding = 1) uniform sampler nearest_sampler;
 #endif
 
-#if defined(MODE_VISIBILITY) || defined(MODE_RESOLVE)
+#if defined(MODE_VISIBILITY) || defined(MODE_RESOLVE) || defined(MODE_REFLECT)
 // The four entries around the pixel (index + 1, 0 none) and the pixel's
 // position between them (bilinear weights).
 layout(rgba32ui, set = 0, binding = 23) uniform restrict uimage2D pixel_entry;
@@ -241,6 +251,11 @@ view;
 #if defined(MODE_RESOLVE)
 layout(set = 0, binding = 24) uniform texture2D normal_roughness_buffer;
 layout(set = 0, binding = 1) uniform sampler nearest_sampler;
+#endif
+
+#if defined(MODE_REFLECT)
+layout(set = 0, binding = 0) uniform texture2D depth_buffer;
+layout(set = 0, binding = 24) uniform texture2D normal_roughness_buffer;
 #endif
 
 // --- Helpers --------------------------------------------------------------
@@ -491,7 +506,7 @@ bool osc_hit_key(OscHit p_hit, bool p_secondary, float p_target_size, out uvec2 
 	return true;
 }
 
-#if defined(MODE_SECONDARY) || defined(MODE_PRIMARY)
+#if defined(MODE_SECONDARY) || defined(MODE_PRIMARY) || defined(MODE_REFLECT)
 vec3 osc_sky(vec3 p_direction) {
 	if (params.miss_color.w > 0.5) {
 		vec2 uv = osc_vec3_to_oct(p_direction) * params.sky.y + params.sky.x;
@@ -662,9 +677,12 @@ void main() {
 }
 #endif
 
-#if defined(MODE_SECONDARY) || defined(MODE_PRIMARY)
+#if defined(MODE_SECONDARY) || defined(MODE_PRIMARY) || defined(MODE_REFLECT)
 shared vec3 shared_light[64];
-shared vec3 shared_direct;
+#if defined(MODE_SECONDARY)
+shared vec3 shared_emissive[64];
+shared vec3 shared_lit[64];
+#endif
 
 // Outgoing radiance of the secondary entry a ray hit, toward the ray's
 // origin. Requests the entry when it does not exist yet (it is updated
@@ -692,7 +710,7 @@ vec3 osc_secondary_radiance(OscHit p_hit, vec3 p_direction) {
 			entry_surface[entry * 2u + 1u] = vec4(p_hit.normal, 0.0);
 			uint m = p_hit.geometry * 24u;
 			entry_material[entry * 2u] = vec4(uintBitsToFloat(material_words[m + 4u]), uintBitsToFloat(material_words[m + 5u]), uintBitsToFloat(material_words[m + 6u]), 0.0);
-			float strength = uintBitsToFloat(material_words[m + 11u]);
+			float strength = uintBitsToFloat(material_words[m + 11u]) * params.emissive_exposure;
 			entry_material[entry * 2u + 1u] = vec4(uintBitsToFloat(material_words[m + 8u]), uintBitsToFloat(material_words[m + 9u]), uintBitsToFloat(material_words[m + 10u]), 0.0) * strength;
 		}
 		return vec3(0.0);
@@ -700,7 +718,16 @@ vec3 osc_secondary_radiance(OscHit p_hit, vec3 p_direction) {
 	vec3 local = osc_to_local(-p_direction, normal_count.xyz);
 	uint texel = osc_texel_from_direction(local);
 	float d;
-	return osc_unpack_radiance(entry_radiance[entry * 64u + texel], d);
+	vec3 radiance = osc_unpack_radiance(entry_radiance[entry * 64u + texel], d);
+#if defined(MODE_SECONDARY)
+	// Secondary entries sample emissive meshes directly (next-event
+	// estimation); a bounce ray that hits one must not add its emission
+	// again, only the light it reflects.
+	if (params.emissive_count > 0u && (osc_geometry_word(p_hit.geometry, 17u) & 8u) != 0u) {
+		radiance = max(radiance - entry_material[entry * 2u + 1u].rgb, vec3(0.0));
+	}
+#endif
+	return radiance;
 }
 #endif
 
@@ -709,56 +736,183 @@ float osc_light_word(uint p_light, uint p_word) {
 	return light_words[p_light * 20u + p_word];
 }
 
-// Direct irradiance from the scene's lights, with ray traced shadows.
-vec3 osc_direct_irradiance(vec3 p_position, vec3 p_normal) {
-	vec3 irradiance = vec3(0.0);
-	vec3 origin = osc_offset_origin(p_position, p_normal);
-	for (uint i = 0u; i < params.light_count; i++) {
-		uint type = floatBitsToUint(osc_light_word(i, 3u));
-		vec3 position = vec3(osc_light_word(i, 0u), osc_light_word(i, 1u), osc_light_word(i, 2u));
-		vec3 emission = vec3(osc_light_word(i, 4u), osc_light_word(i, 5u), osc_light_word(i, 6u)) * osc_light_word(i, 12u);
-		vec3 to_light;
-		float dist;
-		float attenuation = 1.0;
-		if (type == 1u) { // Directional: position is the direction the light travels.
-			to_light = -normalize(position);
-			dist = 1e5;
-		} else {
-			vec3 delta = position - p_position;
-			dist = length(delta);
-			to_light = delta / max(dist, 1e-6);
-			float inv_range = osc_light_word(i, 9u);
-			attenuation = min(pow(max(dist, 1e-4), -osc_light_word(i, 8u)), 1.0);
-			if (inv_range >= 0.0) {
-				float nd = dist * inv_range;
-				nd = max(1.0 - nd * nd * nd * nd, 0.0);
-				attenuation *= nd * nd;
-			}
-			if (type == 3u) { // Spot.
-				vec3 spot_direction = vec3(osc_light_word(i, 16u), osc_light_word(i, 17u), osc_light_word(i, 18u));
-				float cos_spot = osc_light_word(i, 14u);
-				float scos = dot(-to_light, spot_direction);
-				if (scos <= cos_spot) {
-					continue;
-				}
-				float rim = max(1e-4, (1.0 - scos) / (1.0 - cos_spot));
-				attenuation *= 1.0 - pow(rim, osc_light_word(i, 13u));
-			}
+// Irradiance from one light at a surface point, unshadowed (p_shadow
+// false, the importance weight) or with a ray traced shadow.
+vec3 osc_light_irradiance(uint p_light, vec3 p_position, vec3 p_normal, bool p_shadow) {
+	uint type = floatBitsToUint(osc_light_word(p_light, 3u));
+	vec3 position = vec3(osc_light_word(p_light, 0u), osc_light_word(p_light, 1u), osc_light_word(p_light, 2u));
+	vec3 emission = vec3(osc_light_word(p_light, 4u), osc_light_word(p_light, 5u), osc_light_word(p_light, 6u)) * osc_light_word(p_light, 12u);
+	vec3 to_light;
+	float dist;
+	float attenuation = 1.0;
+	if (type == 1u) { // Directional: position is the direction the light travels.
+		to_light = -normalize(position);
+		dist = 1e5;
+	} else {
+		vec3 delta = position - p_position;
+		dist = length(delta);
+		to_light = delta / max(dist, 1e-6);
+		float inv_range = osc_light_word(p_light, 9u);
+		attenuation = min(pow(max(dist, 1e-4), -osc_light_word(p_light, 8u)), 1.0);
+		if (inv_range >= 0.0) {
+			float nd = dist * inv_range;
+			nd = max(1.0 - nd * nd * nd * nd, 0.0);
+			attenuation *= nd * nd;
 		}
-		float cosine = dot(p_normal, to_light);
-		if (cosine <= 0.0 || attenuation <= 0.0) {
-			continue;
+		if (type == 3u) { // Spot.
+			vec3 spot_direction = vec3(osc_light_word(p_light, 16u), osc_light_word(p_light, 17u), osc_light_word(p_light, 18u));
+			float cos_spot = osc_light_word(p_light, 14u);
+			float scos = dot(-to_light, spot_direction);
+			if (scos <= cos_spot) {
+				return vec3(0.0);
+			}
+			float rim = max(1e-4, (1.0 - scos) / (1.0 - cos_spot));
+			attenuation *= 1.0 - pow(rim, osc_light_word(p_light, 13u));
 		}
+	}
+	float cosine = dot(p_normal, to_light);
+	if (cosine <= 0.0 || attenuation <= 0.0) {
+		return vec3(0.0);
+	}
+	if (p_shadow) {
 		rayQueryEXT query;
-		rayQueryInitializeEXT(query, tlas, gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsOpaqueEXT, 0xFF, origin, 0.0, to_light, max(dist - 0.01, 0.0));
+		rayQueryInitializeEXT(query, tlas, gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsOpaqueEXT, 0xFF, osc_offset_origin(p_position, p_normal), 0.0, to_light, max(dist - 0.01, 0.0));
 		while (rayQueryProceedEXT(query)) {
 		}
 		if (rayQueryGetIntersectionTypeEXT(query, true) != gl_RayQueryCommittedIntersectionNoneEXT) {
+			return vec3(0.0);
+		}
+	}
+	return emission * attenuation * cosine;
+}
+
+// One estimate of the direct irradiance from all lights, picking one light
+// with probability proportional to its unshadowed irradiance. The lights
+// are at most RT_LIGHTS_MAX, so the exact weights of all of them are cheap:
+// only the visibility is sampled (DESIGN_DECISIONS.md D11).
+vec3 osc_sample_light(vec3 p_position, vec3 p_normal, inout uint r_seed) {
+	float total = 0.0;
+	for (uint i = 0u; i < params.light_count; i++) {
+		vec3 e = osc_light_irradiance(i, p_position, p_normal, false);
+		total += dot(e, vec3(0.2126, 0.7152, 0.0722));
+	}
+	if (total <= 0.0) {
+		return vec3(0.0);
+	}
+	float target = osc_random(r_seed) * total;
+	for (uint i = 0u; i < params.light_count; i++) {
+		vec3 e = osc_light_irradiance(i, p_position, p_normal, false);
+		float w = dot(e, vec3(0.2126, 0.7152, 0.0722));
+		if (w <= 0.0) {
 			continue;
 		}
-		irradiance += emission * attenuation * cosine;
+		if (target <= w || i + 1u == params.light_count) {
+			// f / p with p = w / total.
+			return osc_light_irradiance(i, p_position, p_normal, true) * (total / w);
+		}
+		target -= w;
 	}
-	return irradiance;
+	return vec3(0.0);
+}
+
+float osc_emissive_word(uint p_mesh, uint p_word) {
+	return emissive_words[p_mesh * 24u + p_word];
+}
+
+// Selection weight of an emissive mesh (as the path tracer's
+// lights_mesh_selection_weight()): power over squared distance, with the
+// solid angle bound of its sphere and no weight when it is behind.
+float osc_emissive_weight(uint p_mesh, vec3 p_position, vec3 p_normal) {
+	vec3 center = vec3(osc_emissive_word(p_mesh, 12u), osc_emissive_word(p_mesh, 13u), osc_emissive_word(p_mesh, 14u));
+	vec3 half_extents = vec3(osc_emissive_word(p_mesh, 20u), osc_emissive_word(p_mesh, 21u), osc_emissive_word(p_mesh, 22u));
+	float radius = osc_emissive_word(p_mesh, 15u);
+	vec3 to_center = center - p_position;
+	if (dot(p_normal, to_center) + dot(abs(p_normal), half_extents) <= 0.0) {
+		return 0.0;
+	}
+	float dist_sq = dot(to_center, to_center);
+	float radius_sq = radius * radius;
+	float cos_w = 1.0;
+	if (dist_sq > radius_sq) {
+		float inv_dist = inversesqrt(dist_sq);
+		cos_w = max(dot(p_normal, to_center * inv_dist) + clamp(radius * inv_dist, 0.0, 1.0), 0.0);
+	}
+	return osc_emissive_word(p_mesh, 18u) * cos_w / max(dist_sq, max(radius_sq, 1e-4));
+}
+
+// One estimate of the irradiance from emissive meshes: a mesh picked by
+// weight, a triangle uniformly, a point uniformly, a shadow ray.
+vec3 osc_sample_emissive(vec3 p_position, vec3 p_normal, inout uint r_seed) {
+	float total = 0.0;
+	uint chosen = OSC_INVALID;
+	float chosen_weight = 0.0;
+	for (uint i = 0u; i < params.emissive_count; i++) {
+		float w = osc_emissive_weight(i, p_position, p_normal);
+		if (w <= 0.0) {
+			continue;
+		}
+		total += w;
+		if (osc_random(r_seed) * total < w) {
+			chosen = i;
+			chosen_weight = w;
+		}
+	}
+	if (chosen == OSC_INVALID) {
+		return vec3(0.0);
+	}
+	uint geometry = floatBitsToUint(osc_emissive_word(chosen, 16u));
+	uint primitive_count = floatBitsToUint(osc_emissive_word(chosen, 17u));
+	if (primitive_count == 0u) {
+		return vec3(0.0);
+	}
+	uint triangle = min(uint(osc_random(r_seed) * float(primitive_count)), primitive_count - 1u);
+	vec3 p0;
+	vec3 p1;
+	vec3 p2;
+	osc_fetch_triangle(geometry, triangle, p0, p1, p2);
+	vec4 rows[3];
+	for (uint r = 0u; r < 3u; r++) {
+		rows[r] = vec4(osc_emissive_word(chosen, r * 4u), osc_emissive_word(chosen, r * 4u + 1u), osc_emissive_word(chosen, r * 4u + 2u), osc_emissive_word(chosen, r * 4u + 3u));
+	}
+	p0 = vec3(dot(rows[0], vec4(p0, 1.0)), dot(rows[1], vec4(p0, 1.0)), dot(rows[2], vec4(p0, 1.0)));
+	p1 = vec3(dot(rows[0], vec4(p1, 1.0)), dot(rows[1], vec4(p1, 1.0)), dot(rows[2], vec4(p1, 1.0)));
+	p2 = vec3(dot(rows[0], vec4(p2, 1.0)), dot(rows[1], vec4(p2, 1.0)), dot(rows[2], vec4(p2, 1.0)));
+	vec3 cross_e = cross(p1 - p0, p2 - p0);
+	float twice_area = length(cross_e);
+	if (twice_area < 1e-12) {
+		return vec3(0.0);
+	}
+	float su = sqrt(osc_random(r_seed));
+	float v = osc_random(r_seed);
+	vec3 point = p0 * (1.0 - su) + p1 * (su * (1.0 - v)) + p2 * (su * v);
+	vec3 to_light = point - p_position;
+	float dist_sq = dot(to_light, to_light);
+	if (dist_sq < 1e-8) {
+		return vec3(0.0);
+	}
+	float dist = sqrt(dist_sq);
+	vec3 l = to_light / dist;
+	float cos_surface = dot(p_normal, l);
+	float cos_light = abs(dot(cross_e / twice_area, l)); // Two-sided, as ray hits see emission.
+	if (cos_surface <= 0.0 || cos_light < 1e-4) {
+		return vec3(0.0);
+	}
+	uint m = geometry * 24u;
+	vec3 emitted = vec3(uintBitsToFloat(material_words[m + 8u]), uintBitsToFloat(material_words[m + 9u]), uintBitsToFloat(material_words[m + 10u])) * uintBitsToFloat(material_words[m + 11u]) * params.emissive_exposure;
+	if (max(emitted.r, max(emitted.g, emitted.b)) <= 0.0) {
+		return vec3(0.0);
+	}
+	rayQueryEXT query;
+	rayQueryInitializeEXT(query, tlas, gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsOpaqueEXT, 0xFF, osc_offset_origin(p_position, p_normal), 0.0, l, dist * 0.999);
+	while (rayQueryProceedEXT(query)) {
+	}
+	if (rayQueryGetIntersectionTypeEXT(query, true) != gl_RayQueryCommittedIntersectionNoneEXT) {
+		return vec3(0.0);
+	}
+	// pdf (area) = p(mesh) / (triangles * triangle area); E = L cos_s cos_l / d^2 / pdf.
+	float area = 0.5 * twice_area;
+	float pdf_mesh = chosen_weight / total;
+	return emitted * cos_surface * cos_light / dist_sq * (float(primitive_count) * area / pdf_mesh);
 }
 
 void main() {
@@ -770,45 +924,77 @@ void main() {
 	bool valid = position.w > 0.0;
 	vec3 normal = normal_count.xyz;
 
-	// One cosine-weighted bounce ray per thread, up to secondary_rays.
+	// Threads 0-31: cosine-weighted bounce rays (up to secondary_rays).
+	// Threads 32-47: emissive mesh samples. Threads 48-51: lights (each
+	// light exactly when there are at most 4, else 4 importance samples).
+	const uint BOUNCE_THREADS = 32u;
+	const uint EMISSIVE_FIRST = 32u;
+	const uint EMISSIVE_SAMPLES = 16u;
+	const uint LIGHT_FIRST = 48u;
+	const uint LIGHT_SAMPLES = 4u;
+	uint seed = osc_hash(entry * 64u + texel) ^ osc_hash(params.frame);
 	vec3 bounce = vec3(0.0);
-	if (valid && texel < params.secondary_rays) {
-		uint seed = osc_hash(entry * 64u + texel) ^ osc_hash(params.frame);
-		vec2 u = vec2(osc_random(seed), osc_random(seed));
-		vec3 direction = osc_to_world(osc_cosine_direction(u), normal);
-		OscHit hit = osc_trace(osc_offset_origin(position.xyz, normal), direction, 0.0, 1e4);
-		bounce = hit.valid ? osc_secondary_radiance(hit, direction) : osc_sky(direction);
+	vec3 emissive = vec3(0.0);
+	vec3 lit = vec3(0.0);
+	if (valid) {
+		if (texel < min(params.secondary_rays, BOUNCE_THREADS)) {
+			vec2 u = vec2(osc_random(seed), osc_random(seed));
+			vec3 direction = osc_to_world(osc_cosine_direction(u), normal);
+			OscHit hit = osc_trace(osc_offset_origin(position.xyz, normal), direction, 0.0, 1e4);
+			bounce = hit.valid ? osc_secondary_radiance(hit, direction) : osc_sky(direction);
+		} else if (texel >= EMISSIVE_FIRST && texel < EMISSIVE_FIRST + EMISSIVE_SAMPLES && params.emissive_count > 0u) {
+			emissive = osc_sample_emissive(position.xyz, normal, seed);
+		} else if (texel >= LIGHT_FIRST && texel < LIGHT_FIRST + LIGHT_SAMPLES) {
+			if (params.light_count <= LIGHT_SAMPLES) {
+				if (texel - LIGHT_FIRST < params.light_count) {
+					lit = osc_light_irradiance(texel - LIGHT_FIRST, position.xyz, normal, true);
+				}
+			} else {
+				lit = osc_sample_light(position.xyz, normal, seed) / float(LIGHT_SAMPLES);
+			}
+		}
 	}
 	shared_light[texel] = bounce;
+	shared_emissive[texel] = emissive;
+	shared_lit[texel] = lit;
 	barrier();
 	for (uint stride = 32u; stride > 0u; stride >>= 1u) {
 		if (texel < stride) {
 			shared_light[texel] += shared_light[texel + stride];
+			shared_emissive[texel] += shared_emissive[texel + stride];
+			shared_lit[texel] += shared_lit[texel + stride];
 		}
 		barrier();
 	}
 	if (!valid) {
 		return;
 	}
-	// Lambertian: cos / pdf = pi for cosine sampling, so each ray adds
-	// albedo * L / N; the direct term is albedo / pi * E.
+	// Lambertian: cos / pdf = pi for cosine sampling, so each bounce ray adds
+	// albedo * L / N; direct and emissive light are irradiance: albedo / pi * E.
 	vec3 albedo = entry_material[entry * 2u].rgb;
 	vec3 emission = entry_material[entry * 2u + 1u].rgb;
-	vec3 indirect = shared_light[0] / float(max(params.secondary_rays, 1u));
+	vec3 indirect = shared_light[0] / float(max(min(params.secondary_rays, BOUNCE_THREADS), 1u));
 	if (params.debug_mode == 4u) {
 		indirect = vec3(0.0); // Debug: a single bounce, to compare with a 2-bounce path traced image.
 	}
-	// One thread traces the shadow rays; its result goes through its own
-	// shared slot, so it cannot overwrite the bounce sum others still read.
-	if (texel == 0u) {
-		shared_direct = osc_direct_irradiance(position.xyz, normal);
-	}
-	barrier();
-	vec3 direct = shared_direct;
+	vec3 direct = shared_lit[0] + shared_emissive[0] / float(EMISSIVE_SAMPLES);
 	vec3 outgoing = emission + albedo * (direct / OSC_PI + indirect);
 
-	// Temporal blend toward the new estimate (paper section 3.3).
+	// Temporal blend toward the new estimate (paper section 3.3), with change
+	// detection: the light part (shadow rays to the scene's lights, without
+	// sampling noise when there are few lights) is compared with last
+	// update's; a clear change shortens the history, so a light switched or
+	// moved shows within a few updates instead of a whole history.
 	float count = normal_count.w;
+	float lit_now = dot(shared_lit[0], vec3(0.2126, 0.7152, 0.0722));
+	float lit_before = entry_material[entry * 2u].w;
+	if (count > 0.0 && abs(lit_now - lit_before) > 0.25 * max(lit_before, lit_now) + 1e-4) {
+		count = min(count, 1.0);
+	}
+	barrier(); // Every thread read lit_before before thread 0 replaces it.
+	if (texel == 0u) {
+		entry_material[entry * 2u].w = lit_now;
+	}
 	float weight = 1.0 / min(count + 1.0, params.diffuse_history);
 	float d;
 	vec3 previous = osc_unpack_radiance(entry_radiance[entry * 64u + texel], d);
@@ -856,7 +1042,24 @@ void main() {
 	vec3 radiance = hit.valid ? osc_secondary_radiance(hit, direction) : osc_sky(direction);
 	float hit_distance = hit.valid ? hit.distance : 1e4;
 
+	// Change detection on the mean incoming radiance (64 rays, so the mean
+	// is far less noisy than a texel): a clear change shortens the history.
 	float count = normal_count.w;
+	shared_sh[texel] = radiance;
+	barrier();
+	for (uint stride = 32u; stride > 0u; stride >>= 1u) {
+		if (texel < stride) {
+			shared_sh[texel] += shared_sh[texel + stride];
+		}
+		barrier();
+	}
+	float mean_now = dot(shared_sh[0] / 64.0, vec3(0.2126, 0.7152, 0.0722));
+	// The first SH coefficient is 0.2821 * 2 pi times the mean radiance.
+	float mean_before = dot(entry_sh[entry * 9u].rgb, vec3(0.2126, 0.7152, 0.0722)) / (0.282094792 * OSC_TAU);
+	if (count > 0.0 && abs(mean_now - mean_before) > 0.35 * max(mean_before, mean_now) + 1e-4) {
+		count = min(count, 1.0);
+	}
+	barrier();
 	float weight = 1.0 / min(count + 1.0, params.diffuse_history);
 	float previous_distance;
 	vec3 previous = osc_unpack_radiance(entry_radiance[entry * 64u + texel], previous_distance);
@@ -1003,5 +1206,127 @@ void main() {
 	// light by this pixel's indirect light over the open environment's, so
 	// closed rooms do not reflect the open sky.
 	imageStore(reflection_image, pixel, ambient.a > 0.0 ? vec4(0.0, 0.0, 0.0, -1.0) : vec4(0.0));
+}
+#endif
+
+#if defined(MODE_REFLECT)
+// GGX visible normal sample (Heitz, "Sampling the GGX Distribution of
+// Visible Normals", JCGT 7(4), 2018), local frame with z the normal.
+vec3 osc_sample_ggx_vndf(vec3 p_view, float p_alpha, vec2 p_u) {
+	vec3 vh = normalize(vec3(p_alpha * p_view.x, p_alpha * p_view.y, p_view.z));
+	float len_sq = vh.x * vh.x + vh.y * vh.y;
+	vec3 t1 = len_sq > 0.0 ? vec3(-vh.y, vh.x, 0.0) * inversesqrt(len_sq) : vec3(1.0, 0.0, 0.0);
+	vec3 t2 = cross(vh, t1);
+	float r = sqrt(p_u.x);
+	float phi = OSC_TAU * p_u.y;
+	float a = r * cos(phi);
+	float b = r * sin(phi);
+	float s = 0.5 * (1.0 + vh.z);
+	b = (1.0 - s) * sqrt(max(0.0, 1.0 - a * a)) + s * b;
+	vec3 nh = a * t1 + b * t2 + sqrt(max(0.0, 1.0 - a * a - b * b)) * vh;
+	return normalize(vec3(p_alpha * nh.x, p_alpha * nh.y, max(0.0, nh.z)));
+}
+
+void main() {
+	ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+	if (any(greaterThanEqual(pixel, view.size))) {
+		return;
+	}
+	uvec4 entries = imageLoad(pixel_entry, pixel);
+	if (all(equal(entries, uvec4(0u)))) {
+		return; // Not OSC-GI's pixel: the resolve already wrote no coverage.
+	}
+	ivec2 tex_size = textureSize(sampler2D(depth_buffer, linear_sampler), 0);
+	ivec2 tex_pixel = min(ivec2((vec2(pixel) + 0.5) * vec2(tex_size) / vec2(view.size)), tex_size - 1);
+	float depth = texelFetch(sampler2D(depth_buffer, linear_sampler), tex_pixel, 0).r;
+	vec4 normal_roughness = texelFetch(sampler2D(normal_roughness_buffer, linear_sampler), tex_pixel, 0);
+	vec3 view_normal = normal_roughness.xyz * 2.0 - 1.0;
+	float roughness = normal_roughness.w;
+	vec3 n = normalize(vec3(dot(view.view_to_world[0].xyz, view_normal), dot(view.view_to_world[1].xyz, view_normal), dot(view.view_to_world[2].xyz, view_normal)));
+	vec4 view_pos = view.inv_projection * vec4((vec2(tex_pixel) + 0.5) / vec2(tex_size) * 2.0 - 1.0, depth, 1.0);
+	view_pos.xyz /= view_pos.w;
+	vec4 vp = vec4(view_pos.xyz, 1.0);
+	vec3 world = vec3(dot(view.view_to_world[0], vp), dot(view.view_to_world[1], vp), dot(view.view_to_world[2], vp));
+	vec3 camera = vec3(view.view_to_world[0].w, view.view_to_world[1].w, view.view_to_world[2].w);
+	vec3 v = normalize(camera - world);
+	float alpha = roughness * roughness;
+	uint seed = osc_hash(uint(pixel.x) * 1973u + uint(pixel.y) * 9277u) ^ osc_hash(params.frame * 26699u);
+
+	vec3 specular = vec3(0.0);
+	bool written = false;
+	if (roughness >= params.reflection.x) {
+		if (params.reflection.y < 0.5) {
+			return;
+		}
+		// Very rough surfaces keep the resolve's marker: the environment's
+		// specular light scaled by OSC-GI's irradiance (as for DDGI). A lobe
+		// that wide adds noise and nothing the irradiance does not hold.
+		if (roughness > 0.6) {
+			return;
+		}
+		// The four entries around the pixel, blended by their bilinear
+		// weights (picking one at random per frame, the paper's stochastic
+		// trilinear, flickered without a temporal filter after it).
+		vec2 f = imageLoad(pixel_weight, pixel).xy;
+		vec4 bilinear = vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
+		vec3 reflected = reflect(-v, n);
+		// The GGX lobe as a spherical Gaussian of sharpness 2 / alpha^2 is
+		// applied to the entry's filtered SH: band l scaled by
+		// exp(-l (l + 1) / (2 sharpness)). The filtered SH is smooth in space
+		// and time, so the reflection does not flicker; per-texel radiance
+		// (one ray per texel per update) did.
+		float band1 = exp(-2.0 * alpha * alpha / 4.0);
+		float band2 = exp(-6.0 * alpha * alpha / 4.0);
+		vec3 sum = vec3(0.0);
+		float weight_sum = 0.0;
+		for (uint k = 0u; k < 4u; k++) {
+			if (entries[k] == 0u || bilinear[k] <= 0.0) {
+				continue;
+			}
+			uint entry = entries[k] - 1u;
+			vec4 entry_normal_count = entry_surface[entry * 2u + 1u];
+			if (entry_normal_count.w <= 0.0) {
+				continue;
+			}
+			vec3 r = osc_to_local(reflected, entry_normal_count.xyz);
+			r.z = max(r.z, 0.02);
+			r = normalize(r);
+			float basis[9];
+			osc_sh_basis(r, basis);
+			vec3 lobe = entry_sh_filtered[entry * 9u].rgb * basis[0];
+			for (uint c = 1u; c < 4u; c++) {
+				lobe += entry_sh_filtered[entry * 9u + c].rgb * (band1 * basis[c]);
+			}
+			for (uint c = 4u; c < 9u; c++) {
+				lobe += entry_sh_filtered[entry * 9u + c].rgb * (band2 * basis[c]);
+			}
+			sum += max(lobe, vec3(0.0)) * bilinear[k];
+			weight_sum += bilinear[k];
+		}
+		if (weight_sum <= 0.0) {
+			return;
+		}
+		specular = sum / max(weight_sum, 1e-6);
+		written = true;
+	} else if (params.reflection.z > 0.5) {
+		// One reflection ray around the GGX lobe; its hit reads the secondary cache.
+		vec3 local_v = osc_to_local(v, n);
+		vec3 h = osc_to_world(osc_sample_ggx_vndf(local_v, max(alpha, 0.001), vec2(osc_random(seed), osc_random(seed))), n);
+		vec3 direction = reflect(-v, h);
+		if (dot(direction, n) <= 0.0) {
+			direction = reflect(-v, n);
+		}
+		OscHit hit = osc_trace(osc_offset_origin(world, n), direction, 0.0, 1e4);
+		specular = hit.valid ? osc_secondary_radiance(hit, direction) : osc_sky(direction);
+		written = true;
+	}
+	if (written) {
+		if (any(isnan(specular)) || any(isinf(specular))) {
+			specular = vec3(0.0);
+		}
+		// Alpha 1: the scene shader takes this as the pixel's reflected light
+		// (scaled by its specular BRDF), in place of probes and the sky.
+		imageStore(reflection_image, pixel, vec4(specular, 1.0));
+	}
 }
 #endif

@@ -62,6 +62,7 @@ public:
 		MODE_PRIMARY,
 		MODE_FILTER,
 		MODE_RESOLVE,
+		MODE_REFLECT,
 		MODE_MAX,
 	};
 
@@ -84,10 +85,11 @@ public:
 		float pixel_angle;
 		uint32_t debug_mode;
 		uint32_t geometry_count;
-		uint32_t view_index;
-		uint32_t pad0;
+		uint32_t emissive_count;
+		float emissive_exposure;
+		float reflection[4]; // Roughness threshold, glossy on, sharp on, unused.
 	};
-	static_assert(sizeof(FrameParams) == 112, "FrameParams must match std140 in the shader.");
+	static_assert(sizeof(FrameParams) == 128, "FrameParams must match std140 in the shader.");
 
 	// Bytes per block of entry data (4 entries), for the memory budget.
 	static constexpr uint32_t ENTRY_BYTES = 2 * 16 + 64 * 8 + 2 * 9 * 16 + 2 * 16; // Surface, radiance, SH and filtered SH, material.
@@ -119,6 +121,7 @@ private:
 	RID hemisphere_tables;
 	RID lights;
 	RID frame_params;
+	RID empty_emissive; // Bound when the scene has no emissive meshes.
 
 	uint32_t block_capacity = 0;
 	uint32_t table_size = 0;

@@ -25,13 +25,7 @@ radiance caching[^krivanek].
 
 # State (2026-11-30)
 
-Foundation only, on branch `dev-scgi`: settings and presets, capability
-check, equal-area hemisphere mapping, SH irradiance, the CPU model of the
-block allocator, and a surface island builder with decoupled triangle ID
-grids (mip bias -2), all unit tested. Phase 1b added the renderer hook (`RenderGIProviderRD`,
-asked before DDGI) and `Environment.osc_gi_enabled`; the module keeps
-per-view state where OSC-GI is on and frees it when turned off. It
-renders nothing yet. Exact state:
+On branch `dev-scgi`, Phases 0 to 7 built: islands built in the background from GPU buffers, primary and secondary radiance caches on the GPU (hash table, free list, eviction, rotating updates), multi-bounce diffuse light, light and emissive mesh sampling, change detection, bilinear resolve with a cache-space filter, and reflections (sharp rays, glossy from filtered SH). Against the path tracer with 8 diffuse bounces: room 30.3 dB, interior 40.4 dB, brightness within 5%. Next: moving objects and large worlds (Phase 8). Exact state:
 [IMPLEMENTATION_STATUS.md](../../modules/osc_gi/docs/IMPLEMENTATION_STATUS.md).
 
 # How it fits
@@ -47,6 +41,6 @@ renders nothing yet. Exact state:
 
 # Design records
 
-Decisions D1 to D7 in
+Decisions D1 to D12 in
 [DESIGN_DECISIONS.md](../../modules/osc_gi/docs/DESIGN_DECISIONS.md),
 research in [RESEARCH.md](../../modules/osc_gi/docs/RESEARCH.md).

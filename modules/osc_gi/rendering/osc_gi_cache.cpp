@@ -60,6 +60,11 @@ static_assert(offsetof(RT_MaterialData, emission_color) == 32, "OSC-GI reads emi
 static_assert(offsetof(RT_MaterialData, emission_strength) == 44, "OSC-GI reads emission_strength at word 11.");
 static_assert(sizeof(RT_MaterialData) == 96, "OSC-GI reads 24 words per material.");
 static_assert(sizeof(RT_LightData) == 80, "OSC-GI reads 20 floats per light.");
+static_assert(offsetof(RT_EmissiveMeshData, center) == 48, "OSC-GI reads the emissive mesh center at float 12.");
+static_assert(offsetof(RT_EmissiveMeshData, geometry_idx) == 64, "OSC-GI reads geometry_idx at float 16.");
+static_assert(offsetof(RT_EmissiveMeshData, power) == 72, "OSC-GI reads power at float 18.");
+static_assert(offsetof(RT_EmissiveMeshData, half_extents) == 80, "OSC-GI reads half_extents at float 20.");
+static_assert(sizeof(RT_EmissiveMeshData) == 96, "OSC-GI reads 24 floats per emissive mesh.");
 
 static constexpr uint32_t MAX_LIGHTS = RT_LIGHTS_MAX;
 static constexpr uint32_t COUNTER_COUNT = 8;
@@ -78,6 +83,7 @@ bool OSCGICache::_create_shader() {
 	modes.push_back("\n#define MODE_PRIMARY\n");
 	modes.push_back("\n#define MODE_FILTER\n");
 	modes.push_back("\n#define MODE_RESOLVE\n");
+	modes.push_back("\n#define MODE_REFLECT\n");
 	shader->initialize(modes);
 	shader_version = shader->version_create();
 	for (int i = 0; i < MODE_MAX; i++) {
@@ -107,6 +113,7 @@ void OSCGICache::_create_buffers() {
 	entry_sh_filtered = zeroed(entries * 9 * 16);
 	entry_material = zeroed(entries * 2 * 16);
 	lights = zeroed(MAX_LIGHTS * sizeof(RT_LightData));
+	empty_emissive = zeroed(sizeof(RT_EmissiveMeshData));
 
 	// Every block starts free.
 	LocalVector<uint32_t> free_blocks;
@@ -158,7 +165,7 @@ bool OSCGICache::initialize(uint64_t p_budget_bytes) {
 
 void OSCGICache::free() {
 	RD *rd = RD::get_singleton();
-	for (RID *buffer : { &table, &block_meta, &free_list, &counters, &update_list, &dispatch_args, &entry_surface, &entry_radiance, &entry_scratch, &entry_sh, &entry_sh_filtered, &entry_material, &hemisphere_tables, &lights, &frame_params }) {
+	for (RID *buffer : { &table, &block_meta, &free_list, &counters, &update_list, &dispatch_args, &entry_surface, &entry_radiance, &entry_scratch, &entry_sh, &entry_sh_filtered, &entry_material, &hemisphere_tables, &lights, &frame_params, &empty_emissive }) {
 		if (buffer->is_valid() && rd) {
 			rd->free_rid(*buffer);
 		}
@@ -241,6 +248,11 @@ void OSCGICache::process(RenderDataRD *p_render_data, RenderSceneBuffersRD *p_re
 	fp.pixel_angle = 2.0f / (MAX(Math::abs(projection.columns[1][1]), 1e-6f) * float(MAX(size.y, 1)));
 	fp.debug_mode = p_settings.debug_view;
 	fp.geometry_count = p_raytracing.geometry_count;
+	fp.emissive_count = p_raytracing.emissive_mesh_buffer.is_valid() ? p_raytracing.emissive_mesh_count : 0;
+	fp.emissive_exposure = scene_data->emissive_exposure_normalization > 0.0f ? scene_data->emissive_exposure_normalization : 1.0f;
+	fp.reflection[0] = p_settings.reflection_roughness_threshold;
+	fp.reflection[1] = p_settings.glossy_reflections ? 1.0f : 0.0f;
+	fp.reflection[2] = p_settings.sharp_reflections ? 1.0f : 0.0f;
 	rd->buffer_update(frame_params, 0, sizeof(FrameParams), &fp);
 	if (fp.light_count > 0 && p_raytracing.lights != nullptr) {
 		rd->buffer_update(lights, 0, fp.light_count * sizeof(RT_LightData), p_raytracing.lights);
@@ -291,6 +303,7 @@ void OSCGICache::process(RenderDataRD *p_render_data, RenderSceneBuffersRD *p_re
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 27, frame_params));
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 28, p_render_buffers->get_texture_slice(scope, pixel_weight_name, v, 0)));
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 29, entry_sh_filtered));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 30, fp.emissive_count > 0 ? p_raytracing.emissive_mesh_buffer : empty_emissive));
 
 		struct ViewPush {
 			float inv_projection[16];
@@ -363,6 +376,14 @@ void OSCGICache::process(RenderDataRD *p_render_data, RenderSceneBuffersRD *p_re
 			rd->compute_list_set_push_constant(list, &push, sizeof(push));
 			rd->compute_list_dispatch_threads(list, size.x, size.y, 1);
 			rd->draw_command_end_label();
+			if (p_settings.glossy_reflections || p_settings.sharp_reflections) {
+				rd->compute_list_add_barrier(list);
+				rd->draw_command_begin_label("OSC-GI Reflections");
+				bind(list, MODE_REFLECT);
+				rd->compute_list_set_push_constant(list, &push, sizeof(push));
+				rd->compute_list_dispatch_threads(list, size.x, size.y, 1);
+				rd->draw_command_end_label();
+			}
 		}
 		rd->compute_list_end();
 	}

@@ -9,3 +9,4 @@ holds what the knowledge base needs beside them.
 * [World-space fallback next to the surface caches](/osc-gi/world-space-fallback.md) - why a coarse hash grid improves quality where on-surface entries are missing, and the rule that keeps it from leaking
 * [Unity Surface Cache GI](/osc-gi/unity-surface-cache-gi.md) - Unity 6.7's surface cache GI as documented, and what OSC-GI takes from it
 * [Compare with the path tracer, with enough diffuse bounces](/osc-gi/pathtracer-reference.md) - the path tracer stopped after 2 diffuse bounces; with 8, OSC-GI matches it in brightness and the raster's direct light is the larger error
+* [Glossy reflections from the filtered SH](/osc-gi/glossy-from-filtered-sh.md) - the paper's random entry pick flickered without a temporal filter; the GGX lobe over filtered SH is steady and closer to the path tracer

@@ -1,5 +1,23 @@
 # OSC-GI changelog
 
+## 2026-11-30 (Phases 6 and 7)
+
+- Emissive meshes as lights: secondary entries sample the emissive mesh
+  list (`RT_EmissiveMeshData`) with shadow rays; bounce rays that hit an
+  emissive light take its radiance without the emission, so it is not
+  counted twice. Emission normalized by the view's exposure.
+- Light sampling over all of the scene's lights (up to 64) by importance;
+  no ReSTIR reservoirs (D11).
+- Change detection: a clear change of a secondary entry's light part, or
+  of a primary entry's mean radiance, shortens its history. Interior,
+  sun halved: 90% of the change in 108 frames (134 before).
+- Reflections (MODE_REFLECT): below the roughness threshold one GGX ray
+  per pixel into the secondary cache (sharp); above it the GGX lobe
+  applied to the four entries' filtered SH (glossy, D12); above roughness
+  0.6 the environment's specular light scaled by OSC-GI (as DDGI).
+- Against the path tracer with 8 diffuse bounces: room 30.3 dB,
+  brightness 1.046; interior 40.4 dB, brightness 0.999.
+
 ## 2026-11-30 (path tracer comparison)
 
 - Compared with the path tracer with 8 diffuse bounces: room 29.9 dB,

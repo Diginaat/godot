@@ -34,8 +34,9 @@ noisy, nearest-entry resolve, no spatial filter yet. See the table.
 | Multi-bounce | Built (secondary entries sample each other) | MODE_SECONDARY | - |
 | Bilinear resolve over the four nearest entries; cache-space SH filter (radius 2, normal check) | Built (Phase 5) | MODE_VISIBILITY, MODE_FILTER, MODE_RESOLVE | BENCHMARKS.md |
 | Mip trilinear, parallax-corrected texel filter, angle error test | Planned | - | - |
-| ReSTIR DI, emissive sampling | Planned, Phase 6 | - | - |
-| Reflections | Planned, Phase 7 | - | - |
+| Light importance sampling (all lights, up to 64), emissive meshes as lights without double counting, exposure-normalized emission (no ReSTIR reservoirs, D11) | Built (Phase 6) | MODE_SECONDARY | BENCHMARKS.md |
+| Change detection: history shortened when an entry's light or mean radiance changes clearly | Built (Phase 6) | MODE_SECONDARY, MODE_PRIMARY | Response test, BENCHMARKS.md |
+| Reflections: sharp (GGX ray into the secondary cache), glossy (GGX lobe over filtered SH, D12), rough (environment specular scaled) | Built (Phase 7) | MODE_REFLECT | BENCHMARKS.md |
 | World-space fallback | Proposed (D5) | DESIGN_DECISIONS.md | - |
 | Dynamic geometry, streaming, foliage | Planned, Phase 8 | - | - |
 | Software tracing | Phase 10, only if justified | - | - |
@@ -43,10 +44,10 @@ noisy, nearest-entry resolve, no spatial filter yet. See the table.
 No performance or image-quality numbers exist yet: BENCHMARKS.md lists
 what will be measured.
 
-Next step: flicker (0.064 against DDGI's 0.028, BENCHMARKS.md): more
-secondary rays for new entries, variance-based history, filtering the
-secondary cache; then textured albedo at hits, emissive mesh sampling,
-glossy reflections (Phases 6 and 7), the world-space fallback (D5).
+Next step: Phase 8, moving objects (entries of a moved instance reset),
+distance-dependent entry size, streaming, foliage policy, the world-space
+fallback (D5). The raster's direct light is the largest remaining error
+against the path tracer (BENCHMARKS.md).
 
 | OSC-GI (first version) | DDGI |
 | --- | --- |

@@ -65,6 +65,11 @@ struct RenderGIRaytracingSceneRD {
 	// sky background), and its border (uv = oct * (1 - 2 border) + border).
 	RID sky_radiance;
 	float sky_border = 0.0;
+
+	// Emissive surfaces sampled as lights (RenderRaytracing's
+	// RT_EmissiveMeshData, 96 bytes each), as the path tracer samples them.
+	RID emissive_mesh_buffer;
+	uint32_t emissive_mesh_count = 0;
 };
 
 // A global illumination method that lives outside the renderer (in a

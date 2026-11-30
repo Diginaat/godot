@@ -1,5 +1,14 @@
 # Update log
 
+## 2026-11-30 (OSC-GI Phases 6 and 7)
+
+* **Added**: [Glossy reflections from the filtered SH](/osc-gi/glossy-from-filtered-sh.md):
+  the paper's stochastic entry pick flickered (0.301 against 0.119); the
+  GGX lobe over filtered SH gives 0.130 and 30.2 dB against the path tracer.
+* **Updated**: OSC-GI samples emissive meshes and all lights by importance
+  (no ReSTIR, D11), detects light changes (108 frames to 90%), and renders
+  reflections.
+
 ## 2026-11-30 (OSC-GI against the path tracer)
 
 * **Added**: [Compare with the path tracer, with enough diffuse bounces](/osc-gi/pathtracer-reference.md):

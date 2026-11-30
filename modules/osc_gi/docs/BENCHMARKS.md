@@ -1,5 +1,29 @@
 # OSC-GI benchmarks
 
+## Phases 6 and 7 against the path tracer (2026-11-30)
+
+Same method as below. Emissive meshes as lights, light importance
+sampling, change detection, reflections (sharp, glossy from filtered SH).
+
+| View | OSC-GI (mean) | OSC-GI (one frame) | Brightness | Flicker |
+| --- | --- | --- | --- | --- |
+| room | 30.3 dB | 29.7 dB | 1.046 | 0.130 |
+| interior | 40.4 dB | 36.7 dB | 0.999 | 0.126 |
+
+Glossy reflections in the room (32-frame mean; flicker is the per-pixel
+standard deviation over frames):
+
+| Glossy path | PSNR | Flicker |
+| --- | --- | --- |
+| Off | 30.1 dB | 0.113 |
+| Texel lobe, one random entry of four (paper) | 29.4 dB | 0.301 |
+| Texel lobe, four entries blended | 29.4 dB | 0.184 |
+| GGX lobe over filtered SH (kept, D12) | 30.2 dB | 0.130 |
+
+Light change (interior, sun halved after 400 frames, mean luminance):
+90% of the change after 108 frames, 98% after 154 (134 to 90% before
+change detection).
+
 ## Against the path tracer (2026-11-30)
 
 The reference is the fork's path tracer with 8 diffuse bounces

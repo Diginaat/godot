@@ -138,6 +138,40 @@ Measured (RTX 5070, DDGI test project): room 12 surfaces, 86 islands,
 4356 triangles, 601 KiB; interior 44 surfaces, 339 islands, 26546
 triangles, 1.8 MiB; all ready by the first statistics line (frame 120).
 
+## D11. Light importance sampling without ReSTIR reservoirs (2026-11-30)
+
+What: each secondary entry update sends 4 shadow rays to lights picked by
+importance (power over squared distance) from all of the scene's lights
+(up to 64, Forward+'s ray tracing light list), and 16 to emissive meshes
+picked the same way. The entry's temporal blend averages them over its
+history.
+
+Why: ReSTIR DI resamples per pixel to cut noise in one frame. A cache
+entry already averages its estimate over 4 to 8 updates and is shared by
+many pixels, so reservoirs would add memory per entry and a reuse pass
+for noise the history removes anyway. Revisit for scenes with thousands
+of lights.
+
+Measured: the interior (sun, emissive panels) steady at 40.4 dB against
+the path tracer; flicker 0.126.
+
+## D12. Glossy reflections from the filtered SH (2026-11-30)
+
+What: for roughness between the ray threshold and 0.6, the GGX lobe is
+taken as a spherical Gaussian (sharpness 2 / alpha^2) and applied to the
+spatially filtered SH of the four entries around the pixel (band l
+scaled by exp(-l (l + 1) alpha^2 / 4)), blended by their bilinear
+weights. Above 0.6 the scene shader keeps the environment's specular
+light scaled by OSC-GI's irradiance.
+
+Why: the paper importance-samples the primary entry's texels, picks one
+of the four entries at random (stochastic trilinear) and relies on a
+temporal filter after it. Without one this flickered: room flicker 0.301
+and 29.4 dB against 0.119 and 30.0 dB with glossy off. Blending the four
+entries deterministically still read noisy per-texel radiance (0.184,
+29.4 dB). The filtered SH (0.130, 30.2 dB) beats glossy off. SH L2 holds
+no sharp detail, which is why smoother surfaces trace rays.
+
 ## D7. Vulkan only at first (2026-11-30)
 
 The fork's D3D12 driver has no ray tracing (CUSTOM_BUILD.md, Known
