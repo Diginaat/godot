@@ -1,5 +1,27 @@
 # Update log
 
+## 2026-11-29 (DDGI flicker at Low quality, stability research part 2)
+
+* **Added**: [Low preset flicker](/ddgi/findings/low-quality-ray-noise.md):
+  interior at 1080p, Low `flicker_std` 0.077-0.080 against 0.024-0.029
+  for Medium to Ultra; full barriers and the editor debugger change
+  nothing.
+* **Updated**: [stability research](/ddgi/improvements/stability-research.md):
+  noise sources in the inputs (ray count, fixed ray share, RTXGI's
+  per-update brightness clamp, light selection at probe hits, distance
+  blend) and five new candidates.
+* **Changed**: the Low DDGI preset is 128 rays x 512 probes per frame
+  instead of 64 x 1024: `flicker_std` 0.029-0.037 instead of 0.076-0.096,
+  converged brightness at Medium's, same cost, about 20 frames slower to
+  90% of a light change.
+* **Added**: `rendering/global_illumination/ddgi/brightness_clamp`
+  (default 0.10, Low and Custom only), RTXGI's per-update brightness
+  clamp: Low `flicker_std` 0.030-0.032 to 0.028, brightness unchanged.
+  Measured 2026-11-30; response time and cost not measured.
+* **Changed**: the Windows build and setup scripts work in Windows
+  PowerShell 5.1 (native stderr no longer stops the build) and the
+  setup installs the AccessKit dependencies.
+
 ## 2026-11-27 (DDGI stability research)
 
 * **Added**: [DDGI stability research](/ddgi/improvements/stability-research.md):

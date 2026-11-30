@@ -201,6 +201,16 @@ func _apply_args() -> void:
 		# Custom quality with this many probes traced per frame (other values as Medium).
 		ProjectSettings.set_setting("rendering/global_illumination/ddgi/quality", 4)
 		ProjectSettings.set_setting("rendering/global_illumination/ddgi/custom_probes_per_frame", int(args["ppf"]))
+	if args.has("custom"):
+		# Custom quality: rays per probe, probes per frame, irradiance and distance texels.
+		var c: PackedStringArray = args["custom"].split(",")
+		ProjectSettings.set_setting("rendering/global_illumination/ddgi/quality", 4)
+		ProjectSettings.set_setting("rendering/global_illumination/ddgi/custom_rays_per_probe", int(c[0]))
+		ProjectSettings.set_setting("rendering/global_illumination/ddgi/custom_probes_per_frame", int(c[1]))
+		ProjectSettings.set_setting("rendering/global_illumination/ddgi/custom_irradiance_texels", int(c[2]))
+		ProjectSettings.set_setting("rendering/global_illumination/ddgi/custom_distance_texels", int(c[3]))
+	if args.has("bclamp"):
+		ProjectSettings.set_setting("rendering/global_illumination/ddgi/brightness_clamp", float(args["bclamp"]))
 	_set_gi_mode(args.get("gi", "ddgi"))
 	_set_view(args.get("view", "room"))
 

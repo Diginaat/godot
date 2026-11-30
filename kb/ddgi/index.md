@@ -14,9 +14,10 @@
 * [DDGI rays through glass ended wrong](/ddgi/findings/glass-probe-rays.md) - four termination and tint bugs at refractive surfaces
 * [Scrolled probes traced at another probe's position](/ddgi/findings/negative-modulo-scroll.md) - GLSL `%` on negative values in `ddgi_probe_logical()`; black squares with infinite_world
 * [Automatic reflections leaked an instance every frame on the dummy renderer](/ddgi/findings/headless-auto-reflection-leak.md) - headless runs; keyed creation on the instance, not the empty probe RID
+* [The Low quality preset flickers about 2.7x more](/ddgi/findings/low-quality-ray-noise.md) - 64 rays per probe (48 blended); Medium to Ultra are steady; flicker_px hides it, flicker_std shows it
 * [Indirect light trails behind a moving lamp](/ddgi/findings/moving-light-trailing.md) - open issue: what limits the response, two rejected fixes, options
 
 # Improvement proposals
 
 * [Improvement proposals, ranked](/ddgi/improvements/index.md) - what the papers suggest for this DDGI, by value and cost
-* [Stability research](/ddgi/improvements/stability-research.md) - flicker-free DDGI techniques from RTXGI and the papers against what is built; perceptual irradiance encoding is missing
+* [Stability research](/ddgi/improvements/stability-research.md) - flicker-free DDGI techniques from RTXGI and the papers against what is built; missing: perceptual encoding, a per-update brightness clamp, enough rays at Low, shadow-aware light selection at probe hits

@@ -93,7 +93,7 @@ struct DDGIDataGPU {
 	float atlas_inv_size[4];
 	float schedule[4]; // Base update rate, total probes, max radiance per ray, bounce energy.
 	float miss_color[4];
-	float smoothing[4]; // x: blend of the display irradiance toward the probes' per frame, y: 1 keeps the update budget full (adaptive budget), zw: unused.
+	float smoothing[4]; // x: blend of the display irradiance toward the probes' per frame, y: 1 keeps the update budget full (adaptive budget), z: brightness clamp threshold, w: unused.
 };
 static_assert(sizeof(DDGIDataGPU) == 1632, "DDGIDataGPU must match the std140 layout of DDGIDataBlock");
 
@@ -164,6 +164,9 @@ public:
 		uint32_t irradiance_texels = 6;
 		uint32_t distance_texels = 14;
 		float gpu_time_budget_ms = 0.0;
+		// Brightness clamp threshold of probe updates (0: off); only the Low
+		// and Custom presets use it (rendering/global_illumination/ddgi/brightness_clamp).
+		float brightness_clamp = 0.0;
 		// Pixels per side of a block of the low resolution apply; 1: full
 		// resolution (rendering/global_illumination/ddgi/apply_resolution).
 		uint32_t apply_block = 1;

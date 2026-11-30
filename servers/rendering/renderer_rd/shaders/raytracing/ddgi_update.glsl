@@ -623,7 +623,22 @@ void main() {
 				gradient = smoothstep(0.05, 0.3, max(texel_light.x / max(texel_light.y, 1e-6), probe_share));
 			}
 			float h = min(steady * change_factor, young_limit) * (1.0 - gradient);
-			vec4 value = vec4(mix(shared_result[i], shared_previous[i], h), min(shared_noise[i], 8.0));
+			vec3 result = shared_result[i];
+			// Brightness clamp (RTXGI's probeBrightnessThreshold): an update
+			// whose luminance jumps by more than the threshold in gamma 5 space
+			// (about 3x in the dark, 1.6x at 1.0) moves the texel a quarter as
+			// far. Few rays at a bright patch make such jumps in a static scene.
+			// Not for real changes: young probes, confirmed light changes and
+			// texels whose fixed rays saw geometry move blend as before.
+			float clamp_threshold = ddgi.smoothing.z;
+			if (clamp_threshold > 0.0 && young_limit >= vol.params.y && change_factor >= 1.0 && gradient == 0.0) {
+				float l_new = pow(max(ddgi_luminance(result), 0.0), 0.2);
+				float l_old = pow(max(ddgi_luminance(shared_previous[i]), 0.0), 0.2);
+				if (abs(l_new - l_old) > clamp_threshold) {
+					result = mix(shared_previous[i], result, 0.25);
+				}
+			}
+			vec4 value = vec4(mix(result, shared_previous[i], h), min(shared_noise[i], 8.0));
 			imageStore(ddgi_atlas, origin + ivec2(tx, ty), value);
 			if (first_update) {
 				imageStore(ddgi_display, origin + ivec2(tx, ty), value);

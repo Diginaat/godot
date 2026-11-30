@@ -84,9 +84,12 @@ static constexpr float DDGI_MAX_RAY_RADIANCE = 100.0f;
 RenderDDGI::Quality RenderDDGI::get_quality() {
 	// Rays per probe, probes traced per frame, irradiance and distance texels
 	// per probe side. These are the workload controls; the presets only pick
-	// values for them.
+	// values for them. Low spends the same rays per frame as 64 x 1024 but
+	// on fewer probes: with 64 rays (48 blended) the probes flickered 2.7x
+	// more than Medium and converged 8% too dark; 128 x 512 matches Medium
+	// at the same cost (kb/ddgi/findings/low-quality-ray-noise.md).
 	static const Quality presets[4] = {
-		{ 64, 1024, 6, 12, 0.0f }, // Low.
+		{ 128, 512, 6, 12, 0.0f }, // Low.
 		{ 128, 2048, 6, 14, 0.0f }, // Medium.
 		{ 192, 4096, 8, 14, 0.0f }, // High.
 		{ 256, 8192, 8, 16, 0.0f }, // Ultra.
@@ -108,6 +111,11 @@ RenderDDGI::Quality RenderDDGI::get_quality() {
 	q.irradiance_texels = CLAMP(q.irradiance_texels, 4u, 16u);
 	q.distance_texels = CLAMP(q.distance_texels, 8u, 32u);
 	q.gpu_time_budget_ms = MAX(0.0f, GLOBAL_GET_CACHED(float, "rendering/global_illumination/ddgi/gpu_time_budget_ms"));
+	// Low has the fewest probe updates per frame; the clamp brings its flicker
+	// to Medium's or below. Medium and higher are steady without it.
+	if (preset == 0 || preset >= 4) {
+		q.brightness_clamp = MAX(0.0f, GLOBAL_GET_CACHED(float, "rendering/global_illumination/ddgi/brightness_clamp"));
+	}
 	q.apply_block = 1u << CLAMP(GLOBAL_GET_CACHED(int, "rendering/global_illumination/ddgi/apply_resolution"), 0, 3);
 	return q;
 }
@@ -611,6 +619,7 @@ void RenderDDGI::_write_frame_data(ViewportData *p_data, const RenderDataRD *p_r
 		float transition_frames = MAX(0.0f, GLOBAL_GET_CACHED(float, "rendering/global_illumination/ddgi/light_transition_time")) * 60.0f;
 		r_gpu.smoothing[0] = transition_frames > 1.0f ? 1.0f - Math::exp(-1.0f / transition_frames) : 1.0f;
 	}
+	r_gpu.smoothing[2] = q.brightness_clamp;
 
 	// What rays that leave the scene see: the sky, or the ambient color when
 	// there is no sky to sample.
