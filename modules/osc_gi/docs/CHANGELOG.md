@@ -1,5 +1,15 @@
 # OSC-GI changelog
 
+## 2026-11-30 (Phase 9: profiling)
+
+- GPU timestamps before each pass group (`OSC-GI Evict` to `OSC-GI
+  Done`); the DDGI test project prints them with `--gpu-profile
+  --bench` as `osc_*`.
+- With reflections on, one pass resolves the ambient light and the
+  reflection (MODE_REFLECT); MODE_RESOLVE only without reflections.
+- BENCHMARKS.md has the GPU time per pass at 1080p: 0.5 to 1.45 ms in
+  the test views, resolve and visibility the largest.
+
 ## 2026-11-30 (Phase 8, part 2: world grid)
 
 - World-space fallback (D5, now built): a hash grid of irradiance, cells

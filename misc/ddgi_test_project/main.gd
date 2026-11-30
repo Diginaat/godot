@@ -767,6 +767,9 @@ func _ddgi_pass_times() -> Dictionary:
 			key = "as"
 		elif name == "DDGI Done":
 			in_as = false
+		elif name.begins_with("OSC-GI ") and name != "OSC-GI Done":
+			in_as = false
+			key = "osc_" + name.trim_prefix("OSC-GI ").to_snake_case()
 		elif name.begins_with("DDGI "):
 			in_as = false
 			key = name.trim_prefix("DDGI ").to_snake_case()

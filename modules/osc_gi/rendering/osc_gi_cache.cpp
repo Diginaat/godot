@@ -356,8 +356,21 @@ void OSCGICache::process(RenderDataRD *p_render_data, RenderSceneBuffersRD *p_re
 			rd->compute_list_bind_uniform_set(p_list, UniformSetCacheRD::get_singleton()->get_cache_vec(shader->version_get_shader(shader_version, p_mode), 0, uniforms), 0);
 		};
 
-		RD::ComputeListID list = rd->compute_list_begin();
+		// Each pass group in its own compute list, with a GPU timestamp
+		// before it (the test project's --bench prints them as osc_* with
+		// --gpu-profile; capture_timestamp() needs no open list).
+		RD::ComputeListID list = RD::ComputeListID();
+		bool list_open = false;
+		auto stage = [&](const char *p_name) {
+			if (list_open) {
+				rd->compute_list_end();
+			}
+			rd->capture_timestamp(p_name);
+			list = rd->compute_list_begin();
+			list_open = true;
+		};
 		if (v == 0) {
+			stage("OSC-GI Evict");
 			rd->draw_command_begin_label("OSC-GI Evict");
 			bind(list, MODE_EVICT);
 			rd->compute_list_dispatch_threads(list, block_capacity, 1, 1);
@@ -368,6 +381,7 @@ void OSCGICache::process(RenderDataRD *p_render_data, RenderSceneBuffersRD *p_re
 			rd->draw_command_end_label();
 		}
 
+		stage("OSC-GI Visibility");
 		rd->draw_command_begin_label("OSC-GI Visibility");
 		bind(list, MODE_VISIBILITY);
 		rd->compute_list_set_push_constant(list, &push, sizeof(push));
@@ -376,6 +390,7 @@ void OSCGICache::process(RenderDataRD *p_render_data, RenderSceneBuffersRD *p_re
 		rd->draw_command_end_label();
 
 		if (v == 0) {
+			stage("OSC-GI Secondary");
 			rd->draw_command_begin_label("OSC-GI Secondary");
 			bind(list, MODE_SECONDARY);
 			rd->compute_list_dispatch_indirect(list, dispatch_args, 3 * 4);
@@ -385,18 +400,21 @@ void OSCGICache::process(RenderDataRD *p_render_data, RenderSceneBuffersRD *p_re
 			rd->compute_list_add_barrier(list);
 			rd->draw_command_end_label();
 
+			stage("OSC-GI World Grid");
 			rd->draw_command_begin_label("OSC-GI World Grid");
 			bind(list, MODE_GRID);
 			rd->compute_list_dispatch_threads(list, grid_cells, 1, 1);
 			rd->compute_list_add_barrier(list);
 			rd->draw_command_end_label();
 
+			stage("OSC-GI Primary");
 			rd->draw_command_begin_label("OSC-GI Primary");
 			bind(list, MODE_PRIMARY);
 			rd->compute_list_dispatch_indirect(list, dispatch_args, 0);
 			rd->compute_list_add_barrier(list);
 			rd->draw_command_end_label();
 
+			stage("OSC-GI Filter");
 			rd->draw_command_begin_label("OSC-GI Filter");
 			bind(list, MODE_FILTER);
 			rd->compute_list_dispatch_threads(list, max_primary_updates, 1, 1);
@@ -405,21 +423,20 @@ void OSCGICache::process(RenderDataRD *p_render_data, RenderSceneBuffersRD *p_re
 		}
 
 		if (p_settings.debug_view == 0 || p_settings.debug_view == 4) {
+			// With reflections, MODE_REFLECT resolves the ambient light too
+			// (one read of the pixel's entries, normal and roughness).
+			const bool reflections = p_settings.glossy_reflections || p_settings.sharp_reflections;
+			stage("OSC-GI Resolve");
 			rd->draw_command_begin_label("OSC-GI Resolve");
-			bind(list, MODE_RESOLVE);
+			bind(list, reflections ? MODE_REFLECT : MODE_RESOLVE);
 			rd->compute_list_set_push_constant(list, &push, sizeof(push));
 			rd->compute_list_dispatch_threads(list, size.x, size.y, 1);
 			rd->draw_command_end_label();
-			if (p_settings.glossy_reflections || p_settings.sharp_reflections) {
-				rd->compute_list_add_barrier(list);
-				rd->draw_command_begin_label("OSC-GI Reflections");
-				bind(list, MODE_REFLECT);
-				rd->compute_list_set_push_constant(list, &push, sizeof(push));
-				rd->compute_list_dispatch_threads(list, size.x, size.y, 1);
-				rd->draw_command_end_label();
-			}
 		}
-		rd->compute_list_end();
+		if (list_open) {
+			rd->compute_list_end();
+		}
+		rd->capture_timestamp("OSC-GI Done");
 	}
 }
 

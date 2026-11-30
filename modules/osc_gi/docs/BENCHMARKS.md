@@ -1,6 +1,42 @@
 # OSC-GI benchmarks
 
-## Against unbiased path tracer references (2026-11-30)
+## GPU time per pass (Phase 9, 2026-11-30)
+
+`--gpu-profile --osc=1 --anim=0 --res=1920x1080 --frames=600
+--bench=300`, Medium, RTX 5070, Vulkan. Each pass group has its own
+compute list with a GPU timestamp before it (`OSC-GI <pass>`); the test
+project prints them as `osc_<pass>`. Milliseconds, reflections on (off):
+
+| Pass | room | interior | outdoor | stress (MultiMesh) |
+| --- | --- | --- | --- | --- |
+| Evict, clamp, commit | 0.012 | 0.013 | 0.013 | 0.011 |
+| Visibility (pixel entries, allocation) | 0.229 | 0.235 | 0.192 | 0.200 |
+| Secondary (light and bounce rays) | 0.084 | 0.258 | 0.158 | 0.041 |
+| World grid | 0.034 | 0.034 | 0.039 | 0.052 |
+| Primary (entry update, SH) | 0.233 | 0.303 | 0.274 | 0.034 |
+| Filter | 0.103 | 0.118 | 0.110 | 0.085 |
+| Resolve and reflections | 0.489 (0.257) | 0.484 (0.257) | 0.415 (0.226) | 0.085 (0.070) |
+| **OSC-GI total** | **1.18 (0.95)** | **1.45 (1.21)** | **1.20 (1.10)** | **0.51 (0.49)** |
+| Frame (GPU) | 1.87 (1.64) | 2.45 (2.22) | 1.73 (1.64) | 1.39 (1.38) |
+
+With reflections on, the resolve runs in MODE_REFLECT (one pass for the
+ambient light and the reflection: the pixel's entries, normal and
+roughness are read once). Merging saved no measurable time (0.234 +
+0.255 ms before), but one dispatch and one barrier; PSNR against the path
+tracer is unchanged (room 32.9 dB, interior 40.7 dB).
+
+Where the time goes:
+
+- Resolve and visibility read and write a full-resolution RGBA32UI pixel
+  entry image (33 MB each at 1080p) and evaluate four L2 SH entries per
+  pixel. Packing the entries or resolving at half resolution with a
+  depth-aware upsample are the next options; both cost image quality to
+  check against the path tracer first.
+- Sharp and glossy reflections cost 0.19 to 0.23 ms at 1080p.
+- The stress view is mostly world grid pixels (MultiMesh has no islands),
+  so its entry passes are cheap.
+- Primary and secondary scale with the live entries, not the resolution.
+
 
 The earlier references (below) averaged tonemapped frames of 16 spp;
 the path tracer does not accumulate between frames, and the mean of

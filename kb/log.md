@@ -1,5 +1,11 @@
 # Update log
 
+## 2026-11-30 (OSC-GI pass timings)
+
+* **Updated**: OSC-GI BENCHMARKS.md (module docs) has GPU time per pass at
+  1080p: 0.5 to 1.45 ms; resolve (with reflections) and visibility the
+  largest. Merging resolve and reflections saved no time.
+
 ## 2026-11-30 (unbiased path tracer references)
 
 * **Added**: [The path traced reference was the mean of tonemapped noisy frames](/mistakes/averaged-tonemapped-noisy-reference.md):

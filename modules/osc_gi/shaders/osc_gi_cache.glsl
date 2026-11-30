@@ -1366,7 +1366,7 @@ void main() {
 }
 #endif
 
-#if defined(MODE_RESOLVE)
+#if defined(MODE_RESOLVE) || defined(MODE_REFLECT)
 vec3 osc_entry_irradiance(uint p_entry, vec3 p_world_normal, out bool r_valid) {
 	vec4 normal_count = entry_surface[p_entry * 2u + 1u];
 	r_valid = normal_count.w > 0.0;
@@ -1386,55 +1386,67 @@ vec3 osc_entry_irradiance(uint p_entry, vec3 p_world_normal, out bool r_valid) {
 	return max(e, vec3(0.0));
 }
 
-void main() {
-	ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
-	if (any(greaterThanEqual(pixel, view.size))) {
-		return;
-	}
-	uvec4 entries = imageLoad(pixel_entry, pixel);
-	vec2 f = imageLoad(pixel_weight, pixel).xy;
+// The pixel's indirect diffuse light for the scene shader's GI ambient
+// buffer: rgb E / pi (the shader multiplies by the albedo), a coverage.
+vec4 osc_resolve_ambient(ivec2 p_pixel, uvec4 p_entries, vec3 p_world_normal) {
 	vec4 ambient = vec4(0.0);
-	if ((entries.x & OSC_GRID_PIXEL) != 0u) {
-		vec4 irradiance = grid_data[(entries.x & ~OSC_GRID_PIXEL) * 3u];
+	if ((p_entries.x & OSC_GRID_PIXEL) != 0u) {
+		vec4 irradiance = grid_data[(p_entries.x & ~OSC_GRID_PIXEL) * 3u];
 		if (irradiance.w > 0.0) {
 			ambient = vec4(irradiance.rgb / OSC_PI, 1.0);
 		}
-		if (any(isnan(ambient)) || any(isinf(ambient))) {
-			ambient = vec4(0.0);
-		}
-	} else if (any(notEqual(entries, uvec4(0u)))) {
-		ivec2 nr_size = textureSize(sampler2D(normal_roughness_buffer, nearest_sampler), 0);
-		ivec2 nr_pixel = min(ivec2((vec2(pixel) + 0.5) * vec2(nr_size) / vec2(view.size)), nr_size - 1);
-		vec3 view_normal = texelFetch(sampler2D(normal_roughness_buffer, nearest_sampler), nr_pixel, 0).xyz * 2.0 - 1.0;
-		vec3 world_normal = normalize(vec3(dot(view.view_to_world[0].xyz, view_normal), dot(view.view_to_world[1].xyz, view_normal), dot(view.view_to_world[2].xyz, view_normal)));
+	} else if (any(notEqual(p_entries, uvec4(0u)))) {
+		vec2 f = imageLoad(pixel_weight, p_pixel).xy;
 		vec4 bilinear = vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
 		vec3 e = vec3(0.0);
 		float weight = 0.0;
 		for (uint k = 0u; k < 4u; k++) {
-			if (entries[k] == 0u || bilinear[k] <= 0.0) {
+			if (p_entries[k] == 0u || bilinear[k] <= 0.0) {
 				continue;
 			}
 			bool valid;
-			vec3 entry_e = osc_entry_irradiance(entries[k] - 1u, world_normal, valid);
+			vec3 entry_e = osc_entry_irradiance(p_entries[k] - 1u, p_world_normal, valid);
 			if (valid) {
 				e += entry_e * bilinear[k];
 				weight += bilinear[k];
 			}
 		}
 		if (weight > 0.0) {
-			// The scene shader multiplies the ambient light by the albedo:
-			// Lambertian outgoing radiance is albedo * E / pi.
 			ambient = vec4(e / (weight * OSC_PI), min(weight * 2.0, 1.0));
 		}
-		if (any(isnan(ambient)) || any(isinf(ambient))) {
-			ambient = vec4(0.0);
-		}
+	}
+	if (any(isnan(ambient)) || any(isinf(ambient))) {
+		ambient = vec4(0.0);
+	}
+	return ambient;
+}
+
+// Alpha -1 (as DDGI): the scene shader scales the environment's specular
+// light by this pixel's indirect light over the open environment's, so
+// closed rooms do not reflect the open sky.
+vec4 osc_reflection_marker(vec4 p_ambient) {
+	return p_ambient.a > 0.0 ? vec4(0.0, 0.0, 0.0, -1.0) : vec4(0.0);
+}
+#endif
+
+#if defined(MODE_RESOLVE)
+// Without reflections; MODE_REFLECT resolves the ambient light too.
+void main() {
+	ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+	if (any(greaterThanEqual(pixel, view.size))) {
+		return;
+	}
+	uvec4 entries = imageLoad(pixel_entry, pixel);
+	vec4 ambient = vec4(0.0);
+	if (any(notEqual(entries, uvec4(0u)))) {
+		ivec2 nr_size = textureSize(sampler2D(normal_roughness_buffer, nearest_sampler), 0);
+		ivec2 nr_pixel = min(ivec2((vec2(pixel) + 0.5) * vec2(nr_size) / vec2(view.size)), nr_size - 1);
+		vec3 view_normal = texelFetch(sampler2D(normal_roughness_buffer, nearest_sampler), nr_pixel, 0).xyz * 2.0 - 1.0;
+		vec3 world_normal = normalize(vec3(dot(view.view_to_world[0].xyz, view_normal), dot(view.view_to_world[1].xyz, view_normal), dot(view.view_to_world[2].xyz, view_normal)));
+		ambient = osc_resolve_ambient(pixel, entries, world_normal);
 	}
 	imageStore(ambient_image, pixel, ambient);
-	// Alpha -1 (as DDGI): the scene shader scales the environment's specular
-	// light by this pixel's indirect light over the open environment's, so
-	// closed rooms do not reflect the open sky.
-	imageStore(reflection_image, pixel, ambient.a > 0.0 ? vec4(0.0, 0.0, 0.0, -1.0) : vec4(0.0));
+	imageStore(reflection_image, pixel, osc_reflection_marker(ambient));
 }
 #endif
 
@@ -1462,16 +1474,27 @@ void main() {
 		return;
 	}
 	uvec4 entries = imageLoad(pixel_entry, pixel);
-	if (all(equal(entries, uvec4(0u))) || (entries.x & OSC_GRID_PIXEL) != 0u) {
-		return; // Not OSC-GI's pixel, or a world grid pixel: the resolve's marker stays.
+	if (all(equal(entries, uvec4(0u)))) {
+		imageStore(ambient_image, pixel, vec4(0.0));
+		imageStore(reflection_image, pixel, vec4(0.0));
+		return; // Not OSC-GI's pixel.
 	}
 	ivec2 tex_size = textureSize(sampler2D(depth_buffer, linear_sampler), 0);
 	ivec2 tex_pixel = min(ivec2((vec2(pixel) + 0.5) * vec2(tex_size) / vec2(view.size)), tex_size - 1);
-	float depth = texelFetch(sampler2D(depth_buffer, linear_sampler), tex_pixel, 0).r;
 	vec4 normal_roughness = texelFetch(sampler2D(normal_roughness_buffer, linear_sampler), tex_pixel, 0);
 	vec3 view_normal = normal_roughness.xyz * 2.0 - 1.0;
 	float roughness = normal_roughness.w;
 	vec3 n = normalize(vec3(dot(view.view_to_world[0].xyz, view_normal), dot(view.view_to_world[1].xyz, view_normal), dot(view.view_to_world[2].xyz, view_normal)));
+
+	// The ambient light (as MODE_RESOLVE, one pass for both: the pixel's
+	// entries, normal and roughness are read once).
+	vec4 ambient = osc_resolve_ambient(pixel, entries, n);
+	imageStore(ambient_image, pixel, ambient);
+	imageStore(reflection_image, pixel, osc_reflection_marker(ambient));
+	if ((entries.x & OSC_GRID_PIXEL) != 0u || (roughness >= params.reflection.x && (params.reflection.y < 0.5 || roughness > 0.6))) {
+		return; // World grid pixel, or no traced or glossy reflection: the marker stays.
+	}
+	float depth = texelFetch(sampler2D(depth_buffer, linear_sampler), tex_pixel, 0).r;
 	vec4 view_pos = view.inv_projection * vec4((vec2(tex_pixel) + 0.5) / vec2(tex_size) * 2.0 - 1.0, depth, 1.0);
 	view_pos.xyz /= view_pos.w;
 	vec4 vp = vec4(view_pos.xyz, 1.0);

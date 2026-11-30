@@ -42,15 +42,17 @@ noisy, nearest-entry resolve, no spatial filter yet. See the table.
 | Secondary entry size grows with distance (D14) | Built (Phase 8) | `osc_hit_key()` callers | BENCHMARKS.md |
 | Cache statistics with `--verbose` (live, free, new, failed blocks) | Built (Phase 8) | `osc_gi_cache.cpp` | - |
 | Streaming, foliage policy | Planned, Phase 8 | - | - |
+| GPU timestamps per pass; resolve and reflections in one pass | Built (Phase 9) | `OSCGICache::process()` | BENCHMARKS.md |
 | Software tracing | Phase 10, only if justified | - | - |
 
-No performance or image-quality numbers exist yet: BENCHMARKS.md lists
-what will be measured.
+BENCHMARKS.md has the image quality against the path tracer (128 spp
+references) and the GPU time per pass.
 
-Next step: Phase 8, moving objects (entries of a moved instance reset),
-distance-dependent entry size, streaming, foliage policy, the world-space
-fallback (D5). The raster's direct light is the largest remaining error
-against the path tracer (BENCHMARKS.md).
+Next step: Phase 10, software tracing feasibility (a decision with
+measurements); then streaming and foliage policy (Phase 8 leftovers) and
+Phase 11. The largest remaining brightness difference against the path
+tracer is the raster's Burley diffuse against the path tracer's Lambert
+(BENCHMARKS.md).
 
 | OSC-GI (first version) | DDGI |
 | --- | --- |
