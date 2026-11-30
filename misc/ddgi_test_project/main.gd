@@ -24,6 +24,8 @@ extends Node3D
 ##   texture  a closed room lit by the sun through a roof opening under an
 ##            alpha-scissor leaf canopy (dappled light), with a checker
 ##            textured floor and a striped poster (texture color bleeding)
+##   forest   400 trees with alpha-scissor leaf cards in the sun (foliage
+##            policy, cache memory); --trees=N
 
 const VIEWS := {
 	"room": [Vector3(0, 2.0, 3.6), Vector3(0, 1.6, -2.0)],
@@ -34,8 +36,9 @@ const VIEWS := {
 	"tunnel": [Vector3(800.0, 1.4, 4.5), Vector3(800.3, 1.0, -6.0)],
 	"reflect": [Vector3(1001.5, 1.7, 4.2), Vector3(1000.0, 0.9, -2.0)],
 	"texture": [Vector3(1203.3, 2.2, 3.3), Vector3(1199.0, 0.4, -1.5)],
+	"forest": [Vector3(1400.0, 2.0, 46.0), Vector3(1400.0, 3.0, 20.0)],
 }
-const VIEW_KEYS := ["room", "outdoor", "stress", "interior", "bleed", "tunnel", "reflect", "texture"]
+const VIEW_KEYS := ["room", "outdoor", "stress", "interior", "bleed", "tunnel", "reflect", "texture", "forest"]
 const GI_MODES := ["none", "sdfgi", "ddgi"]
 const DEBUG_MODE_COUNT := 7
 
@@ -85,6 +88,10 @@ func _ready() -> void:
 	_build_tunnel(Vector3(800, 0, 0))
 	_build_reflect(Vector3(1000, 0, 0))
 	_build_texture(Vector3(1200, 0, 0))
+	# Only when asked for: its 2,800 instances would slow every view's
+	# ray tracing scene and change their benchmarks.
+	if args.get("view", "") == "forest":
+		_build_forest(Vector3(1400, 0, 0))
 
 	camera = Camera3D.new()
 	camera.fov = 60.0
@@ -295,6 +302,16 @@ func _process(delta: float) -> void:
 		_camera_path(dt)
 	elif not capturing:
 		_fly(delta)
+	# --churn=N: every N frames the outdoor area is freed and built again
+	# from new meshes and materials, as a level streamer unloads and loads
+	# cells (GI caches must free what they held and stay bounded).
+	if args.has("churn") and Engine.get_process_frames() % int(args["churn"]) == 0:
+		var old := get_node_or_null("Outdoor")
+		if old:
+			remove_child(old)
+			old.queue_free()
+			_build_outdoor(Vector3(200, 0, 0))
+			print("CHURN frame=%d" % Engine.get_process_frames())
 
 
 # Camera paths for moving-camera tests: through the outdoor area (scrolling
@@ -1162,8 +1179,19 @@ func _build_texture(o: Vector3) -> void:
 	poster.position = Vector3(0, 1.5, -3.99)
 	room.add_child(poster)
 
-	# Leaf canopy 0.3 m above the opening: green disks (leaves) on a
-	# transparent plane, alpha scissor, both faces.
+	# Leaf canopy 0.3 m above the opening, both faces.
+	var canopy_mesh := PlaneMesh.new()
+	canopy_mesh.size = Vector2(4, 4)
+	var canopy := MeshInstance3D.new()
+	canopy.mesh = canopy_mesh
+	canopy.material_override = _leaf_material()
+	canopy.position = Vector3(0, 3.6, 0)
+	room.add_child(canopy)
+
+
+# Green disks (leaves) on a transparent texture, half covered: an
+# alpha-scissor material seen from both faces.
+func _leaf_material() -> StandardMaterial3D:
 	var leaves := Image.create(256, 256, false, Image.FORMAT_RGBA8)
 	leaves.fill(Color(0.2, 0.45, 0.1, 0.0))
 	var rng := RandomNumberGenerator.new()
@@ -1181,13 +1209,37 @@ func _build_texture(o: Vector3) -> void:
 	leaf_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 	leaf_mat.alpha_scissor_threshold = 0.5
 	leaf_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var canopy_mesh := PlaneMesh.new()
-	canopy_mesh.size = Vector2(4, 4)
-	var canopy := MeshInstance3D.new()
-	canopy.mesh = canopy_mesh
-	canopy.material_override = leaf_mat
-	canopy.position = Vector3(0, 3.6, 0)
-	room.add_child(canopy)
+	return leaf_mat
+
+
+# Foliage: 400 trees on a 100 x 100 m ground in the sun, each a trunk and
+# six crossed leaf cards (alpha scissor, 3 x 3 m) in two layers: 2,400 leaf
+# surfaces as separate instances (foliage policy, cache memory).
+func _build_forest(o: Vector3) -> void:
+	var forest := Node3D.new()
+	forest.name = "Forest"
+	forest.position = o
+	add_child(forest)
+	_box(forest, Vector3(0, -0.5, 0), Vector3(100, 1, 100), _mat(Color(0.45, 0.4, 0.3)))
+	var bark := _mat(Color(0.35, 0.25, 0.15))
+	var leaf_mat := _leaf_material()
+	var card := QuadMesh.new()
+	card.size = Vector2(3, 3)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 99
+	for i in int(args.get("trees", "400")):
+		var p := Vector3(rng.randf_range(-48, 48), 0, rng.randf_range(-48, 48))
+		var h := rng.randf_range(3.0, 5.0)
+		_box(forest, p + Vector3(0, h * 0.5, 0), Vector3(0.3, h, 0.3), bark)
+		var turn := rng.randf() * PI
+		for layer in 2:
+			for k in 3:
+				var leaf := MeshInstance3D.new()
+				leaf.mesh = card
+				leaf.material_override = leaf_mat
+				leaf.position = p + Vector3(0, h + layer * 1.4, 0)
+				leaf.rotation = Vector3(0, turn + k * PI / 3.0 + layer * 0.5, 0)
+				forest.add_child(leaf)
 
 
 # A grid texture like a prototype level's: light tiles, dark lines.

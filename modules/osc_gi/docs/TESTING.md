@@ -99,6 +99,15 @@ through a roof opening under an alpha-scissor leaf canopy, with a
 checker floor and a striped poster. Flat-colored views cannot show
 whether ray hits see the material's textures and alpha (D16).
 
+Foliage: `--view=forest` (400 trees with alpha-scissor leaf cards; only
+built for that view, so other views' benchmarks keep their scene), with
+`--osc_set=foliage_world_grid:1` for the policy.
+
+Streaming: `--churn=N` frees the outdoor area and builds it again from
+new meshes and materials every N frames, as a level streamer unloads
+and loads cells. With `--verbose`, the island cache, the instance
+surfaces and the live blocks must stay bounded.
+
 ## Planned rendering tests
 
 Scenes in a test project (Phase 4 on): empty, Cornell box, thin walls

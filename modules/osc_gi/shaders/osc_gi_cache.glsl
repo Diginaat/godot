@@ -77,7 +77,7 @@ layout(set = 0, binding = 27, std140) uniform FrameParamsBlock {
 	uint emissive_count; // Emissive meshes sampled as lights (RT_EmissiveMeshData).
 	float emissive_exposure; // Scene emissive exposure normalization (as the path tracer).
 	vec4 reflection; // x: roughness below which reflections trace rays, y: 1 glossy on, z: 1 sharp on.
-	uvec4 grid; // x: world grid cells - 1 (D5), y: 1 when instances need the alpha test.
+	uvec4 grid; // x: world grid cells - 1 (D5), y: 1 when instances need the alpha test, z: 1 foliage in the world grid, w: 1 world grid on.
 }
 params;
 
@@ -597,6 +597,12 @@ struct OscLocation {
 	uvec2 size; // Island size in entries at that mip.
 };
 
+// Foliage policy: with it on, alpha-tested surfaces (leaves, grass cards;
+// not refractive glass) own no on-surface entries and take the world grid.
+bool osc_foliage(uint p_geometry) {
+	return params.grid.z != 0u && (osc_geometry_word(p_geometry, 17u) & 128u) != 0u && (material_words[p_geometry * 24u + 15u] & 16u) == 0u;
+}
+
 // Where a hit lies in cache space at a given entry size; false when the
 // surface has no islands (yet) or the triangle was rejected.
 bool osc_hit_location(OscHit p_hit, float p_target_size, out OscLocation r_location) {
@@ -604,7 +610,7 @@ bool osc_hit_location(OscHit p_hit, float p_target_size, out OscLocation r_locat
 		return false;
 	}
 	uvec4 map = geometry_map[p_hit.geometry];
-	if (map.x == OSC_INVALID) {
+	if (map.x == OSC_INVALID || osc_foliage(p_hit.geometry)) {
 		return false;
 	}
 	SurfaceRecord surface = surfaces[map.x];
@@ -641,7 +647,7 @@ bool osc_hit_key(OscHit p_hit, bool p_secondary, float p_target_size, out uvec2 
 		return false;
 	}
 	uvec4 map = geometry_map[p_hit.geometry];
-	if (map.x == OSC_INVALID) {
+	if (map.x == OSC_INVALID || osc_foliage(p_hit.geometry)) {
 		return false;
 	}
 	SurfaceRecord surface = surfaces[map.x];
@@ -805,6 +811,9 @@ uvec2 osc_grid_key(vec3 p_position, vec3 p_normal) {
 // or one unused for the lifetime (reused in place, so probe chains stay
 // whole) with the given surface point. Marks the cell used this frame.
 uint osc_grid_find(uvec2 p_key, bool p_allocate, vec3 p_position, vec3 p_normal) {
+	if (params.grid.w == 0u) {
+		return OSC_INVALID; // world_space_fallback off.
+	}
 	for (uint probe = 0u; probe < OSC_GRID_PROBES; probe++) {
 		uint cell = (p_key.x + probe) & params.grid.x;
 		uint k = grid_keys[cell];

@@ -65,6 +65,10 @@ public:
 		// World-space fallback for rays whose hit has no secondary entry
 		// yet, and for far or fine geometry (docs/DESIGN_DECISIONS.md D5).
 		bool world_space_fallback = true;
+		// Foliage policy: alpha-tested surfaces own no on-surface entries
+		// and take the world grid instead (D17: less memory and time, but
+		// further from the path tracer, so off by default).
+		bool foliage_world_grid = false;
 
 		// Meters from the camera within which primary and secondary entries
 		// are allocated. Beyond it the fallback or environment light is used.

@@ -215,6 +215,9 @@ enum {
 	// The instance keeps moving (RT_INSTANCE_MASK_MOVING): DDGI near-field
 	// rays that hit it let go of their history faster.
 	RT_GEOM_FLAG_MOVING = 64u,
+	// The instance is not forced opaque: its material alpha tests (scissor,
+	// blend or refraction), so rays run the alpha test on it.
+	RT_GEOM_FLAG_ALPHA_TESTED = 128u,
 };
 
 /// Per-instance state for procedural RT geometry. Heap-allocated, only exists for procedural instances.

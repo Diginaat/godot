@@ -2115,6 +2115,7 @@ void RenderRaytracing::finalize_buffers(RTViewportState *p_state) {
 			geometry_data[i].flags |= RT_GEOM_FLAG_DOUBLE_SIDED;
 		}
 		if (!(instance_flags[i] & RD::ACCELERATION_STRUCTURE_INSTANCE_FORCE_OPAQUE_BIT)) {
+			geometry_data[i].flags |= RT_GEOM_FLAG_ALPHA_TESTED;
 			non_opaque_instance_count++;
 		}
 	}

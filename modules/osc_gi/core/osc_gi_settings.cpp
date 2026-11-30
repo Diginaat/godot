@@ -97,6 +97,7 @@ void OSCGISettings::register_project_settings() {
 	GLOBAL_DEF(_setting("sharp_reflections"), d.sharp_reflections);
 	GLOBAL_DEF(_setting("emissive_lighting"), d.emissive_lighting);
 	GLOBAL_DEF(_setting("world_space_fallback"), d.world_space_fallback);
+	GLOBAL_DEF(_setting("foliage_world_grid"), d.foliage_world_grid);
 	GLOBAL_DEF(_setting("adaptive_quality"), d.adaptive_quality);
 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, _setting("gpu_time_budget_ms"), PROPERTY_HINT_RANGE, "0,16,0.1,or_greater"), d.gpu_time_budget_ms);
 	GLOBAL_DEF(PropertyInfo(Variant::INT, _setting("debug_view"), PROPERTY_HINT_ENUM, "Disabled,Islands,Cache Entries,Direct Light Only,Single Bounce,World Grid Hits"), 0);
@@ -144,6 +145,7 @@ OSCGISettings::Values OSCGISettings::read_project_settings() {
 	v.sharp_reflections = (v.sharp_reflections || quality == QUALITY_CUSTOM) && bool(GLOBAL_GET(_setting("sharp_reflections")));
 	v.emissive_lighting = GLOBAL_GET(_setting("emissive_lighting"));
 	v.world_space_fallback = GLOBAL_GET(_setting("world_space_fallback"));
+	v.foliage_world_grid = GLOBAL_GET(_setting("foliage_world_grid"));
 	v.adaptive_quality = GLOBAL_GET(_setting("adaptive_quality"));
 	v.gpu_time_budget_ms = GLOBAL_GET(_setting("gpu_time_budget_ms"));
 	v.debug_view = CLAMP(int(GLOBAL_GET(_setting("debug_view"))), 0, 5);

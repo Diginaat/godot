@@ -41,7 +41,8 @@ noisy, nearest-entry resolve, no spatial filter yet. See the table.
 | Moved instances: history cut, secondary sample points renewed (D13) | Built (Phase 8) | `osc_gi_gpu_scene.*`, MODE_EVICT | BENCHMARKS.md |
 | Secondary entry size grows with distance (D14) | Built (Phase 8) | `osc_hit_key()` callers | BENCHMARKS.md |
 | Cache statistics with `--verbose` (live, free, new, failed blocks) | Built (Phase 8) | `osc_gi_cache.cpp` | - |
-| Streaming, foliage policy | Planned, Phase 8 | - | - |
+| Streaming: instances freed and rebuilt, memory bounded (`--churn`) | Built (Phase 8) | `osc_gi_gpu_scene.*`, island cache eviction | BENCHMARKS.md |
+| Foliage policy (D17, off by default); `world_space_fallback` wired | Built (Phase 8) | `osc_foliage()` | BENCHMARKS.md |
 | GPU timestamps per pass; resolve and reflections in one pass | Built (Phase 9) | `OSCGICache::process()` | BENCHMARKS.md |
 | Ray hits with material textures (albedo, ORM, emission) and alpha test (D16) | Built | `osc_hit_surface()`, `osc_alpha_hit()` | BENCHMARKS.md |
 | Software tracing | Not built (D15); debug view 5 measures it | `osc_secondary_radiance()` | BENCHMARKS.md |
@@ -49,8 +50,7 @@ noisy, nearest-entry resolve, no spatial filter yet. See the table.
 BENCHMARKS.md has the image quality against the path tracer (128 spp
 references) and the GPU time per pass.
 
-Next step: streaming and foliage policy (Phase 8 leftovers), then
-Phase 11. The largest remaining brightness difference against the path
+Next step: Phase 11 (editor polish, presets, docs complete). The largest remaining brightness difference against the path
 tracer is the raster's Burley diffuse against the path tracer's Lambert
 (BENCHMARKS.md).
 

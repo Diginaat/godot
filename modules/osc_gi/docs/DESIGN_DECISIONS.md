@@ -233,6 +233,31 @@ Measured (Medium, 960x540): outdoor 55,371 of 55,378 blocks live with
 now 19,581; room 14,203, now 13,283. Against the path tracer: room 30.3
 dB, interior 40.2 dB (unchanged), outdoor 31.7 dB.
 
+## D17. Foliage policy: own entries by default (2026-11-30)
+
+What: `foliage_world_grid` (off by default) makes alpha-tested surfaces
+(instances the ray tracing scene does not force opaque, refraction
+excluded; `RT_GEOM_FLAG_ALPHA_TESTED`) own no on-surface entries: their
+pixels and the rays that hit them take the world grid (D5).
+
+Why off: the quality target is the path tracer. Forest view (400 trees,
+2,400 alpha-scissor leaf cards, 960x540, Medium, 128 spp references):
+
+| | PSNR | Brightness | Cache | OSC-GI GPU (1080p) |
+| --- | --- | --- | --- | --- |
+| Own entries (default) | 26.2 dB | 1.103 | 31,289 blocks, 104 MiB | 2.11 ms |
+| World grid | 21.5 dB | 1.307 | 9,052 blocks, 30 MiB | 1.15 ms |
+
+The grid's cells span many leaves at different depths; a cell is lit
+from its one sample point, so shadowed leaves get the light of sunlit
+ones next to them (too bright). In the texture view (one canopy) the
+grid costs 2.3 dB and saves nothing. The setting stays for scenes that
+are short of cache memory or GPU time.
+
+`world_space_fallback` now works as documented: off, no grid cell is
+found or made (MODE_GRID is not dispatched) and the foliage policy is
+off too.
+
 ## D16. Ray hits read the material's textures and alpha (2026-11-30)
 
 What: every OSC-GI ray hit evaluates the material as the path tracer's

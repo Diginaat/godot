@@ -1,5 +1,14 @@
 # OSC-GI changelog
 
+## 2026-11-30 (foliage policy, D17; world_space_fallback)
+
+- `foliage_world_grid` (off by default): alpha-tested surfaces take the
+  world grid instead of own entries. Forest view: 104 to 30 MiB and 2.11
+  to 1.15 ms, but 26.2 to 21.5 dB against the path tracer.
+- `world_space_fallback` off now turns the world grid off.
+- Test views `forest` (`--trees=N`, built only for that view) and the
+  streaming switch `--churn=N` (the outdoor area freed and rebuilt).
+
 ## 2026-11-30 (textures and alpha test at ray hits, D16)
 
 - Ray hits read the material's albedo, ORM and emission textures (the

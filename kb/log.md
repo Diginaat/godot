@@ -1,5 +1,12 @@
 # Update log
 
+## 2026-11-30 (OSC-GI foliage policy)
+
+* **Updated**: OSC-GI DESIGN_DECISIONS D17 (module docs): foliage in the
+  world grid saves 70% of the cache in a forest but loses 4.7 dB against
+  the path tracer (shadowed leaves share sunlit cells), so it is off by
+  default.
+
 ## 2026-11-30 (OSC-GI textures and alpha at ray hits)
 
 * **Added**: [Flat-colored test scenes hid that OSC-GI's rays ignored textures and alpha](/mistakes/flat-test-scenes-hid-texture-gap.md):

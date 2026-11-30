@@ -1,5 +1,33 @@
 # OSC-GI benchmarks
 
+## Foliage (D17, 2026-11-30)
+
+`--view=forest`: 400 trees, each a trunk and six crossed alpha-scissor
+leaf cards (2,400 leaf instances), sun. 960x540 against the path tracer
+at 128 spp; cache from `--verbose` after 480 frames; GPU at 1080p.
+
+| Foliage | PSNR | Brightness | Live blocks | OSC-GI GPU |
+| --- | --- | --- | --- | --- |
+| Own entries (default) | 26.2 dB | 1.103 | 31,289 (104 MiB) | 2.11 ms |
+| World grid (`foliage_world_grid`) | 21.5 dB | 1.307 | 9,052 (30 MiB) | 1.15 ms |
+
+Texture view: own entries 31.3 dB, world grid 29.0 dB, same memory.
+
+## Streaming (2026-11-30)
+
+`--view=outdoor --churn=300 --verbose --frames=2400`: every 300 frames
+the outdoor area (166 instance surfaces) is freed and built again from
+new meshes and materials. Each rebuild doubles the live blocks for a
+moment (16,900; the old instances' entries wait for the lifetime
+eviction) and they fall back to 8,440 (28 MiB) within 120 frames;
+instance surface slots go from 166 to 332 and back after 256 frames;
+no failed allocations, no errors, the island cache stays at 166
+surfaces. Bounded over 8 rebuilds.
+
+`world_space_fallback` off: room 31.3 dB (32.7 with it), stress 17.2 dB
+(24.7: MultiMesh has no islands, so without the grid it has no indirect
+light of its own).
+
 ## Textures and alpha test at ray hits (D16, 2026-11-30)
 
 `--view=texture` (checker floor, striped poster, alpha-scissor leaf

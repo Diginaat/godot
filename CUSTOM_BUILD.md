@@ -309,7 +309,9 @@ straight.
     `cull.rt_enabled` (`renderer_scene_cull.cpp`), and
     `RenderGIRaytracingSceneRD::material_textures` from
     `BindlessBlock::get_textures()` and `get_version()` (OSC-GI makes its
-    own compute set of the path tracer's material textures). The path tracer's
+    own compute set of the path tracer's material textures),
+    `RenderRaytracing::non_opaque_instance_count` and
+    `RT_GEOM_FLAG_ALPHA_TESTED` (128). The path tracer's
     `rendering/pathtracing/max_diffuse_bounces` (`RT_PARAM_MAX_DIFFUSE_BOUNCES`,
     slot 10) is fork-specific too. If upstream restructures the GI slot,
     keep the provider call next to DDGI's. See

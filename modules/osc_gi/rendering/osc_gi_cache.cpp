@@ -269,6 +269,8 @@ void OSCGICache::process(RenderDataRD *p_render_data, RenderSceneBuffersRD *p_re
 	fp.reflection[2] = p_settings.sharp_reflections ? 1.0f : 0.0f;
 	fp.grid[0] = grid_cells - 1;
 	fp.grid[1] = p_raytracing.non_opaque_instance_count > 0 ? 1 : 0; // Alpha test the rays' candidates.
+	fp.grid[2] = p_settings.foliage_world_grid && p_settings.world_space_fallback ? 1 : 0; // Foliage policy (needs the grid).
+	fp.grid[3] = p_settings.world_space_fallback ? 1 : 0; // Without it, no grid cell is found or made.
 	rd->buffer_update(frame_params, 0, sizeof(FrameParams), &fp);
 	if (fp.light_count > 0 && p_raytracing.lights != nullptr) {
 		rd->buffer_update(lights, 0, fp.light_count * sizeof(RT_LightData), p_raytracing.lights);
@@ -440,12 +442,14 @@ void OSCGICache::process(RenderDataRD *p_render_data, RenderSceneBuffersRD *p_re
 			rd->compute_list_add_barrier(list);
 			rd->draw_command_end_label();
 
-			stage("OSC-GI World Grid");
-			rd->draw_command_begin_label("OSC-GI World Grid");
-			bind(list, MODE_GRID);
-			rd->compute_list_dispatch_threads(list, grid_cells, 1, 1);
-			rd->compute_list_add_barrier(list);
-			rd->draw_command_end_label();
+			if (p_settings.world_space_fallback) {
+				stage("OSC-GI World Grid");
+				rd->draw_command_begin_label("OSC-GI World Grid");
+				bind(list, MODE_GRID);
+				rd->compute_list_dispatch_threads(list, grid_cells, 1, 1);
+				rd->compute_list_add_barrier(list);
+				rd->draw_command_end_label();
+			}
 
 			stage("OSC-GI Primary");
 			rd->draw_command_begin_label("OSC-GI Primary");

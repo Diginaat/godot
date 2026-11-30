@@ -3276,7 +3276,10 @@
 			If [code]true[/code], emissive materials light their surroundings through OSC-GI.
 		</member>
 		<member name="rendering/global_illumination/osc_gi/enabled" type="bool" setter="" getter="" default="false">
-			If [code]true[/code], OSC-GI (on-surface radiance cache global illumination) is used where it is supported: Forward+ on Vulkan with ray queries. Elsewhere the other global illumination methods are used. [b]Note:[/b] OSC-GI is in development and does not render yet.
+			If [code]true[/code], OSC-GI (on-surface radiance cache global illumination) is used where it is supported: Forward+ on Vulkan with ray queries. Elsewhere the other global illumination methods are used. The [Environment] also needs [member Environment.osc_gi_enabled]. [b]Note:[/b] OSC-GI is in development.
+		</member>
+		<member name="rendering/global_illumination/osc_gi/foliage_world_grid" type="bool" setter="" getter="" default="false">
+			If [code]true[/code], alpha-tested surfaces (leaves, grass cards, cutout fences; not refractive glass) get their indirect light from OSC-GI's coarse world-space cache instead of their own surface cache entries. In a dense forest this takes about a third of the cache memory and half of OSC-GI's GPU time, but foliage gets coarser and brighter light (shadowed leaves share the light of sunlit ones nearby). Needs [member rendering/global_illumination/osc_gi/world_space_fallback].
 		</member>
 		<member name="rendering/global_illumination/osc_gi/glossy_reflections" type="bool" setter="" getter="" default="true">
 			If [code]true[/code], rough and moderately glossy surfaces take their reflections from OSC-GI's cached light. The Low quality turns this off.
