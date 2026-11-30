@@ -133,7 +133,15 @@ func _apply_args() -> void:
 		env.osc_gi_enabled = on
 		if on and args.has("osc_off"):
 			_osc_off_after(int(args["osc_off"]))
-	# --osc_debug=1..3: OSC-GI debug view (islands, cache entries, triangles).
+	# --osc_set=name:value,...: OSC-GI project settings by name (quality 4 = Custom
+	# with the custom_* values), e.g. --osc_set=quality:4,custom_diffuse_history:16.
+	if args.has("osc_set"):
+		for pair in String(args["osc_set"]).split(","):
+			var kv := pair.split(":")
+			if kv.size() == 2:
+				var value: Variant = float(kv[1]) if kv[1].contains(".") else int(kv[1])
+				ProjectSettings.set_setting("rendering/global_illumination/osc_gi/" + kv[0], value)
+	# --osc_debug=1..4: OSC-GI debug view (islands, entries, direct only, single bounce).
 	if args.has("osc_debug"):
 		ProjectSettings.set_setting("rendering/global_illumination/osc_gi/debug_view", int(args["osc_debug"]))
 	# --apply_res=0..3: DDGI apply resolution (full, 1/2, 1/4, 1/8).

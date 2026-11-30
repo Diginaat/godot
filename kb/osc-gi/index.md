@@ -8,3 +8,4 @@ holds what the knowledge base needs beside them.
 * [OSC-GI overview](/osc-gi/overview.md) - what it is, where it stands, how it fits this renderer
 * [World-space fallback next to the surface caches](/osc-gi/world-space-fallback.md) - why a coarse hash grid improves quality where on-surface entries are missing, and the rule that keeps it from leaking
 * [Unity Surface Cache GI](/osc-gi/unity-surface-cache-gi.md) - Unity 6.7's surface cache GI as documented, and what OSC-GI takes from it
+* [Compare with the path tracer, with enough diffuse bounces](/osc-gi/pathtracer-reference.md) - the path tracer stopped after 2 diffuse bounces; with 8, OSC-GI matches it in brightness and the raster's direct light is the larger error
