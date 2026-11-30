@@ -25,7 +25,7 @@ radiance caching[^krivanek].
 
 # State (2026-11-30)
 
-On branch `dev-scgi`, Phases 0 to 7 built: islands built in the background from GPU buffers, primary and secondary radiance caches on the GPU (hash table, free list, eviction, rotating updates), multi-bounce diffuse light, light and emissive mesh sampling, change detection, bilinear resolve with a cache-space filter, and reflections (sharp rays, glossy from filtered SH). Against the path tracer with 8 diffuse bounces: room 30.3 dB, interior 40.4 dB, brightness within 5%. Next: moving objects and large worlds (Phase 8). Exact state:
+On branch `dev-scgi`, Phases 0 to 7 built: islands built in the background from GPU buffers, primary and secondary radiance caches on the GPU (hash table, free list, eviction, rotating updates), multi-bounce diffuse light, light and emissive mesh sampling, change detection, bilinear resolve with a cache-space filter, and reflections (sharp rays, glossy from filtered SH). Against the path tracer with 8 diffuse bounces: room 30.3 dB, interior 40.4 dB, brightness within 5%. Phase 8 part 1: moved instances keep their entries, secondary entries grow with distance (outdoor 8,466 live blocks). Next: streaming, foliage, the world-space fallback. Exact state:
 [IMPLEMENTATION_STATUS.md](../../modules/osc_gi/docs/IMPLEMENTATION_STATUS.md).
 
 # How it fits
@@ -41,6 +41,6 @@ On branch `dev-scgi`, Phases 0 to 7 built: islands built in the background from 
 
 # Design records
 
-Decisions D1 to D12 in
+Decisions D1 to D14 in
 [DESIGN_DECISIONS.md](../../modules/osc_gi/docs/DESIGN_DECISIONS.md),
 research in [RESEARCH.md](../../modules/osc_gi/docs/RESEARCH.md).

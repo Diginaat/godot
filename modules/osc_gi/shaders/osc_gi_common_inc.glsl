@@ -19,6 +19,9 @@
 #define OSC_BLOCK_NEW 2u
 #define OSC_BLOCK_SECONDARY 4u
 
+// Smallest secondary entry, in pixels at its distance from the camera.
+#define OSC_SECONDARY_MIN_PIXELS 32.0
+
 // Table values: 0 empty, block + 1, or a pending claim (high bit) tagged
 // with bits of the key's hash, so a thread that finds its own key being
 // inserted waits for the next frame instead of inserting a duplicate.

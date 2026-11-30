@@ -46,6 +46,7 @@ struct RenderGIRaytracingSceneRD {
 		RID mesh;
 		uint32_t surface = 0;
 		float world_scale = 1.0; // Largest axis scale of the instance transform (mesh units to world units).
+		bool moved = false; // The instance transform changed this frame or the one before.
 	};
 
 	RID tlas;

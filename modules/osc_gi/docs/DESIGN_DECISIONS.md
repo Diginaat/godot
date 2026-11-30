@@ -172,6 +172,42 @@ entries deterministically still read noisy per-texel radiance (0.184,
 29.4 dB). The filtered SH (0.130, 30.2 dB) beats glossy off. SH L2 holds
 no sharp detail, which is why smoother surfaces trace rays.
 
+## D13. Moved instances keep their entries (2026-11-30)
+
+What: the ray tracing build marks instances whose transform changed
+(`TransformStatus::MOVED`); OSC-GI sets one bit per instance surface slot
+for them. The eviction pass cuts the history of their entries to 3
+samples, schedules them this frame, and drops a secondary entry's world
+sample point (-1) so the next ray hit gives a new one, keeping its
+history and material.
+
+Why: entries live on the instance's islands in mesh space, so after a
+rigid move they still describe the same surface; only their light is
+stale, and a secondary entry's sample point (in world space) is wrong.
+Evicting them would drop their history and flash dark.
+
+Measured: the bleed view's object marked moving every frame (`--jitter`)
+against the path tracer, 33.2 dB, static 33.4 dB. A rotating box stopped
+after 300 frames (4x speed, 8-frame mean): history cut to 1, 3 or not
+cut all within 0.15 dB of each other (32.2 to 32.4 dB, run noise 0.1 dB;
+the box is a small part of the frame). The sample point refresh is what
+keeps shadow rays starting on the surface.
+
+## D14. Secondary entries grow with distance (2026-11-30)
+
+What: a secondary entry is at least 32 pixels wide at its distance from
+the camera (`OSC_SECONDARY_MIN_PIXELS`), and at least the preset's
+secondary surface size.
+
+Why: rays from the view reach far geometry that covers few pixels; at a
+fixed world size it filled the pool outdoors. The paper lowers the
+secondary resolution with distance too.
+
+Measured (Medium, 960x540): outdoor 55,371 of 55,378 blocks live with
+380 failed allocations per frame, now 8,466 (28 MiB); interior 36,682,
+now 19,581; room 14,203, now 13,283. Against the path tracer: room 30.3
+dB, interior 40.2 dB (unchanged), outdoor 31.7 dB.
+
 ## D7. Vulkan only at first (2026-11-30)
 
 The fork's D3D12 driver has no ray tracing (CUSTOM_BUILD.md, Known

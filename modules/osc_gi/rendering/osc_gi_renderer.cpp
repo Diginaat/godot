@@ -227,6 +227,9 @@ void OSCGIRenderer::process_view(RenderDataRD *p_render_data, const RID *p_norma
 
 	gpu_scene.sync(island_cache);
 	gpu_scene.update_geometry_map(*p_raytracing, frame);
+	if (frame % STATISTICS_LOG_INTERVAL_FRAMES == 0) {
+		print_verbose(vformat("OSC-GI scene: %d of %d geometries cached, %d instance surfaces moved, %d slots.", gpu_scene.get_mapped_geometry_count(), p_raytracing->geometry_count, gpu_scene.get_moved_slot_count(), gpu_scene.get_slot_count()));
+	}
 	if (!gpu_scene.is_valid()) {
 		_clear_gi_textures(rb, view_count);
 		return;

@@ -276,7 +276,8 @@ func _process(delta: float) -> void:
 	var capturing := args.has("shot") or args.has("bench") or args.has("measure") or args.has("weather")
 	var dt := 1.0 / 60.0 if capturing else delta
 	if animate:
-		time += dt
+		# --anim_speed=k: animation k times faster (moving-object tests).
+		time += dt * float(args.get("anim_speed", "1"))
 		for f in animated:
 			f.call(time)
 	elif jitter_object.is_valid():
@@ -615,6 +616,11 @@ func _measure(p_frames: int) -> void:
 	# trace how fast the indirect light follows (with --trace_mean=1).
 	if args.has("sun_step") and sun:
 		sun.light_energy *= float(args["sun_step"])
+	# --anim_stop=1: the animation stops as the measurement starts, to trace
+	# how fast the light settles after objects stop moving (--trace_mean=1),
+	# or to compare the stopped pose with the path tracer.
+	if args.get("anim_stop", "0") == "1":
+		animate = false
 	# The emissive step test: the sphere jumps 4.5 m across the room. Prints
 	# how far the image still is from where it ends up (STEPERR: mean
 	# absolute difference to the mean of the last 30 frames, minus the noise

@@ -1,5 +1,26 @@
 # OSC-GI benchmarks
 
+## Phase 8: moving objects and distance (2026-11-30)
+
+Path tracer with 8 diffuse bounces as reference; 960x540, RTX 5070.
+
+| Test | OSC-GI | Note |
+| --- | --- | --- |
+| bleed, static (32-frame mean) | 33.4 dB, brightness 1.032 | |
+| bleed, object marked moving every frame (`--jitter`) | 33.2 dB, 1.033 | history cut each frame |
+| box rotating at 4x, stopped at frame 300 (8-frame mean) | 32.2 to 32.4 dB | history cut to 1, 3 or none: within run noise |
+| outdoor (32-frame mean) | 31.7 dB, 1.071 | no GI 23.2 dB |
+
+Live cache blocks (Medium pool 55,378 blocks, 3.4 KiB each), after 480
+frames:
+
+| View | Fixed secondary size | Grows with distance (D14) |
+| --- | --- | --- |
+| outdoor | 55,371 (pool full, 380 failed per frame) | 8,466 (28 MiB) |
+| interior | 36,682 | 19,581 (65 MiB) |
+| room | 14,203 | 13,283 (44 MiB) |
+| stress | - | 832 |
+
 ## Phases 6 and 7 against the path tracer (2026-11-30)
 
 Same method as below. Emissive meshes as lights, light importance

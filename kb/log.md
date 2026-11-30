@@ -1,5 +1,13 @@
 # Update log
 
+## 2026-11-30 (OSC-GI Phase 8, part 1)
+
+* **Updated**: [OSC-GI overview](/osc-gi/overview.md): moved instances keep
+  their entries with a shorter history and new secondary sample points
+  (D13); secondary entries grow with distance, outdoors 8,466 live blocks
+  instead of a full pool (D14). Whole-frame PSNR could not tell history
+  cuts of 1, 3 or none apart (within 0.15 dB): the moving box is small.
+
 ## 2026-11-30 (OSC-GI Phases 6 and 7)
 
 * **Added**: [Glossy reflections from the filtered SH](/osc-gi/glossy-from-filtered-sh.md):

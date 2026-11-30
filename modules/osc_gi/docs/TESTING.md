@@ -83,6 +83,13 @@ results). `--diffuse_bounces=8` matters: the path tracer's default of 2
 diffuse bounces is not converged GI. Debug views 3 (direct light only)
 and 4 (single bounce) split the error into direct and indirect parts.
 
+Moving objects (Phase 8): `--view=bleed --shape=box --anim=1
+--anim_speed=4 --anim_stop=1 --frames=300 --measure=8` stops the box as
+the measurement starts; the path tracer reference uses the same switches.
+`--jitter --anim=0` marks the object as moving every frame while it stays
+in place. `--verbose` prints the cache's live and failed blocks and the
+moved instance surfaces every 120 frames.
+
 ## Planned rendering tests
 
 Scenes in a test project (Phase 4 on): empty, Cornell box, thin walls

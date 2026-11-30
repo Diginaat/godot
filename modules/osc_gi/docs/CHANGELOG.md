@@ -1,5 +1,20 @@
 # OSC-GI changelog
 
+## 2026-11-30 (Phase 8, part 1)
+
+- Moving objects: instances whose transform changed this frame are passed
+  to OSC-GI (`GeometrySource::moved`, one bit per instance surface slot).
+  Their entries keep their place on the islands (mesh space), their
+  history is cut to 3 samples, and secondary entries take a new world
+  sample point from the next ray hit (D13).
+- Secondary entries cover at least 32 pixels at their distance from the
+  camera (D14). Outdoor view: 8,466 live blocks instead of a full pool
+  (55,371, with failed allocations); interior 19,581 instead of 36,682.
+- `--verbose` prints the cache's live, free, new and failed blocks every
+  120 frames, and the number of moved instance surfaces.
+- Test project: `--anim_stop=1` (animation stops as the measurement
+  starts), `--anim_speed=k`.
+
 ## 2026-11-30 (Phases 6 and 7)
 
 - Emissive meshes as lights: secondary entries sample the emissive mesh

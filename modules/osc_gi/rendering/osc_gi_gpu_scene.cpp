@@ -160,6 +160,17 @@ void OSCGIGPUScene::update_geometry_map(const RenderGIRaytracingSceneRD &p_scene
 	for (uint32_t i = 0; i < count; i++) {
 		geometry_map[i] = GeometryMapEntry();
 	}
+	// Clear last frame's moved bits; upload when this frame's or last
+	// frame's set is not empty.
+	if (moved_slot_bits.is_empty()) {
+		moved_slot_bits.resize(MAX_SLOTS / 32);
+		memset(moved_slot_bits.ptr(), 0, moved_slot_bits.size() * sizeof(uint32_t));
+	}
+	moved_slots_dirty = !moved_slots.is_empty();
+	for (uint32_t slot : moved_slots) {
+		moved_slot_bits[slot >> 5] = 0;
+	}
+	moved_slots.clear();
 	if (p_scene.geometry_sources != nullptr) {
 		const LocalVector<RenderGIRaytracingSceneRD::GeometrySource> &sources = *p_scene.geometry_sources;
 		for (uint32_t i = 0; i < sources.size() && i < count; i++) {
@@ -177,6 +188,10 @@ void OSCGIGPUScene::update_geometry_map(const RenderGIRaytracingSceneRD &p_scene
 			geometry_map[i].surface_record = *record;
 			geometry_map[i].slot = slot;
 			geometry_map[i].world_scale = sources[i].world_scale;
+			if (sources[i].moved && (moved_slot_bits[slot >> 5] & (1u << (slot & 31u))) == 0) {
+				moved_slot_bits[slot >> 5] |= 1u << (slot & 31u);
+				moved_slots.push_back(slot);
+			}
 			mapped_geometry_count++;
 		}
 	}
@@ -191,10 +206,17 @@ void OSCGIGPUScene::update_geometry_map(const RenderGIRaytracingSceneRD &p_scene
 		geometry_map_buffer = rd->storage_buffer_create(geometry_map_capacity * sizeof(GeometryMapEntry));
 	}
 	rd->buffer_update(geometry_map_buffer, 0, count * sizeof(GeometryMapEntry), geometry_map.ptr());
+
+	moved_slot_count = moved_slots.size();
+	if (moved_slots_buffer.is_null()) {
+		moved_slots_buffer = rd->storage_buffer_create(moved_slot_bits.size() * sizeof(uint32_t), moved_slot_bits.to_byte_array());
+	} else if (moved_slots_dirty || !moved_slots.is_empty()) {
+		rd->buffer_update(moved_slots_buffer, 0, moved_slot_bits.size() * sizeof(uint32_t), moved_slot_bits.ptr());
+	}
 }
 
 uint64_t OSCGIGPUScene::get_memory_bytes() const {
-	return uint64_t(MAX(surface_count, 1u)) * sizeof(SurfaceRecord) + uint64_t(MAX(triangle_count, 1u)) * sizeof(TriangleRecord) + uint64_t(MAX(island_count, 1u)) * sizeof(IslandRecord) + uint64_t(geometry_map_capacity) * sizeof(GeometryMapEntry);
+	return uint64_t(MAX(surface_count, 1u)) * sizeof(SurfaceRecord) + uint64_t(MAX(triangle_count, 1u)) * sizeof(TriangleRecord) + uint64_t(MAX(island_count, 1u)) * sizeof(IslandRecord) + uint64_t(geometry_map_capacity) * sizeof(GeometryMapEntry) + (moved_slots_buffer.is_valid() ? uint64_t(MAX_SLOTS / 8) : 0);
 }
 
 void OSCGIGPUScene::clear() {
@@ -205,6 +227,15 @@ void OSCGIGPUScene::clear() {
 		}
 		geometry_map_buffer = RID();
 	}
+	if (moved_slots_buffer.is_valid()) {
+		if (RenderingDevice::get_singleton()) {
+			RenderingDevice::get_singleton()->free_rid(moved_slots_buffer);
+		}
+		moved_slots_buffer = RID();
+	}
+	moved_slot_bits.clear();
+	moved_slots.clear();
+	moved_slot_count = 0;
 	geometry_map_capacity = 0;
 	uploaded_version = UINT64_MAX;
 	record_by_surface.clear();

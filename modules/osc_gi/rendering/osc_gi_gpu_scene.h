@@ -57,6 +57,12 @@
 // of ready surfaces changes (OSCGIIslandCache::get_version()), which happens
 // while a level loads, not per frame. The geometry map is rewritten each
 // frame from the view's TLAS order (a few KiB).
+//
+// Moved slots: one bit per instance surface slot, set for the instances
+// whose transform changed this frame. The cache keeps an entry's place on
+// its island when the instance moves (islands are in mesh space), but its
+// light and, for secondary entries, its world sample point are stale; the
+// eviction pass shortens their history and drops the sample point.
 class OSCGIGPUScene {
 public:
 	struct SurfaceRecord {
@@ -121,6 +127,11 @@ private:
 	RID islands_buffer;
 	RID geometry_map_buffer;
 	uint32_t geometry_map_capacity = 0;
+	RID moved_slots_buffer;
+	LocalVector<uint32_t> moved_slot_bits; // MAX_SLOTS / 32 words.
+	LocalVector<uint32_t> moved_slots; // Slots set in moved_slot_bits.
+	bool moved_slots_dirty = false;
+	uint32_t moved_slot_count = 0;
 	uint64_t uploaded_version = UINT64_MAX;
 	HashMap<SurfaceKey, uint32_t, SurfaceKeyHasher> record_by_surface;
 	LocalVector<GeometryMapEntry> geometry_map;
@@ -154,6 +165,8 @@ public:
 	RID get_islands_buffer() const { return islands_buffer; }
 	uint32_t get_slot_count() const { return slot_by_key.size(); }
 	RID get_geometry_map_buffer() const { return geometry_map_buffer; }
+	RID get_moved_slots_buffer() const { return moved_slots_buffer; }
+	uint32_t get_moved_slot_count() const { return moved_slot_count; } // Instance surfaces moved this frame.
 
 	uint32_t get_surface_count() const { return surface_count; }
 	uint32_t get_triangle_count() const { return triangle_count; }

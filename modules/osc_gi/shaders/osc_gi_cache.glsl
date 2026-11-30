@@ -189,6 +189,14 @@ layout(set = 0, binding = 18, std430) restrict coherent buffer EntrySH {
 };
 #endif
 
+#if defined(MODE_EVICT)
+// One bit per instance surface slot: the instance moved this frame
+// (OSCGIGPUScene).
+layout(set = 0, binding = 31, std430) restrict readonly buffer MovedSlots {
+	uint moved_slots[];
+};
+#endif
+
 #if defined(MODE_FILTER) || defined(MODE_RESOLVE) || defined(MODE_REFLECT)
 // The same after the spatial filter; what the resolve reads.
 layout(set = 0, binding = 29, std430) restrict coherent buffer EntrySHFiltered {
@@ -549,10 +557,30 @@ void main() {
 	atomicAdd(counters[3], 1u);
 	osc_table_insert_block(block, meta.xy);
 
-	// Update new blocks now, the rest one frame in four (rotating), and
-	// only blocks used in the last frame (visible, or hit by rays).
+	// A moved instance keeps its entries (they live on its islands, in mesh
+	// space), but their light is stale: shorten the history to one sample,
+	// and drop a secondary entry's world sample point so the next ray hit
+	// gives a new one (-1: moved; 0: never had one). Visible primary
+	// entries get a new sample point from the visibility pass each frame.
+	uint slot = meta.y >> 13u;
+	bool moved = (moved_slots[slot >> 5u] & (1u << (slot & 31u))) != 0u;
+	bool secondary_block = (meta.w & OSC_BLOCK_SECONDARY) != 0u;
+	if (moved) {
+		for (uint e = 0u; e < 4u; e++) {
+			uint entry = block * 4u + e;
+			float count = entry_surface[entry * 2u + 1u].w;
+			entry_surface[entry * 2u + 1u].w = min(count, 3.0);
+			if (secondary_block) {
+				entry_surface[entry * 2u].w = count > 0.0 ? -1.0 : 0.0;
+			}
+		}
+	}
+
+	// Update new and moved blocks now, the rest one frame in four
+	// (rotating), and only blocks used in the last frame (visible, or hit
+	// by rays).
 	bool fresh = (meta.w & OSC_BLOCK_NEW) != 0u;
-	bool scheduled = fresh || ((block + params.frame) & 3u) == 0u;
+	bool scheduled = fresh || moved || ((block + params.frame) & 3u) == 0u;
 	if (!scheduled || params.frame - meta.z > 1u) {
 		return;
 	}
@@ -690,7 +718,11 @@ shared vec3 shared_lit[64];
 vec3 osc_secondary_radiance(OscHit p_hit, vec3 p_direction) {
 	uvec2 key;
 	uint entry_in_block;
-	if (!osc_hit_key(p_hit, true, params.secondary_size, key, entry_in_block)) {
+	// Secondary entries cover at least OSC_SECONDARY_MIN_PIXELS pixels
+	// at their distance from the camera (paper: secondary resolution falls
+	// with distance), so far geometry takes few blocks.
+	float far_size = distance(p_hit.position, params.camera_position.xyz) * params.pixel_angle * OSC_SECONDARY_MIN_PIXELS;
+	if (!osc_hit_key(p_hit, true, max(params.secondary_size, far_size), key, entry_in_block)) {
 		return vec3(0.0);
 	}
 	bool near = distance(p_hit.position, params.camera_position.xyz) < params.camera_position.w;
@@ -703,9 +735,15 @@ vec3 osc_secondary_radiance(OscHit p_hit, vec3 p_direction) {
 		block_meta[block].z = params.frame;
 	}
 	vec4 normal_count = entry_surface[entry * 2u + 1u];
-	if (normal_count.w <= 0.0) {
+	float point_state = entry_surface[entry * 2u].w;
+	if (point_state < 0.0) {
+		// Its instance moved: this hit is its new surface point; the
+		// history and the material stay.
+		entry_surface[entry * 2u] = vec4(p_hit.position, 1.0);
+		entry_surface[entry * 2u + 1u].xyz = p_hit.normal;
+	} else if (normal_count.w <= 0.0) {
 		// Not updated yet: give it this hit as its surface point.
-		if (entry_surface[entry * 2u].w == 0.0) {
+		if (point_state == 0.0) {
 			entry_surface[entry * 2u] = vec4(p_hit.position, 1.0);
 			entry_surface[entry * 2u + 1u] = vec4(p_hit.normal, 0.0);
 			uint m = p_hit.geometry * 24u;

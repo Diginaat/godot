@@ -44,6 +44,7 @@
 #include "servers/rendering/renderer_rd/uniform_set_cache_rd.h"
 
 #include "core/math/math_funcs_binary.h"
+#include "core/os/os.h"
 
 using namespace RendererSceneRenderImplementation;
 
@@ -258,6 +259,19 @@ void OSCGICache::process(RenderDataRD *p_render_data, RenderSceneBuffersRD *p_re
 		rd->buffer_update(lights, 0, fp.light_count * sizeof(RT_LightData), p_raytracing.lights);
 	}
 
+	if (OS::get_singleton()->is_stdout_verbose() && p_frame % STATISTICS_FRAMES == 0) {
+		const Vector<uint8_t> data = rd->buffer_get_data(counters, 0, 5 * 4);
+		if (data.size() == 5 * 4) {
+			const uint32_t *c = reinterpret_cast<const uint32_t *>(data.ptr());
+			statistics.free_blocks = c[0];
+			statistics.failed_allocations = c[1];
+			statistics.allocated_blocks = c[2];
+			statistics.live_blocks = c[3];
+			statistics.table_full = c[4];
+			print_verbose(vformat("OSC-GI cache: %d of %d blocks live (%.1f MiB), %d free, %d new, %d failed, %d not in the table.", statistics.live_blocks, block_capacity, double(statistics.live_blocks) * BLOCK_BYTES / (1024.0 * 1024.0), statistics.free_blocks, statistics.allocated_blocks, statistics.failed_allocations, statistics.table_full));
+		}
+	}
+
 	// Per-frame resets: the table is rebuilt from the live blocks; the
 	// update counts and the statistics counters start at zero (the free
 	// count, counter 0, carries over).
@@ -304,6 +318,7 @@ void OSCGICache::process(RenderDataRD *p_render_data, RenderSceneBuffersRD *p_re
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 28, p_render_buffers->get_texture_slice(scope, pixel_weight_name, v, 0)));
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 29, entry_sh_filtered));
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 30, fp.emissive_count > 0 ? p_raytracing.emissive_mesh_buffer : empty_emissive));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 31, p_scene.get_moved_slots_buffer()));
 
 		struct ViewPush {
 			float inv_projection[16];

@@ -99,7 +99,15 @@ public:
 	struct Statistics {
 		uint32_t block_capacity = 0;
 		uint64_t memory_bytes = 0;
+		// Read back once per STATISTICS_FRAMES with --verbose only (it waits
+		// for the GPU): the previous frame's counters.
+		uint32_t free_blocks = 0;
+		uint32_t live_blocks = 0;
+		uint32_t allocated_blocks = 0; // New blocks in that frame.
+		uint32_t failed_allocations = 0; // Pool empty.
+		uint32_t table_full = 0;
 	};
+	static constexpr uint32_t STATISTICS_FRAMES = 120;
 
 private:
 	OscGiCacheShaderRD *shader = nullptr;

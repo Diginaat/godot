@@ -38,7 +38,10 @@ noisy, nearest-entry resolve, no spatial filter yet. See the table.
 | Change detection: history shortened when an entry's light or mean radiance changes clearly | Built (Phase 6) | MODE_SECONDARY, MODE_PRIMARY | Response test, BENCHMARKS.md |
 | Reflections: sharp (GGX ray into the secondary cache), glossy (GGX lobe over filtered SH, D12), rough (environment specular scaled) | Built (Phase 7) | MODE_REFLECT | BENCHMARKS.md |
 | World-space fallback | Proposed (D5) | DESIGN_DECISIONS.md | - |
-| Dynamic geometry, streaming, foliage | Planned, Phase 8 | - | - |
+| Moved instances: history cut, secondary sample points renewed (D13) | Built (Phase 8) | `osc_gi_gpu_scene.*`, MODE_EVICT | BENCHMARKS.md |
+| Secondary entry size grows with distance (D14) | Built (Phase 8) | `osc_hit_key()` callers | BENCHMARKS.md |
+| Cache statistics with `--verbose` (live, free, new, failed blocks) | Built (Phase 8) | `osc_gi_cache.cpp` | - |
+| Streaming, foliage policy | Planned, Phase 8 | - | - |
 | Software tracing | Phase 10, only if justified | - | - |
 
 No performance or image-quality numbers exist yet: BENCHMARKS.md lists
