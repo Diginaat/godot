@@ -60,6 +60,7 @@ public:
 		MODE_SECONDARY,
 		MODE_COMMIT,
 		MODE_PRIMARY,
+		MODE_FILTER,
 		MODE_RESOLVE,
 		MODE_MAX,
 	};
@@ -89,7 +90,7 @@ public:
 	static_assert(sizeof(FrameParams) == 112, "FrameParams must match std140 in the shader.");
 
 	// Bytes per block of entry data (4 entries), for the memory budget.
-	static constexpr uint32_t ENTRY_BYTES = 2 * 16 + 64 * 8 + 9 * 16 + 2 * 16; // Surface, radiance, SH, material.
+	static constexpr uint32_t ENTRY_BYTES = 2 * 16 + 64 * 8 + 2 * 9 * 16 + 2 * 16; // Surface, radiance, SH and filtered SH, material.
 	static constexpr uint32_t BLOCK_BYTES = 4 * ENTRY_BYTES + 16 + 4 + 2 * 4; // Entries, meta, free list, table.
 	static constexpr uint32_t SCRATCH_ENTRY_BYTES = 64 * 8;
 
@@ -113,6 +114,7 @@ private:
 	RID entry_radiance;
 	RID entry_scratch;
 	RID entry_sh;
+	RID entry_sh_filtered;
 	RID entry_material;
 	RID hemisphere_tables;
 	RID lights;

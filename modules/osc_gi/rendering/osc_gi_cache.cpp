@@ -76,6 +76,7 @@ bool OSCGICache::_create_shader() {
 	modes.push_back("\n#define MODE_SECONDARY\n");
 	modes.push_back("\n#define MODE_COMMIT\n");
 	modes.push_back("\n#define MODE_PRIMARY\n");
+	modes.push_back("\n#define MODE_FILTER\n");
 	modes.push_back("\n#define MODE_RESOLVE\n");
 	shader->initialize(modes);
 	shader_version = shader->version_create();
@@ -103,6 +104,7 @@ void OSCGICache::_create_buffers() {
 	entry_radiance = zeroed(entries * 64 * 8);
 	entry_scratch = zeroed(max_secondary_updates * SCRATCH_ENTRY_BYTES);
 	entry_sh = zeroed(entries * 9 * 16);
+	entry_sh_filtered = zeroed(entries * 9 * 16);
 	entry_material = zeroed(entries * 2 * 16);
 	lights = zeroed(MAX_LIGHTS * sizeof(RT_LightData));
 
@@ -156,7 +158,7 @@ bool OSCGICache::initialize(uint64_t p_budget_bytes) {
 
 void OSCGICache::free() {
 	RD *rd = RD::get_singleton();
-	for (RID *buffer : { &table, &block_meta, &free_list, &counters, &update_list, &dispatch_args, &entry_surface, &entry_radiance, &entry_scratch, &entry_sh, &entry_material, &hemisphere_tables, &lights, &frame_params }) {
+	for (RID *buffer : { &table, &block_meta, &free_list, &counters, &update_list, &dispatch_args, &entry_surface, &entry_radiance, &entry_scratch, &entry_sh, &entry_sh_filtered, &entry_material, &hemisphere_tables, &lights, &frame_params }) {
 		if (buffer->is_valid() && rd) {
 			rd->free_rid(*buffer);
 		}
@@ -186,6 +188,7 @@ void OSCGICache::process(RenderDataRD *p_render_data, RenderSceneBuffersRD *p_re
 	// Per-view outputs: the pixel -> entry image lives in the view's buffers.
 	static const StringName scope = SNAME("osc_gi");
 	static const StringName pixel_entry_name = SNAME("pixel_entry");
+	static const StringName pixel_weight_name = SNAME("pixel_weight");
 	if (p_render_buffers->has_texture(scope, pixel_entry_name)) {
 		const RD::TextureFormat f = p_render_buffers->get_texture_format(scope, pixel_entry_name);
 		if (f.width != uint32_t(size.x) || f.height != uint32_t(size.y)) {
@@ -193,7 +196,8 @@ void OSCGICache::process(RenderDataRD *p_render_data, RenderSceneBuffersRD *p_re
 		}
 	}
 	if (!p_render_buffers->has_texture(scope, pixel_entry_name)) {
-		p_render_buffers->create_texture(scope, pixel_entry_name, RD::DATA_FORMAT_R32_UINT, RD::TEXTURE_USAGE_STORAGE_BIT, RD::TEXTURE_SAMPLES_1, size);
+		p_render_buffers->create_texture(scope, pixel_entry_name, RD::DATA_FORMAT_R32G32B32A32_UINT, RD::TEXTURE_USAGE_STORAGE_BIT, RD::TEXTURE_SAMPLES_1, size);
+		p_render_buffers->create_texture(scope, pixel_weight_name, RD::DATA_FORMAT_R16G16_SFLOAT, RD::TEXTURE_USAGE_STORAGE_BIT, RD::TEXTURE_SAMPLES_1, size);
 	}
 
 	// Frame parameters.
@@ -285,6 +289,8 @@ void OSCGICache::process(RenderDataRD *p_render_data, RenderSceneBuffersRD *p_re
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 25, p_render_buffers->get_texture_slice(RB_SCOPE_GI, RB_TEX_AMBIENT, v, 0)));
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 26, p_render_buffers->get_texture_slice(RB_SCOPE_GI, RB_TEX_REFLECTION, v, 0)));
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 27, frame_params));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 28, p_render_buffers->get_texture_slice(scope, pixel_weight_name, v, 0)));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 29, entry_sh_filtered));
 
 		struct ViewPush {
 			float inv_projection[16];
@@ -341,6 +347,12 @@ void OSCGICache::process(RenderDataRD *p_render_data, RenderSceneBuffersRD *p_re
 			rd->draw_command_begin_label("OSC-GI Primary");
 			bind(list, MODE_PRIMARY);
 			rd->compute_list_dispatch_indirect(list, dispatch_args, 0);
+			rd->compute_list_add_barrier(list);
+			rd->draw_command_end_label();
+
+			rd->draw_command_begin_label("OSC-GI Filter");
+			bind(list, MODE_FILTER);
+			rd->compute_list_dispatch_threads(list, max_primary_updates, 1, 1);
 			rd->compute_list_add_barrier(list);
 			rd->draw_command_end_label();
 		}

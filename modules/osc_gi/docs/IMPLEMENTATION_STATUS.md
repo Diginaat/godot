@@ -32,7 +32,8 @@ noisy, nearest-entry resolve, no spatial filter yet. See the table.
 | Primary entries: one jittered ray per direction texel, radiance from secondary entries or the sky, temporal blend, SH with exact texel integrals | Built (Phase 4) | MODE_PRIMARY | Test project screenshots |
 | Resolve: SH irradiance of the pixel's entry with its own normal | Built (Phase 4), nearest entry only | MODE_RESOLVE | Test project screenshots |
 | Multi-bounce | Built (secondary entries sample each other) | MODE_SECONDARY | - |
-| Spatial filter, trilinear resolve, parallax correction | Planned, Phase 5 | - | - |
+| Bilinear resolve over the four nearest entries; cache-space SH filter (radius 2, normal check) | Built (Phase 5) | MODE_VISIBILITY, MODE_FILTER, MODE_RESOLVE | BENCHMARKS.md |
+| Mip trilinear, parallax-corrected texel filter, angle error test | Planned | - | - |
 | ReSTIR DI, emissive sampling | Planned, Phase 6 | - | - |
 | Reflections | Planned, Phase 7 | - | - |
 | World-space fallback | Proposed (D5) | DESIGN_DECISIONS.md | - |
@@ -42,8 +43,10 @@ noisy, nearest-entry resolve, no spatial filter yet. See the table.
 No performance or image-quality numbers exist yet: BENCHMARKS.md lists
 what will be measured.
 
-Next step: Phase 5, the spatial filter in cache space and the trilinear
-resolve, to remove the grain; then textured albedo at secondary hits.
+Next step: flicker (0.064 against DDGI's 0.028, BENCHMARKS.md): more
+secondary rays for new entries, variance-based history, filtering the
+secondary cache; then textured albedo at hits, emissive mesh sampling,
+glossy reflections (Phases 6 and 7), the world-space fallback (D5).
 
 | OSC-GI (first version) | DDGI |
 | --- | --- |

@@ -1,5 +1,12 @@
 # OSC-GI changelog
 
+## 2026-11-30 (Phase 5, part 1)
+
+- Bilinear resolve over the four entries around each pixel, and a
+  cache-space SH filter (radius 2, skipping neighbors facing elsewhere).
+- First measurements against DDGI (BENCHMARKS.md): same brightness,
+  2.3x the flicker, about 0.95 ms on an RTX 5070 at 1080p.
+
 ## 2026-11-30 (Phase 3, part 2, and Phase 4)
 
 - The radiance caches on the GPU (shaders/osc_gi_cache.glsl,

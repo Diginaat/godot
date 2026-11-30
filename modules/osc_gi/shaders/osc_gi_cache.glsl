@@ -22,8 +22,12 @@
 // MODE_PRIMARY    per listed primary entry (64 threads): one ray per
 //                 direction, radiance from the secondary entry it hits (or
 //                 the sky), temporal blend, SH projection.
-// MODE_RESOLVE    per pixel: SH irradiance of the pixel's entry with the
-//                 pixel's own normal, into the GI ambient buffer.
+// MODE_FILTER     per listed primary entry: SH averaged over the entries
+//                 around it in its island (cache-space spatial filter,
+//                 paper section 3.4), skipping neighbors facing elsewhere.
+// MODE_RESOLVE    per pixel: SH irradiance of the four entries around the
+//                 pixel (bilinear in cache space) with the pixel's own
+//                 normal, into the GI ambient buffer.
 
 #if defined(MODE_VISIBILITY) || defined(MODE_SECONDARY) || defined(MODE_PRIMARY)
 #define USES_RAYS
@@ -141,7 +145,7 @@ layout(set = 0, binding = 12, std430) restrict coherent buffer Counters {
 };
 #endif
 
-#if defined(MODE_EVICT) || defined(MODE_CLAMP) || defined(MODE_SECONDARY) || defined(MODE_COMMIT) || defined(MODE_PRIMARY)
+#if defined(MODE_EVICT) || defined(MODE_CLAMP) || defined(MODE_SECONDARY) || defined(MODE_COMMIT) || defined(MODE_PRIMARY) || defined(MODE_FILTER)
 // Primary list at [0, max_primary_updates), secondary at
 // [max_primary_updates, + max_secondary_updates).
 layout(set = 0, binding = 13, std430) restrict coherent buffer UpdateList {
@@ -172,10 +176,17 @@ layout(set = 0, binding = 17, std430) restrict coherent buffer EntryScratch {
 };
 #endif
 
-#if defined(MODE_PRIMARY) || defined(MODE_RESOLVE)
-// Per primary entry: 9 SH coefficients (rgb in xyz).
+#if defined(MODE_PRIMARY) || defined(MODE_FILTER)
+// Per primary entry: 9 SH coefficients (rgb in xyz), as updated.
 layout(set = 0, binding = 18, std430) restrict coherent buffer EntrySH {
 	vec4 entry_sh[];
+};
+#endif
+
+#if defined(MODE_FILTER) || defined(MODE_RESOLVE)
+// The same after the spatial filter; what the resolve reads.
+layout(set = 0, binding = 29, std430) restrict coherent buffer EntrySHFiltered {
+	vec4 entry_sh_filtered[];
 };
 #endif
 
@@ -210,7 +221,10 @@ layout(set = 0, binding = 1) uniform sampler nearest_sampler;
 #endif
 
 #if defined(MODE_VISIBILITY) || defined(MODE_RESOLVE)
-layout(r32ui, set = 0, binding = 23) uniform restrict uimage2D pixel_entry;
+// The four entries around the pixel (index + 1, 0 none) and the pixel's
+// position between them (bilinear weights).
+layout(rgba32ui, set = 0, binding = 23) uniform restrict uimage2D pixel_entry;
+layout(rg16f, set = 0, binding = 28) uniform restrict image2D pixel_weight;
 layout(rgba16f, set = 0, binding = 25) uniform restrict writeonly image2D ambient_image;
 layout(rgba16f, set = 0, binding = 26) uniform restrict writeonly image2D reflection_image;
 
@@ -403,6 +417,51 @@ OscHit osc_trace(vec3 p_origin, vec3 p_direction, float p_t_min, float p_t_max) 
 	return hit;
 }
 
+struct OscLocation {
+	uint slot;
+	uint island; // Local to the surface.
+	uint mip;
+	vec2 coord; // In entries at that mip.
+	uvec2 size; // Island size in entries at that mip.
+};
+
+// Where a hit lies in cache space at a given entry size; false when the
+// surface has no islands (yet) or the triangle was rejected.
+bool osc_hit_location(OscHit p_hit, float p_target_size, out OscLocation r_location) {
+	if (p_hit.geometry >= params.geometry_count) {
+		return false;
+	}
+	uvec4 map = geometry_map[p_hit.geometry];
+	if (map.x == OSC_INVALID) {
+		return false;
+	}
+	SurfaceRecord surface = surfaces[map.x];
+	if (p_hit.primitive >= surface.triangle_count) {
+		return false;
+	}
+	TriangleRecord triangle = triangles[surface.first_triangle + p_hit.primitive];
+	if (triangle.island == OSC_INVALID) {
+		return false;
+	}
+	vec2 b = p_hit.barycentrics;
+	vec2 coord = triangle.corner0 * (1.0 - b.x - b.y) + triangle.corner1 * b.x + triangle.corner2 * b.y;
+	uvec4 island = islands[surface.first_island + triangle.island];
+	float texel_world = uintBitsToFloat(surface.texel_size_bits) * uintBitsToFloat(map.z);
+	uint mip = uint(clamp(floor(log2(max(p_target_size / max(texel_world, 1e-6), 1.0))), float(island.z), float(OSC_MAX_MIP)));
+	float scale = exp2(float(mip));
+	r_location.slot = map.y;
+	r_location.island = triangle.island;
+	r_location.mip = mip;
+	r_location.coord = coord / scale;
+	r_location.size = max(uvec2(ceil(vec2(island.xy) / scale)), uvec2(1u));
+	return true;
+}
+
+uvec2 osc_entry_key(OscLocation p_location, bool p_back, bool p_secondary, uvec2 p_entry, out uint r_entry_in_block) {
+	r_entry_in_block = (p_entry.y & 1u) * 2u + (p_entry.x & 1u);
+	return osc_make_key(p_location.slot, p_back, p_secondary, p_location.mip, p_location.island, p_entry >> 1u);
+}
+
 // The cache key of a hit at a given entry size, or false when the surface
 // has no islands (yet) or the triangle was rejected.
 bool osc_hit_key(OscHit p_hit, bool p_secondary, float p_target_size, out uvec2 r_key, out uint r_entry_in_block) {
@@ -524,7 +583,8 @@ void main() {
 	ivec2 depth_size = textureSize(sampler2D(depth_buffer, nearest_sampler), 0);
 	ivec2 depth_pixel = min(ivec2((vec2(pixel) + 0.5) * vec2(depth_size) / vec2(view.size)), depth_size - 1);
 	float depth = texelFetch(sampler2D(depth_buffer, nearest_sampler), depth_pixel, 0).r;
-	uint pixel_value = 0u;
+	uvec4 entries = uvec4(0u);
+	vec2 weights = vec2(0.0);
 	vec4 debug = vec4(0.0);
 
 	// Reverse Z: the far plane (sky) is at depth 0.
@@ -545,33 +605,51 @@ void main() {
 		} else {
 			// Entry size: 2^bias pixels at this distance (paper: mip bias).
 			float pixel_world = dist * params.pixel_angle;
-			uvec2 key;
-			uint entry_in_block;
-			if (osc_hit_key(hit, false, pixel_world * exp2(params.primary_mip_bias), key, entry_in_block)) {
-				uint block = dist < params.camera_position.w ? osc_table_find_or_allocate(key, 0u) : osc_table_find(key);
-				if (block != OSC_INVALID) {
+			OscLocation location;
+			if (osc_hit_location(hit, pixel_world * exp2(params.primary_mip_bias), location)) {
+				// The four entries around the pixel, clamped to the island
+				// (entry centers at +0.5): bilinear weights for the resolve.
+				vec2 f = location.coord - 0.5;
+				vec2 base = floor(f);
+				vec2 frac = f - base;
+				bool allocate = dist < params.camera_position.w;
+				uvec2 nearest = uvec2(clamp(floor(location.coord), vec2(0.0), vec2(location.size) - 1.0));
+				for (uint k = 0u; k < 4u; k++) {
+					uvec2 entry_coord = uvec2(clamp(base + vec2(k & 1u, k >> 1u), vec2(0.0), vec2(location.size) - 1.0));
+					uint entry_in_block;
+					uvec2 key = osc_entry_key(location, hit.back, false, entry_coord, entry_in_block);
+					uint block = allocate ? osc_table_find_or_allocate(key, 0u) : osc_table_find(key);
+					if (block == OSC_INVALID) {
+						continue;
+					}
 					uint entry = block * 4u + entry_in_block;
-					pixel_value = entry + 1u;
+					entries[k] = entry + 1u;
 					if (block_meta[block].z != params.frame) {
 						block_meta[block].z = params.frame;
 					}
-					// This frame's sample point: any pixel of the entry, so the
-					// samples jitter over its visible surface (paper: jittered
-					// sample positions), always on the rasterized surface.
-					entry_surface[entry * 2u] = vec4(hit.position, 1.0);
-					entry_surface[entry * 2u + 1u].xyz = hit.normal;
+					if (all(equal(entry_coord, nearest))) {
+						// This frame's sample point: any pixel of the entry, so the
+						// samples jitter over its visible surface (paper: jittered
+						// sample positions), always on the rasterized surface.
+						entry_surface[entry * 2u] = vec4(hit.position, 1.0);
+						entry_surface[entry * 2u + 1u].xyz = hit.normal;
+					}
 				}
+				weights = frac;
 				if (params.debug_mode == 1u) {
-					debug = vec4(osc_debug_color(key.x >> 16u ^ key.y), 1.0);
+					debug = vec4(osc_debug_color(location.island * 977u + location.slot), 1.0);
 				} else if (params.debug_mode == 2u) {
-					debug = vec4(osc_debug_color(key.x ^ (key.y * 31u)) * (block == OSC_INVALID ? 0.25 : 1.0), 1.0);
+					uint entry_in_block;
+					uvec2 key = osc_entry_key(location, hit.back, false, nearest, entry_in_block);
+					debug = vec4(osc_debug_color(key.x ^ (key.y * 31u) ^ entry_in_block * 7u) * (entries[0] == 0u ? 0.25 : 1.0), 1.0);
 				}
 			} else {
 				debug = vec4(1.0, 0.0, 1.0, 1.0);
 			}
 		}
 	}
-	imageStore(pixel_entry, pixel, uvec4(pixel_value));
+	imageStore(pixel_entry, pixel, entries);
+	imageStore(pixel_weight, pixel, vec4(weights, 0.0, 0.0));
 	if (params.debug_mode != 0u) {
 		imageStore(ambient_image, pixel, debug);
 		imageStore(reflection_image, pixel, vec4(0.0));
@@ -802,38 +880,113 @@ void main() {
 }
 #endif
 
+#if defined(MODE_FILTER)
+void main() {
+	uint entry = update_list[gl_WorkGroupID.x * 64u + gl_LocalInvocationID.x];
+	if (gl_WorkGroupID.x * 64u + gl_LocalInvocationID.x >= dispatch_args[0]) {
+		return;
+	}
+	vec4 normal_count = entry_surface[entry * 2u + 1u];
+	if (normal_count.w <= 0.0) {
+		return;
+	}
+	// The entry's place in its island, from its block's key.
+	uint block = entry / 4u;
+	uint local = entry % 4u;
+	uvec2 key = block_meta[block].xy;
+	ivec2 coord = ivec2(int((key.x & 255u) * 2u + (local & 1u)), int(((key.x >> 8u) & 255u) * 2u + (local >> 1u)));
+
+	vec3 sum[9];
+	for (uint k = 0u; k < 9u; k++) {
+		sum[k] = entry_sh[entry * 9u + k].rgb;
+	}
+	float weight_sum = 1.0;
+	const int radius = 2;
+	for (int dy = -radius; dy <= radius; dy++) {
+		for (int dx = -radius; dx <= radius; dx++) {
+			ivec2 n = coord + ivec2(dx, dy);
+			if ((dx == 0 && dy == 0) || any(lessThan(n, ivec2(0))) || any(greaterThan(n, ivec2(511)))) {
+				continue;
+			}
+			uvec2 n_key = uvec2((key.x & 0xFFFF0000u) | (uint(n.y >> 1) << 8u) | uint(n.x >> 1), key.y);
+			uint n_block = osc_table_find(n_key);
+			if (n_block == OSC_INVALID) {
+				continue;
+			}
+			uint n_entry = n_block * 4u + uint(n.y & 1) * 2u + uint(n.x & 1);
+			vec4 n_normal_count = entry_surface[n_entry * 2u + 1u];
+			// Same island, but curved islands turn: skip neighbors whose
+			// frame differs much (their SH is in their own frame).
+			if (n_normal_count.w <= 0.0 || dot(n_normal_count.xyz, normal_count.xyz) < 0.95) {
+				continue;
+			}
+			float w = 1.0 / float(1 + max(abs(dx), abs(dy)));
+			for (uint k = 0u; k < 9u; k++) {
+				sum[k] += entry_sh[n_entry * 9u + k].rgb * w;
+			}
+			weight_sum += w;
+		}
+	}
+	for (uint k = 0u; k < 9u; k++) {
+		entry_sh_filtered[entry * 9u + k] = vec4(sum[k] / weight_sum, 0.0);
+	}
+}
+#endif
+
 #if defined(MODE_RESOLVE)
+vec3 osc_entry_irradiance(uint p_entry, vec3 p_world_normal, out bool r_valid) {
+	vec4 normal_count = entry_surface[p_entry * 2u + 1u];
+	r_valid = normal_count.w > 0.0;
+	if (!r_valid) {
+		return vec3(0.0);
+	}
+	vec3 n = osc_to_local(p_world_normal, normal_count.xyz);
+	float basis[9];
+	osc_sh_basis(n, basis);
+	vec3 e = entry_sh_filtered[p_entry * 9u].rgb * (OSC_PI * basis[0]);
+	for (uint k = 1u; k < 4u; k++) {
+		e += entry_sh_filtered[p_entry * 9u + k].rgb * ((OSC_TAU / 3.0) * basis[k]);
+	}
+	for (uint k = 4u; k < 9u; k++) {
+		e += entry_sh_filtered[p_entry * 9u + k].rgb * ((OSC_PI / 4.0) * basis[k]);
+	}
+	return max(e, vec3(0.0));
+}
+
 void main() {
 	ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
 	if (any(greaterThanEqual(pixel, view.size))) {
 		return;
 	}
-	uint value = imageLoad(pixel_entry, pixel).x;
+	uvec4 entries = imageLoad(pixel_entry, pixel);
+	vec2 f = imageLoad(pixel_weight, pixel).xy;
 	vec4 ambient = vec4(0.0);
-	if (value != 0u) {
-		uint entry = value - 1u;
-		vec4 normal_count = entry_surface[entry * 2u + 1u];
-		if (normal_count.w > 0.0) {
-			ivec2 nr_size = textureSize(sampler2D(normal_roughness_buffer, nearest_sampler), 0);
-			ivec2 nr_pixel = min(ivec2((vec2(pixel) + 0.5) * vec2(nr_size) / vec2(view.size)), nr_size - 1);
-			vec3 view_normal = texelFetch(sampler2D(normal_roughness_buffer, nearest_sampler), nr_pixel, 0).xyz * 2.0 - 1.0;
-			vec3 world_normal = normalize(vec3(dot(view.view_to_world[0].xyz, view_normal), dot(view.view_to_world[1].xyz, view_normal), dot(view.view_to_world[2].xyz, view_normal)));
-			vec3 n = osc_to_local(world_normal, normal_count.xyz);
-			float basis[9];
-			osc_sh_basis(n, basis);
-			const float band[3] = float[](OSC_PI, OSC_TAU / 3.0, OSC_PI / 4.0);
-			vec3 e = vec3(0.0);
-			for (uint k = 0u; k < 9u; k++) {
-				float factor = k == 0u ? band[0] : (k < 4u ? band[1] : band[2]);
-				e += entry_sh[entry * 9u + k].rgb * factor * basis[k];
+	if (any(notEqual(entries, uvec4(0u)))) {
+		ivec2 nr_size = textureSize(sampler2D(normal_roughness_buffer, nearest_sampler), 0);
+		ivec2 nr_pixel = min(ivec2((vec2(pixel) + 0.5) * vec2(nr_size) / vec2(view.size)), nr_size - 1);
+		vec3 view_normal = texelFetch(sampler2D(normal_roughness_buffer, nearest_sampler), nr_pixel, 0).xyz * 2.0 - 1.0;
+		vec3 world_normal = normalize(vec3(dot(view.view_to_world[0].xyz, view_normal), dot(view.view_to_world[1].xyz, view_normal), dot(view.view_to_world[2].xyz, view_normal)));
+		vec4 bilinear = vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
+		vec3 e = vec3(0.0);
+		float weight = 0.0;
+		for (uint k = 0u; k < 4u; k++) {
+			if (entries[k] == 0u || bilinear[k] <= 0.0) {
+				continue;
 			}
-			e = max(e, vec3(0.0));
+			bool valid;
+			vec3 entry_e = osc_entry_irradiance(entries[k] - 1u, world_normal, valid);
+			if (valid) {
+				e += entry_e * bilinear[k];
+				weight += bilinear[k];
+			}
+		}
+		if (weight > 0.0) {
 			// The scene shader multiplies the ambient light by the albedo:
 			// Lambertian outgoing radiance is albedo * E / pi.
-			ambient = vec4(e / OSC_PI, min(normal_count.w / 2.0, 1.0));
-			if (any(isnan(ambient)) || any(isinf(ambient))) {
-				ambient = vec4(0.0);
-			}
+			ambient = vec4(e / (weight * OSC_PI), min(weight * 2.0, 1.0));
+		}
+		if (any(isnan(ambient)) || any(isinf(ambient))) {
+			ambient = vec4(0.0);
 		}
 	}
 	imageStore(ambient_image, pixel, ambient);
