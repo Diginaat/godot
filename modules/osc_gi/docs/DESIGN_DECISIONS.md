@@ -92,6 +92,52 @@ Risk: raster and BLAS can disagree (LOD, alpha test, vertex animation);
 the ray must accept hits within a depth tolerance. If mismatches are
 common, add a primitive ID attachment to the prepass instead.
 
+## D8. Per-cell triangle lists instead of a dense triangle ID grid (2026-11-30)
+
+What: each island has a uniform grid whose cells list the triangles whose
+bounds touch them; the lookup returns the triangle containing the point
+(exact), or the nearest one clamped. The cell size follows the island's
+mean triangle area, from 4 cells per entry side (the paper's mip bias -2)
+to one cell per 64 entries.
+
+Why: a dense grid of one triangle ID per cell at 4 cells per entry grows
+with surface area: a 100 m terrain at 5 cm entries is 64M cells (256 MB).
+Lists grow with the triangle count, and a point always finds its own
+triangle, which the paper's single ID per cell only approximates (its
+figures 4 and 5). Unit test: two 100 m triangles take under 64 KiB; 200
+slivers in one entry are all found exactly.
+
+Cost: a GPU lookup reads a short list (about two triangles) instead of
+one ID. Revisit if the update pass is bound by it.
+
+## D9. Islands too large for the key start at a coarser mip (2026-11-30)
+
+What: `Island::min_mip`, the finest level an island uses, above 0 when
+the island is wider than `max_island_entries` at mip 0.
+
+Why: the builder cannot split a single triangle, and one 100 m triangle
+would overflow the key's 8-bit block coordinates. Such surfaces get
+coarser entries instead (rare: huge flat triangles).
+
+## D10. Islands built from GPU buffers in the background (2026-11-30)
+
+What: `OSCGIIslandCache` copies a surface's position stream and indices
+back with `buffer_get_data_async()` (no stall), decodes them
+(`OSCGIMeshSurfaceData`, float or compressed positions, 16 or 32 bit
+indices) and builds islands on WorkerThreadPool; at most 8 readbacks per
+frame and 4 builds at a time. One entry per mesh surface, shared by its
+instances; rebuilt on `rt_invalidation_counter` changes; dropped when the
+mesh is freed, after 600 unused frames, or 60 frames after OSC-GI is off
+everywhere. Visible meshes are found from the view's instance lists,
+4096 instances per frame in a rotating window.
+
+Why: `ArrayMesh` keeps no CPU copy of its arrays and the RenderingServer
+copy path stalls; import-time islands would miss procedural meshes.
+
+Measured (RTX 5070, DDGI test project): room 12 surfaces, 86 islands,
+4356 triangles, 601 KiB; interior 44 surfaces, 339 islands, 26546
+triangles, 1.8 MiB; all ready by the first statistics line (frame 120).
+
 ## D7. Vulkan only at first (2026-11-30)
 
 The fork's D3D12 driver has no ray tracing (CUSTOM_BUILD.md, Known

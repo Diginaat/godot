@@ -70,6 +70,11 @@ texels back to triangles; empty cells take the nearest claimed cell and
 barycentric weights are clamped into the triangle, so every sample point
 is on the surface. Degenerate triangles get no cache space.
 
+(Updated in Phase 2: the lookup grid lists every triangle touching a cell
+and finds the containing triangle exactly, with the cell size following
+the triangle size, D8; islands too wide for the key start at a coarser
+mip, D9. The cache that builds them from GPU buffers is D10.)
+
 Islands depend only on the mesh, so one result serves every instance of
 it. Lighting does not: cache keys carry a per-instance-surface id.
 

@@ -15,12 +15,15 @@ renderer hook the GPU passes will use.
 | Equal-area 8 x 8 hemisphere mapping, tangent frames | Built | `core/radiance_hemisphere.h` | Unit tests |
 | SH projection and irradiance (exact texel integrals) | Built | `core/radiance_hemisphere.h` | Unit tests |
 | Block pool, generations, eviction, keys, directory (CPU model) | Built | `cache/cache_block_pool.*` | Unit tests |
-| Surface islands, triangle ID grid (mip bias -2), both mappings | Built | `geometry/surface_islands.*` | Unit tests |
+| Surface islands, exact triangle lookup (per-cell lists, D8), min mip for huge triangles (D9), both mappings | Built | `geometry/surface_islands.*` | Unit tests |
+| Mesh buffer decoding (float and compressed positions, 16/32-bit indices) | Built (Phase 2) | `geometry/mesh_surface_data.*` | Unit tests |
+| Island cache: async readback, worker builds, invalidation, eviction, budgeted scan of visible meshes | Built (Phase 2) | `rendering/osc_gi_island_cache.*`, `rendering/osc_gi_renderer.cpp` | Test project runs (TESTING.md) |
 | Renderer hook (`RenderGIProviderRD`), asked before DDGI | Built (Phase 1b) | `servers/rendering/renderer_rd/render_gi_provider_rd.*`, `render_forward_clustered.cpp` | On/off run |
 | `Environment.osc_gi_enabled` through RenderingServer | Built (Phase 1b) | `scene/resources/environment.*`, server layers | On/off run |
 | Provider: per-view state created when on, freed when off; never takes the view yet | Built (Phase 1b) | `rendering/osc_gi_renderer.*` | On/off run |
 | Editor UI beyond the Environment property | Planned | - | - |
-| Island cache on worker threads, serialization | Planned, Phase 2 | - | - |
+| Island serialization (import cache) | Planned | - | - |
+| Island and triangle debug views | Moved to Phase 3 (needs the visibility pass) | - | - |
 | GPU hash table, allocation, eviction | Planned, Phase 3 | - | - |
 | Visibility, primary and secondary updates | Planned, Phase 4 | - | - |
 | Multi-bounce, temporal and spatial filters | Planned, Phase 5 | - | - |
@@ -33,5 +36,6 @@ renderer hook the GPU passes will use.
 No performance or image-quality numbers exist yet: BENCHMARKS.md lists
 what will be measured.
 
-Next step: Phase 2, the island cache per mesh on worker threads and the
-island and triangle ID debug views.
+Next step: Phase 3, island data on the GPU, the visibility pass (ray
+query per pixel), the GPU hash table and allocator, and the first debug
+views (islands, cache coverage).

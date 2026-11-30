@@ -15,6 +15,10 @@ By design or inherited (to be confirmed when it renders):
 - Skinned, blend-shape and vertex-animated meshes: planned to receive
   light from the fallback without owning entries.
 - Transparent materials and volumes are not lit by OSC-GI.
+- Only triangle lists get islands; triangle strips, 2D meshes, surfaces
+  whose indices are streamed by cluster LOD, MultiMesh and particles are
+  skipped for now. Skinned and blend-shape meshes are skipped by design
+  (they deform).
 - Two-sided single-plane geometry: an island has one face normal, so the
   back side needs its own entries (a side bit in the cache key, planned
   with the GPU key layout). Until then the back side would share the

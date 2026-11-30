@@ -48,6 +48,15 @@ Expected verbose lines, in order: `OSC-GI supported on <GPU>.`,
 2026-11-30 (RTX 5070, Vulkan): as expected, frame 59, no errors from the
 engine. Smoke tests pass.
 
+## Island cache check (Phase 2)
+
+Same command as the on/off check with `--frames=420 --osc_off=300`. In
+verbose output: `OSC-GI islands: N surfaces ready, ...` every 120 frames
+while it changes, then `view state freed` and `island cache cleared`.
+2026-11-30 (RTX 5070): room 12 surfaces, 86 islands, 4356 triangles,
+601 KiB; interior 44 surfaces, 339 islands, 26546 triangles, 1.8 MiB;
+nothing failed. 21 unit tests, 43,921 assertions pass; smoke tests pass.
+
 ## Planned rendering tests
 
 Scenes in a test project (Phase 4 on): empty, Cornell box, thin walls

@@ -1,5 +1,14 @@
 # Update log
 
+## 2026-11-30 (OSC-GI Phase 2: island cache)
+
+* **Updated**: [OSC-GI overview](/osc-gi/overview.md) state. Islands of the meshes in view are
+  built in the background from GPU buffer readbacks (no stall); the
+  triangle lookup lists every triangle per cell, exact and bounded by the
+  triangle count instead of the area (decisions D8 to D10 in
+  modules/osc_gi/docs). Measured in the DDGI test project interior: 44
+  surfaces, 339 islands, 1.8 MiB.
+
 ## 2026-11-30 (OSC-GI Phase 1b: renderer hook)
 
 * **Updated**: [OSC-GI overview](/osc-gi/overview.md): Forward+ now asks a
@@ -686,7 +695,7 @@
 * Tools-only extension: copy-only 64/128/255/257/512 neighborhoods, independent
   output directory, automated allocation/capacity parity and embedded manifests.
 * Twelve sizes / eleven alternating process pairs pass contracts and checksum/
-  allocation checks. Small copies regress ~9–33% with close STL controls; 256+
+  allocation checks. Small copies regress ~9â€“33% with close STL controls; 256+
   copies improve. Performance acceptance blocked despite existing 279-test
   correctness pass. No engine edit, threshold retuning or new engine-wide claim.
 * Corrected copy retained-byte reporting only in the untimed count binary;
@@ -759,7 +768,7 @@
 * **Bench completed:** 24 cases, 11 alternating baseline/candidate pairs on Ryzen
   5 3600, MSVC C++17 `/O2 /MT`, no overlapping compiler load. Integer AHashMap hit
   8.76 -> 22.67 ns (2.59x slower), churn 2.64x slower; numeric hash-container live
-  allocations +50–57%. UTF-32 String-key lookup at 128 characters 182.54 ->
+  allocations +50â€“57%. UTF-32 String-key lookup at 128 characters 182.54 ->
   111.56 ns; 64 KiB byte hash 19.74 -> 2.29 us. This is a microbenchmark, not a
   frame-time result. [Full conditions, p50/p95 and memory](/project/core-template-benchmarks.md).
 * **Correctness:** isolated production editor build passes. Fixed duplicate
@@ -1265,8 +1274,8 @@
   bench show the counts.
 * **Validated**: new exact-count fixture (`statistics.tscn`) on Vulkan/D3D12,
   all large_world suites, dense-forest A/B, valley day/night and standard smoke.
-* **Finding**: CLOD draws 17k–95k triangles in the valley while the frame
-  submits 1.3–6.5 M primitives, mostly full-detail MultiMesh vegetation.
+* **Finding**: CLOD draws 17kâ€“95k triangles in the valley while the frame
+  submits 1.3â€“6.5 M primitives, mostly full-detail MultiMesh vegetation.
 
 ## 2026-11-06 (skip GPU culling for fully visible MultiMeshes)
 
@@ -1274,22 +1283,22 @@
   skip their three culling dispatches; never removes geometry.
 * **Validated**: large_world suites and dense-forest A/B (new fully visible view:
   identical pixels, no culling dispatch) on Vulkan/D3D12. Valley bench: culling
-  CPU overhead 0.1–0.18 ms lower where 112 of 172 patches were fully inside; no
+  CPU overhead 0.1â€“0.18 ms lower where 112 of 172 patches were fully inside; no
   change in a view without such patches (noise about 0.1 ms).
 
 ## 2026-11-06 (CLOD multi-draw submission and valley benchmark)
 
 * **Measured first**: new `devtools/test/forest_bench.ps1` (three fixed valley
   views, four modes, two alternating rounds of 240 frames). Resident CLOD added
-  +0.17–0.31 ms render-thread CPU p50 over culling alone because it recorded one
+  +0.17â€“0.31 ms render-thread CPU p50 over culling alone because it recorded one
   indirect call per group record.
 * **Implemented**: internal `RD::SUPPORTS_MULTI_DRAW_INDIRECT` (Vulkan feature
   bit, D3D12 true, Metal false); CLOD submits each surface's records in one call,
   with the per-record loop as fallback.
-* **Validated**: CLOD overhead now +0.02–0.06 ms on Vulkan and D3D12, GPU time
+* **Validated**: CLOD overhead now +0.02â€“0.06 ms on Vulkan and D3D12, GPU time
   unchanged; large_world suites, dense-forest pixel A/B, valley day/night and
-  standard PhysX/PT/DDGI smoke pass. Also measured: GPU culling saves 0.17–0.36 ms
-  GPU but costs up to 0.29 ms CPU; HZB costs 0.03–0.13 ms GPU and saves nothing
+  standard PhysX/PT/DDGI smoke pass. Also measured: GPU culling saves 0.17â€“0.36 ms
+  GPU but costs up to 0.29 ms CPU; HZB costs 0.03â€“0.13 ms GPU and saves nothing
   in this scene.
 
 ## 2026-11-06 (visual valley smoke tests)

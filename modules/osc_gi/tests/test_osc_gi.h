@@ -33,6 +33,7 @@
 #include "../cache/cache_block_pool.h"
 #include "../core/osc_gi_settings.h"
 #include "../core/radiance_hemisphere.h"
+#include "../geometry/mesh_surface_data.h"
 #include "../geometry/surface_islands.h"
 
 #include "core/math/random_pcg.h"
@@ -285,6 +286,10 @@ static void _check_round_trip(const Vector<Vector3> &p_positions, const Vector<i
 			const Vector3 p = _surface_point(p_positions, p_indices, t, w);
 			const Vector3 q = _surface_point(p_positions, p_indices, back_triangle, back_w);
 			CHECK(p.distance_to(q) < tolerance);
+			// Exact lookup: a point well inside its triangle finds that triangle.
+			if (MIN(w.x, MIN(w.y, w.z)) > 0.01f) {
+				CHECK(back_triangle == t);
+			}
 		}
 	}
 }
@@ -415,6 +420,103 @@ TEST_CASE("[OSCGI] Builder rejects bad input") {
 	const uint64_t h = OSCGISurfaceIslandBuilder::hash_geometry(positions, Vector<int>());
 	positions.write[2].y = 2.0f;
 	CHECK(OSCGISurfaceIslandBuilder::hash_geometry(positions, Vector<int>()) != h);
+}
+
+TEST_CASE("[OSCGI] Lookup memory follows triangles, not area") {
+	// A 100 m square of two triangles at 5 cm entries: a dense grid at the
+	// paper's resolution would need 8000 x 8000 cells per island.
+	Vector<Vector3> positions;
+	Vector<int> indices;
+	_add_quad(positions, indices, Vector3(), Vector3(0, 0, 100.0f), Vector3(100.0f, 0, 0));
+	OSCGIIslandBuildParams params;
+	params.texel_size = 0.05f;
+	OSCGISurfaceIslands islands;
+	REQUIRE(OSCGISurfaceIslandBuilder::build(positions, indices, params, islands) == OK);
+	CHECK(islands.get_memory_bytes() < 64 * 1024);
+	for (const OSCGISurfaceIslands::Island &island : islands.islands) {
+		// One 100 m triangle cannot be split: its island starts at a coarser
+		// mip, where it fits the key's block coordinates.
+		CHECK(island.min_mip > 0);
+		const Vector2i finest = island.get_size_entries_at_mip(island.min_mip);
+		CHECK(finest.x <= int(params.max_island_entries));
+		CHECK(finest.y <= int(params.max_island_entries));
+	}
+	_check_round_trip(positions, indices, islands);
+}
+
+TEST_CASE("[OSCGI] Slivers and tiny triangles are found exactly") {
+	// A fan of 200 thin triangles in a 1 m disk, at 1 m entries: many
+	// triangles per entry, the case of the paper's figures 4 and 5.
+	Vector<Vector3> positions;
+	Vector<int> indices;
+	positions.push_back(Vector3());
+	const int segments = 200;
+	for (int i = 0; i <= segments; i++) {
+		const float a = float(Math::TAU) * i / segments;
+		positions.push_back(Vector3(Math::cos(a), 0, Math::sin(a)));
+	}
+	for (int i = 0; i < segments; i++) {
+		indices.push_back(0);
+		indices.push_back(i + 2);
+		indices.push_back(i + 1);
+	}
+	OSCGIIslandBuildParams params;
+	params.texel_size = 1.0f;
+	OSCGISurfaceIslands islands;
+	REQUIRE(OSCGISurfaceIslandBuilder::build(positions, indices, params, islands) == OK);
+	CHECK(islands.islands.size() == 1);
+	CHECK(islands.overlapping_cell_count == 0);
+	CHECK(islands.islands[0].cells_per_entry == doctest::Approx(4.0f)); // Finest: triangles are smaller than cells.
+	_check_round_trip(positions, indices, islands);
+}
+
+// --- Mesh buffers ----------------------------------------------------------
+
+TEST_CASE("[OSCGI] Positions decode from float and compressed vertex buffers") {
+	const AABB aabb(Vector3(-1, 0, 2), Vector3(2, 4, 8));
+	Vector<uint8_t> plain;
+	const float floats[6] = { 1.0f, 2.0f, 3.0f, -1.0f, 0.5f, 9.0f };
+	plain.resize(sizeof(floats));
+	memcpy(plain.ptrw(), floats, sizeof(floats));
+	Vector<Vector3> out;
+	REQUIRE(OSCGIMeshSurfaceData::decode_positions(plain, 2, 0, aabb, out) == OK);
+	CHECK(out[0] == Vector3(1, 2, 3));
+	CHECK(out[1] == Vector3(-1, 0.5f, 9));
+
+	// Compressed: xyz unorm16 relative to the AABB, w packs the normal.
+	Vector<uint8_t> packed;
+	const uint16_t shorts[8] = { 0, 0, 0, 1234, 65535, 32768, 65535, 0 };
+	packed.resize(sizeof(shorts));
+	memcpy(packed.ptrw(), shorts, sizeof(shorts));
+	REQUIRE(OSCGIMeshSurfaceData::decode_positions(packed, 2, RSE::ARRAY_FLAG_COMPRESS_ATTRIBUTES, aabb, out) == OK);
+	CHECK(out[0].distance_to(aabb.position) < 1e-5f);
+	CHECK(out[1].distance_to(Vector3(1, 2.00003f, 10)) < 1e-3f);
+
+	ERR_PRINT_OFF;
+	CHECK(OSCGIMeshSurfaceData::decode_positions(plain, 3, 0, aabb, out) == ERR_INVALID_DATA); // Too short.
+	CHECK(OSCGIMeshSurfaceData::decode_positions(plain, 1, RSE::ARRAY_FLAG_USE_2D_VERTICES, aabb, out) == ERR_UNAVAILABLE);
+	ERR_PRINT_ON;
+}
+
+TEST_CASE("[OSCGI] Indices decode at 16 and 32 bits") {
+	Vector<uint8_t> narrow;
+	const uint16_t n[4] = { 0, 1, 2, 0 }; // Three indices, padded to 8 bytes.
+	narrow.resize(sizeof(n));
+	memcpy(narrow.ptrw(), n, sizeof(n));
+	Vector<int> out;
+	REQUIRE(OSCGIMeshSurfaceData::decode_indices(narrow, 3, out) == OK);
+	CHECK(out.size() == 3);
+	CHECK(out[2] == 2);
+
+	Vector<uint8_t> wide;
+	const uint32_t w[3] = { 70000, 1, 65536 };
+	wide.resize(sizeof(w));
+	memcpy(wide.ptrw(), w, sizeof(w));
+	REQUIRE(OSCGIMeshSurfaceData::decode_indices(wide, 3, out) == OK);
+	CHECK(out[0] == 70000);
+	CHECK(out[2] == 65536);
+	REQUIRE(OSCGIMeshSurfaceData::decode_indices(Vector<uint8_t>(), 0, out) == OK);
+	CHECK(out.is_empty());
 }
 
 // --- Settings ------------------------------------------------------------

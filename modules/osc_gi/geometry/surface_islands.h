@@ -65,7 +65,7 @@
 struct OSCGISurfaceIslands {
 	// Bump when the layout or the algorithm changes, so serialized islands
 	// built by an older version are rebuilt instead of misread.
-	static constexpr uint32_t FORMAT_VERSION = 1;
+	static constexpr uint32_t FORMAT_VERSION = 2; // 2: per-cell triangle lists.
 
 	struct Island {
 		// Projection frame in object space: island coordinate (x, y) is the
@@ -77,14 +77,23 @@ struct OSCGISurfaceIslands {
 		Vector3 axis_normal;
 
 		Vector2i size_entries; // Mip 0 extent, at least 1 x 1.
+		// Finest mip level cache entries may use on this island. Above 0 only
+		// for islands wider than max_island_entries, which happens when one
+		// triangle alone is that large: the island then starts at the level
+		// where it fits the cache key's block coordinates.
+		uint32_t min_mip = 0;
 		uint32_t first_triangle = 0; // Into island_triangles.
 		uint32_t triangle_count = 0;
 
-		// Triangle ID grid: TRIANGLE_CELLS_PER_ENTRY_SIDE cells per mip 0
-		// entry side, each naming the triangle covering it (decoupled
-		// triangle IDs, paper section 3.1.1).
+		// Triangle lookup grid: each cell lists the triangles whose bounds
+		// touch it, so cache space maps back to the exact triangle at any cell
+		// size (the paper's decoupled triangle IDs at mip bias -2 approximate
+		// this with one ID per cell). The cell size follows the triangle size,
+		// between 4 cells per entry side (the paper's resolution) and one cell
+		// per 64 entries, so memory grows with triangles, not with area.
+		float cells_per_entry = 4.0;
 		Vector2i cell_grid_size;
-		uint32_t first_cell = 0; // Into triangle_cells.
+		uint32_t first_cell = 0; // Into cell_offsets (cell_count + 1 entries per island).
 
 		Vector2i get_size_entries_at_mip(uint32_t p_mip) const {
 			return Vector2i(MAX(1, (size_entries.x + (1 << p_mip) - 1) >> p_mip), MAX(1, (size_entries.y + (1 << p_mip) - 1) >> p_mip));
@@ -96,13 +105,15 @@ struct OSCGISurfaceIslands {
 	LocalVector<uint32_t> triangle_island; // Per source triangle; OSCGI::INVALID_ISLAND when rejected.
 	LocalVector<Vector2> triangle_coords; // Three per source triangle, in island coordinates.
 	LocalVector<uint32_t> island_triangles; // Source triangle indices, grouped by island.
-	LocalVector<uint32_t> triangle_cells; // Per island grid cell; OSCGI::INVALID_TRIANGLE when empty.
+	LocalVector<uint32_t> cell_offsets; // Per island: start of each cell's list in cell_triangles, plus the end.
+	LocalVector<uint32_t> cell_triangles; // Source triangle indices per cell.
 
 	uint32_t rejected_triangle_count = 0; // Degenerate (no area) triangles.
-	uint32_t overlapping_cell_count = 0; // Cells two triangles of one island claimed (should be 0).
+	uint32_t overlapping_cell_count = 0; // Cell centers inside two triangles of one island (folds; should be 0).
 	uint64_t source_hash = 0; // Of the positions and indices it was built from.
 
 	bool is_empty() const { return islands.is_empty(); }
+	uint64_t get_memory_bytes() const;
 };
 
 struct OSCGIIslandBuildParams {
@@ -127,6 +138,8 @@ struct OSCGIIslandBuildParams {
 };
 
 class OSCGISurfaceIslandBuilder {
+	static void _build_cell_lists(OSCGISurfaceIslands &r_islands, OSCGISurfaceIslands::Island &r_island);
+
 public:
 	// Builds the islands of one surface given as a triangle list.
 	// p_indices may be empty for non-indexed geometry. Fails with
@@ -144,11 +157,12 @@ namespace OSCGISurfaceMapping {
 // its three corners) lies in its island. False for rejected triangles.
 bool triangle_to_island(const OSCGISurfaceIslands &p_islands, uint32_t p_triangle, const Vector3 &p_barycentric, uint32_t &r_island, Vector2 &r_coord);
 
-// Cache to geometry: the triangle and barycentric weights at an island
-// coordinate, through the triangle ID grid. Cells no triangle claimed take
-// the nearest claimed cell within one cell; the weights are clamped into
-// the triangle, so the point is always on the surface (never a ray origin
-// inside geometry). False when no triangle is near.
+// Cache to geometry: the triangle containing an island coordinate, with
+// barycentric weights, from the lookup grid. A point in no triangle (gaps,
+// the island margin) takes the nearest triangle of its cell and the cells
+// around it, with the weights clamped into it, so the point is always on
+// the surface (never a ray origin inside geometry). False when no triangle
+// is near.
 bool island_to_triangle(const OSCGISurfaceIslands &p_islands, uint32_t p_island, const Vector2 &p_coord, uint32_t &r_triangle, Vector3 &r_barycentric);
 
 // Barycentric weights of a 2D point in a 2D triangle, unclamped. False for

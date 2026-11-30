@@ -34,6 +34,7 @@
 
 #include "../core/osc_gi_capabilities.h"
 #include "../core/osc_gi_settings.h"
+#include "osc_gi_island_cache.h"
 
 #include "servers/rendering/renderer_rd/render_gi_provider_rd.h"
 #include "servers/rendering/renderer_rd/storage_rd/render_buffer_custom_data_rd.h"
@@ -72,19 +73,36 @@ public:
 
 	static constexpr const char *VIEW_DATA_NAME = "osc_gi";
 
+	// Visible instances looked at per frame to request their islands. A
+	// rotating window, so a scene of 100k instances costs the same per frame
+	// as one of 4k; a new mesh is found within a few frames.
+	static constexpr uint32_t INSTANCES_SCANNED_PER_FRAME = 4096;
+	static constexpr uint32_t STATISTICS_LOG_INTERVAL_FRAMES = 120;
+	// Frames without any OSC-GI view before the island cache is cleared.
+	static constexpr uint32_t RELEASE_AFTER_FRAMES = 60;
+
 private:
 	OSCGICapabilities capabilities;
 	bool capabilities_known = false;
 	Statistics statistics;
 
+	OSCGIIslandCache island_cache;
+	uint32_t frame = 0;
+	uint32_t last_cache_update_frame = UINT32_MAX;
+	uint32_t scan_cursor = 0;
+	uint32_t last_logged_ready = UINT32_MAX;
+	uint32_t last_enabled_frame = 0;
+
 	bool _is_enabled_for(const RenderDataRD *p_render_data);
 	void _free_view(RenderSceneBuffersRD *p_render_buffers);
+	void _request_visible_islands(const RenderDataRD *p_render_data);
 
 public:
 	virtual bool begin_view(RenderDataRD *p_render_data) override;
 	virtual void process_view(RenderDataRD *p_render_data, const RID *p_normal_roughness_slices) override;
 
 	const Statistics &get_statistics() const { return statistics; }
+	const OSCGIIslandCache &get_island_cache() const { return island_cache; }
 };
 
 #endif // RD_ENABLED

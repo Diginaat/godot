@@ -267,6 +267,13 @@ Error OSCGISurfaceIslandBuilder::build(const Vector<Vector3> &p_positions, const
 		// The small tolerance keeps float error from adding an entry (1 m at
 		// 0.1 m per entry is 10 entries, not 10.0000005).
 		island.size_entries = Vector2i(MAX(1, int(Math::ceil(extent_entries.x - 1e-3f)) + 1), MAX(1, int(Math::ceil(extent_entries.y - 1e-3f)) + 1));
+		while (island.min_mip + 1 < OSCGI::MAX_MIP_LEVELS) {
+			const Vector2i at_mip = island.get_size_entries_at_mip(island.min_mip);
+			if (uint32_t(MAX(at_mip.x, at_mip.y)) <= p_params.max_island_entries) {
+				break;
+			}
+			island.min_mip++;
+		}
 		island.origin = island.axis_u * origin_2d.x + island.axis_v * origin_2d.y;
 		for (uint32_t i = 0; i < island.triangle_count; i++) {
 			const uint32_t t = r_islands.island_triangles[island.first_triangle + i];
@@ -275,82 +282,106 @@ Error OSCGISurfaceIslandBuilder::build(const Vector<Vector3> &p_positions, const
 			}
 		}
 
-		// Triangle ID grid. A cell takes the triangle covering its center;
-		// then every triangle claims the cells of its corners, centroid and
-		// edge midpoints if still empty, so slivers and triangles smaller
-		// than a cell are never lost (paper figure 5: missing triangle IDs
-		// put ray origins inside geometry).
-		const int cells_per_entry = int(OSCGI::TRIANGLE_CELLS_PER_ENTRY_SIDE);
-		island.cell_grid_size = island.size_entries * cells_per_entry;
-		island.first_cell = r_islands.triangle_cells.size();
-		const uint32_t cell_count = uint32_t(island.cell_grid_size.x * island.cell_grid_size.y);
-		r_islands.triangle_cells.resize(island.first_cell + cell_count);
-		uint32_t *cells = r_islands.triangle_cells.ptr() + island.first_cell;
-		for (uint32_t c = 0; c < cell_count; c++) {
-			cells[c] = OSCGI::INVALID_TRIANGLE;
-		}
-		const float cells_per_unit = float(cells_per_entry);
-		for (uint32_t i = 0; i < island.triangle_count; i++) {
-			const uint32_t t = r_islands.island_triangles[island.first_triangle + i];
-			const Vector2 a = r_islands.triangle_coords[t * 3 + 0] * cells_per_unit;
-			const Vector2 b = r_islands.triangle_coords[t * 3 + 1] * cells_per_unit;
-			const Vector2 c = r_islands.triangle_coords[t * 3 + 2] * cells_per_unit;
-			const Vector2 lo = a.min(b).min(c);
-			const Vector2 hi = a.max(b).max(c);
-			const int x0 = CLAMP(int(Math::floor(lo.x)), 0, island.cell_grid_size.x - 1);
-			const int y0 = CLAMP(int(Math::floor(lo.y)), 0, island.cell_grid_size.y - 1);
-			const int x1 = CLAMP(int(Math::floor(hi.x)), 0, island.cell_grid_size.x - 1);
-			const int y1 = CLAMP(int(Math::floor(hi.y)), 0, island.cell_grid_size.y - 1);
-			for (int y = y0; y <= y1; y++) {
-				for (int x = x0; x <= x1; x++) {
-					Vector3 w;
-					if (!OSCGISurfaceMapping::barycentric_2d(Vector2(x + 0.5f, y + 0.5f), a, b, c, w)) {
-						continue;
-					}
-					if (w.x < -1e-5f || w.y < -1e-5f || w.z < -1e-5f) {
-						continue;
-					}
-					uint32_t &cell = cells[y * island.cell_grid_size.x + x];
-					if (cell == OSCGI::INVALID_TRIANGLE) {
-						cell = t;
-						continue;
-					}
-					// A center on an edge shared by two triangles is claimed by
-					// both; that is expected. A center strictly inside two
-					// triangles of one island is a fold the normal cone did not
-					// prevent. The first triangle keeps the cell either way.
-					const float interior = 1e-3f;
-					if (cell == t || w.x <= interior || w.y <= interior || w.z <= interior) {
-						continue;
-					}
-					const Vector2 *other = r_islands.triangle_coords.ptr() + cell * 3;
-					Vector3 w_other;
-					if (OSCGISurfaceMapping::barycentric_2d(Vector2(x + 0.5f, y + 0.5f), other[0] * cells_per_unit, other[1] * cells_per_unit, other[2] * cells_per_unit, w_other) && w_other.x > interior && w_other.y > interior && w_other.z > interior) {
-						r_islands.overlapping_cell_count++;
-					}
-				}
-			}
-		}
-		for (uint32_t i = 0; i < island.triangle_count; i++) {
-			const uint32_t t = r_islands.island_triangles[island.first_triangle + i];
-			const Vector2 a = r_islands.triangle_coords[t * 3 + 0] * cells_per_unit;
-			const Vector2 b = r_islands.triangle_coords[t * 3 + 1] * cells_per_unit;
-			const Vector2 c = r_islands.triangle_coords[t * 3 + 2] * cells_per_unit;
-			const Vector2 points[7] = { a, b, c, (a + b + c) / 3.0f, (a + b) * 0.5f, (b + c) * 0.5f, (c + a) * 0.5f };
-			for (const Vector2 &p : points) {
-				const int x = CLAMP(int(Math::floor(p.x)), 0, island.cell_grid_size.x - 1);
-				const int y = CLAMP(int(Math::floor(p.y)), 0, island.cell_grid_size.y - 1);
-				uint32_t &cell = cells[y * island.cell_grid_size.x + x];
-				if (cell == OSCGI::INVALID_TRIANGLE) {
-					cell = t;
-				}
-			}
-		}
-
+		_build_cell_lists(r_islands, island);
 		r_islands.islands.push_back(island);
 	}
 
 	return OK;
+}
+
+void OSCGISurfaceIslandBuilder::_build_cell_lists(OSCGISurfaceIslands &r_islands, OSCGISurfaceIslands::Island &r_island) {
+	// Cell size. The lists make the lookup exact at any cell size; the size
+	// only trades lookup cost against memory. Aim at about two triangles per
+	// cell: cell area near the island's mean triangle area, never finer than
+	// the paper's triangle ID resolution (mip bias -2: 4 cells per entry
+	// side) and never coarser than 64 entries. A dense grid at a fixed
+	// resolution would grow with surface area instead (a 100 m terrain at
+	// 5 cm entries: 64M cells).
+	double triangle_area = 0.0; // In entries squared.
+	for (uint32_t i = 0; i < r_island.triangle_count; i++) {
+		const Vector2 *c = r_islands.triangle_coords.ptr() + r_islands.island_triangles[r_island.first_triangle + i] * 3;
+		triangle_area += 0.5 * Math::abs(double((c[1] - c[0]).cross(c[2] - c[0])));
+	}
+	const double mean_area = triangle_area / MAX(r_island.triangle_count, 1u);
+	const float finest = float(OSCGI::TRIANGLE_CELLS_PER_ENTRY_SIDE);
+	r_island.cells_per_entry = CLAMP(float(1.0 / Math::sqrt(MAX(mean_area, 1e-12))), 1.0f / 64.0f, finest);
+	r_island.cell_grid_size = Vector2i(MAX(1, int(Math::ceil(r_island.size_entries.x * r_island.cells_per_entry))), MAX(1, int(Math::ceil(r_island.size_entries.y * r_island.cells_per_entry))));
+	const uint32_t cell_count = uint32_t(r_island.cell_grid_size.x * r_island.cell_grid_size.y);
+
+	auto cell_range = [&](uint32_t p_triangle, Vector2i &r_lo, Vector2i &r_hi) {
+		const Vector2 *c = r_islands.triangle_coords.ptr() + p_triangle * 3;
+		const Vector2 lo = c[0].min(c[1]).min(c[2]) * r_island.cells_per_entry;
+		const Vector2 hi = c[0].max(c[1]).max(c[2]) * r_island.cells_per_entry;
+		r_lo = Vector2i(CLAMP(int(Math::floor(lo.x)), 0, r_island.cell_grid_size.x - 1), CLAMP(int(Math::floor(lo.y)), 0, r_island.cell_grid_size.y - 1));
+		r_hi = Vector2i(CLAMP(int(Math::floor(hi.x)), 0, r_island.cell_grid_size.x - 1), CLAMP(int(Math::floor(hi.y)), 0, r_island.cell_grid_size.y - 1));
+	};
+
+	// Two passes over the triangles' bounding boxes (conservative: a list
+	// may hold a triangle that misses the cell, never miss one that
+	// touches it): count per cell, prefix sum, fill.
+	r_island.first_cell = r_islands.cell_offsets.size();
+	r_islands.cell_offsets.resize(r_island.first_cell + cell_count + 1);
+	uint32_t *offsets = r_islands.cell_offsets.ptr() + r_island.first_cell;
+	for (uint32_t c = 0; c <= cell_count; c++) {
+		offsets[c] = 0;
+	}
+	for (uint32_t i = 0; i < r_island.triangle_count; i++) {
+		Vector2i lo;
+		Vector2i hi;
+		cell_range(r_islands.island_triangles[r_island.first_triangle + i], lo, hi);
+		for (int y = lo.y; y <= hi.y; y++) {
+			for (int x = lo.x; x <= hi.x; x++) {
+				offsets[y * r_island.cell_grid_size.x + x + 1]++;
+			}
+		}
+	}
+	const uint32_t list_start = r_islands.cell_triangles.size();
+	offsets[0] = list_start;
+	for (uint32_t c = 0; c < cell_count; c++) {
+		offsets[c + 1] += offsets[c];
+	}
+	r_islands.cell_triangles.resize(offsets[cell_count]);
+	LocalVector<uint32_t> fill;
+	fill.resize(cell_count);
+	for (uint32_t c = 0; c < cell_count; c++) {
+		fill[c] = offsets[c];
+	}
+	for (uint32_t i = 0; i < r_island.triangle_count; i++) {
+		const uint32_t t = r_islands.island_triangles[r_island.first_triangle + i];
+		Vector2i lo;
+		Vector2i hi;
+		cell_range(t, lo, hi);
+		for (int y = lo.y; y <= hi.y; y++) {
+			for (int x = lo.x; x <= hi.x; x++) {
+				r_islands.cell_triangles[fill[y * r_island.cell_grid_size.x + x]++] = t;
+			}
+		}
+	}
+
+	// Folds: a cell center strictly inside two triangles of one island (the
+	// normal cone did not prevent it). Centers on a shared edge do not count.
+	const float interior = 1e-3f;
+	for (int y = 0; y < r_island.cell_grid_size.y; y++) {
+		for (int x = 0; x < r_island.cell_grid_size.x; x++) {
+			const uint32_t c = uint32_t(y * r_island.cell_grid_size.x + x);
+			const Vector2 center = Vector2(x + 0.5f, y + 0.5f) / r_island.cells_per_entry;
+			uint32_t inside = 0;
+			for (uint32_t k = offsets[c]; k < offsets[c + 1]; k++) {
+				const Vector2 *tc = r_islands.triangle_coords.ptr() + r_islands.cell_triangles[k] * 3;
+				Vector3 w;
+				if (OSCGISurfaceMapping::barycentric_2d(center, tc[0], tc[1], tc[2], w) && w.x > interior && w.y > interior && w.z > interior) {
+					inside++;
+				}
+			}
+			if (inside > 1) {
+				r_islands.overlapping_cell_count++;
+			}
+		}
+	}
+}
+
+uint64_t OSCGISurfaceIslands::get_memory_bytes() const {
+	return uint64_t(islands.size()) * sizeof(Island) + uint64_t(triangle_island.size()) * sizeof(uint32_t) + uint64_t(triangle_coords.size()) * sizeof(Vector2) + uint64_t(island_triangles.size()) * sizeof(uint32_t) + uint64_t(cell_offsets.size()) * sizeof(uint32_t) + uint64_t(cell_triangles.size()) * sizeof(uint32_t);
 }
 
 bool OSCGISurfaceMapping::barycentric_2d(const Vector2 &p_point, const Vector2 &p_a, const Vector2 &p_b, const Vector2 &p_c, Vector3 &r_barycentric) {
@@ -383,50 +414,57 @@ bool OSCGISurfaceMapping::triangle_to_island(const OSCGISurfaceIslands &p_island
 bool OSCGISurfaceMapping::island_to_triangle(const OSCGISurfaceIslands &p_islands, uint32_t p_island, const Vector2 &p_coord, uint32_t &r_triangle, Vector3 &r_barycentric) {
 	ERR_FAIL_UNSIGNED_INDEX_V(p_island, p_islands.islands.size(), false);
 	const OSCGISurfaceIslands::Island &island = p_islands.islands[p_island];
-	const uint32_t *cells = p_islands.triangle_cells.ptr() + island.first_cell;
-	const Vector2 cell_coord = p_coord * float(OSCGI::TRIANGLE_CELLS_PER_ENTRY_SIDE);
+	const uint32_t *offsets = p_islands.cell_offsets.ptr() + island.first_cell;
+	const Vector2 cell_coord = p_coord * island.cells_per_entry;
 	const int cx = CLAMP(int(Math::floor(cell_coord.x)), 0, island.cell_grid_size.x - 1);
 	const int cy = CLAMP(int(Math::floor(cell_coord.y)), 0, island.cell_grid_size.y - 1);
 
-	uint32_t triangle = cells[cy * island.cell_grid_size.x + cx];
-	if (triangle == OSCGI::INVALID_TRIANGLE) {
-		// Nearest claimed neighbor cell (by center distance).
-		float best = float(Math::INF);
-		for (int dy = -1; dy <= 1; dy++) {
-			for (int dx = -1; dx <= 1; dx++) {
-				const int x = cx + dx;
-				const int y = cy + dy;
+	// The triangle containing the point, from this cell's list. Outside all
+	// of them (a gap, or the island margin): the nearest one over this cell
+	// and its neighbors, measured by how far the weights fall below zero.
+	uint32_t best_triangle = OSCGI::INVALID_TRIANGLE;
+	Vector3 best_weights;
+	float best_violation = float(Math::INF);
+	for (int ring = 0; ring <= 1 && best_violation > 0.0f; ring++) {
+		for (int y = cy - ring; y <= cy + ring; y++) {
+			for (int x = cx - ring; x <= cx + ring; x++) {
 				if (x < 0 || y < 0 || x >= island.cell_grid_size.x || y >= island.cell_grid_size.y) {
 					continue;
 				}
-				const uint32_t candidate = cells[y * island.cell_grid_size.x + x];
-				if (candidate == OSCGI::INVALID_TRIANGLE) {
-					continue;
+				if (ring > 0 && x != cx - ring && x != cx + ring && y != cy - ring && y != cy + ring) {
+					continue; // Inner cells were searched in the previous ring.
 				}
-				const float distance = cell_coord.distance_squared_to(Vector2(x + 0.5f, y + 0.5f));
-				if (distance < best) {
-					best = distance;
-					triangle = candidate;
+				const uint32_t c = uint32_t(y * island.cell_grid_size.x + x);
+				for (uint32_t k = offsets[c]; k < offsets[c + 1]; k++) {
+					const uint32_t t = p_islands.cell_triangles[k];
+					const Vector2 *tc = p_islands.triangle_coords.ptr() + t * 3;
+					Vector3 w;
+					if (!barycentric_2d(p_coord, tc[0], tc[1], tc[2], w)) {
+						continue;
+					}
+					const float violation = MAX(0.0f, -w.x) + MAX(0.0f, -w.y) + MAX(0.0f, -w.z);
+					if (violation < best_violation) {
+						best_violation = violation;
+						best_triangle = t;
+						best_weights = w;
+						if (violation == 0.0f) {
+							break;
+						}
+					}
 				}
 			}
 		}
-		if (triangle == OSCGI::INVALID_TRIANGLE) {
-			return false;
-		}
 	}
-
-	const Vector2 *coords = p_islands.triangle_coords.ptr() + triangle * 3;
-	Vector3 w;
-	if (!barycentric_2d(p_coord, coords[0], coords[1], coords[2], w)) {
+	if (best_triangle == OSCGI::INVALID_TRIANGLE) {
 		return false;
 	}
 	// Clamp into the triangle: the point the caller gets is always on it.
-	w = Vector3(MAX(w.x, 0.0f), MAX(w.y, 0.0f), MAX(w.z, 0.0f));
+	Vector3 w = Vector3(MAX(best_weights.x, 0.0f), MAX(best_weights.y, 0.0f), MAX(best_weights.z, 0.0f));
 	const float sum = w.x + w.y + w.z;
 	if (!(sum > 1e-12f)) {
 		return false;
 	}
-	r_triangle = triangle;
+	r_triangle = best_triangle;
 	r_barycentric = w / sum;
 	return true;
 }

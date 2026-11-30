@@ -1,5 +1,14 @@
 # OSC-GI changelog
 
+## 2026-11-30 (Phase 2)
+
+- Exact triangle lookup with per-cell triangle lists; memory follows the
+  triangle count (D8). Islands too wide for the key start at a coarser mip
+  (D9).
+- Mesh buffer decoding and the island cache: async readback, background
+  builds, invalidation and eviction (D10).
+- 21 unit tests pass.
+
 ## 2026-11-30 (Phase 1b)
 
 - `RenderGIProviderRD`: a module GI method plugs into Forward+'s GI slot,
