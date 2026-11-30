@@ -28,7 +28,10 @@ radiance caching[^krivanek].
 Foundation only, on branch `dev-scgi`: settings and presets, capability
 check, equal-area hemisphere mapping, SH irradiance, the CPU model of the
 block allocator, and a surface island builder with decoupled triangle ID
-grids (mip bias -2), all unit tested. It renders nothing yet. Exact state:
+grids (mip bias -2), all unit tested. Phase 1b added the renderer hook (`RenderGIProviderRD`,
+asked before DDGI) and `Environment.osc_gi_enabled`; the module keeps
+per-view state where OSC-GI is on and frees it when turned off. It
+renders nothing yet. Exact state:
 [IMPLEMENTATION_STATUS.md](../../modules/osc_gi/docs/IMPLEMENTATION_STATUS.md).
 
 # How it fits

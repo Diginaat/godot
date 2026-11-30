@@ -229,6 +229,10 @@ private:
 	DDGIDebugMode ddgi_debug_mode = DDGI_DEBUG_DISABLED;
 	void _update_ddgi();
 
+	// OSC-GI (modules/osc_gi): on-surface radiance caches. Its quality is in
+	// the project settings (rendering/global_illumination/osc_gi/*).
+	bool osc_gi_enabled = false;
+
 	// Glow
 	bool glow_enabled = false;
 	Vector<float> glow_levels;
@@ -443,6 +447,9 @@ public:
 	float get_ddgi_bounce_energy() const;
 	void set_ddgi_realtime_updates(bool p_enabled);
 	bool is_ddgi_realtime_updates_enabled() const;
+
+	void set_osc_gi_enabled(bool p_enabled);
+	bool is_osc_gi_enabled() const;
 	void set_ddgi_normal_bias(float p_bias);
 	float get_ddgi_normal_bias() const;
 	void set_ddgi_view_bias(float p_bias);

@@ -343,6 +343,7 @@ public:
 	virtual void environment_set_ddgi_volume(RID p_env, bool p_node_volume, const Vector3 &p_center, const Vector3 &p_size) = 0;
 	virtual void environment_set_ddgi_bounce_energy(RID p_env, float p_energy) = 0;
 	virtual void environment_set_ddgi_realtime_updates(RID p_env, bool p_enable) = 0;
+	virtual void environment_set_osc_gi_enabled(RID p_env, bool p_enable) = 0;
 	virtual void environment_set_ddgi_baked_data(RID p_env, int p_mode, const Dictionary &p_data) = 0;
 	virtual Dictionary ddgi_get_probe_data(const Ref<RenderSceneBuffers> &p_render_buffers) = 0;
 	virtual Dictionary gpu_geometry_get_statistics(const Ref<RenderSceneBuffers> &p_render_buffers) = 0;

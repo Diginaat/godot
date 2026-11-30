@@ -32,6 +32,22 @@ integrals (`HemisphereTexelIntegrals`), now exact within 0.2%.
 - `module_osc_gi_enabled=no` must also build (the renderer hook will be
   optional): not run yet.
 
+## On/off check (Phase 1b)
+
+The DDGI test project turns OSC-GI on with `--osc=1` (project setting and
+`Environment.osc_gi_enabled`) and off again after N frames with
+`--osc_off=N`:
+
+```
+bin\godot.windows.editor.x86_64.console.exe --verbose --rendering-driver vulkan --path misc\ddgi_test_project -- --view=room --gi=ddgi --anim=0 --frames=150 --osc=1 --osc_off=60
+```
+
+Expected verbose lines, in order: `OSC-GI supported on <GPU>.`,
+`OSC-GI: view state created.`, `OSC_OFF frame=...`,
+`OSC-GI: view state freed.`; without `--osc` none of them. Result
+2026-11-30 (RTX 5070, Vulkan): as expected, frame 59, no errors from the
+engine. Smoke tests pass.
+
 ## Planned rendering tests
 
 Scenes in a test project (Phase 4 on): empty, Cornell box, thin walls

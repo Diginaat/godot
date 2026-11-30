@@ -295,7 +295,14 @@ straight.
     [kb/project/vram-shrink-after-unload.md](kb/project/vram-shrink-after-unload.md).
   - The OSC-GI module (`modules/osc_gi/`, in development) and its
     `rendering/global_illumination/osc_gi/*` entries in
-    `doc/classes/ProjectSettings.xml`. See
+    `doc/classes/ProjectSettings.xml`. Its renderer hook:
+    `RenderGIProviderRD` (`servers/rendering/renderer_rd/render_gi_provider_rd.*`),
+    asked in `RenderForwardClustered::_render_scene()` before DDGI
+    (`using_gi_provider`, `gi_provider_active_this_frame`, wherever
+    `using_ddgi` asks for GI buffers), and `Environment.osc_gi_enabled`
+    through `RenderingServer::environment_set_osc_gi_enabled()` down to
+    `RendererEnvironmentStorage`. If upstream restructures the GI slot,
+    keep the provider call next to DDGI's. See
     [modules/osc_gi/AGENTS.md](modules/osc_gi/AGENTS.md).
   - The weather module (`modules/weather/`: wind, `Weather`, profiles, effects),
     the wind in `GrassField3D`'s default material and

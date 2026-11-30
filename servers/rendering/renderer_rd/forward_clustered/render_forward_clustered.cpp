@@ -33,6 +33,7 @@
 #include "core/config/project_settings.h"
 #include "servers/rendering/renderer_rd/environment/fog.h"
 #include "servers/rendering/renderer_rd/framebuffer_cache_rd.h"
+#include "servers/rendering/renderer_rd/render_gi_provider_rd.h"
 #include "servers/rendering/renderer_rd/storage_rd/light_storage.h"
 #include "servers/rendering/renderer_rd/storage_rd/mesh_storage.h"
 #include "servers/rendering/renderer_rd/storage_rd/particles_storage.h"
@@ -2031,7 +2032,9 @@ void RenderForwardClustered::_pre_opaque_render(RenderDataRD *p_render_data, boo
 	}
 
 	if (render_gi) {
-		if (ddgi_active_this_frame) {
+		if (gi_provider_active_this_frame) {
+			RenderGIProviderRD::get_registered()->process_view(p_render_data, p_normal_roughness_slices);
+		} else if (ddgi_active_this_frame) {
 			_ddgi_process(p_render_data, p_normal_roughness_slices);
 		} else {
 			gi.process_gi(rb, p_normal_roughness_slices, p_voxel_gi_buffer_slices, p_render_data->environment, p_render_data->scene_data->view_count, p_render_data->scene_data->view_projection, p_render_data->scene_data->view_eye_offset, p_render_data->scene_data->cam_transform, *p_render_data->voxel_gi_instances);
@@ -2608,6 +2611,7 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 	bool using_sdfgi = false;
 	bool using_voxelgi = false;
 	bool using_ddgi = false;
+	bool using_gi_provider = false; // A module GI method (RenderGIProviderRD) owns this view's indirect light.
 	bool using_planar = false;
 	planar_reflection_count = 0;
 	bool reverse_cull = p_render_data->scene_data->cam_transform.basis.determinant() < 0;
@@ -2664,7 +2668,16 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 			}
 		}
 
-		if (rb_data.is_valid() && get_debug_draw_mode() != RSE::VIEWPORT_DEBUG_DRAW_UNSHADED && _ddgi_begin_frame(p_render_data)) {
+		// A module GI method (OSC-GI) goes first; it is asked every frame so it
+		// can free its per-view state when it is turned off.
+		RenderGIProviderRD *gi_provider = RenderGIProviderRD::get_registered();
+		if (gi_provider != nullptr && rb_data.is_valid() && get_debug_draw_mode() != RSE::VIEWPORT_DEBUG_DRAW_UNSHADED && gi_provider->begin_view(p_render_data)) {
+			using_gi_provider = true;
+			using_sdfgi = false;
+			using_voxelgi = false;
+		}
+
+		if (!using_gi_provider && rb_data.is_valid() && get_debug_draw_mode() != RSE::VIEWPORT_DEBUG_DRAW_UNSHADED && _ddgi_begin_frame(p_render_data)) {
 			if (using_sdfgi || using_voxelgi) {
 				WARN_PRINT_ONCE("DDGI is enabled: SDFGI and VoxelGI are skipped for views that use DDGI, so indirect light isn't counted twice.");
 			}
@@ -2715,13 +2728,13 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 	// May have changed due to the above (light buffer enlarged, as an example).
 	_update_render_base_uniform_set();
 
-	_gpu_instances_begin_view(p_render_data, using_motion_pass, using_sdfgi, using_sdfgi || using_voxelgi || using_ddgi);
+	_gpu_instances_begin_view(p_render_data, using_motion_pass, using_sdfgi, using_sdfgi || using_voxelgi || using_ddgi || using_gi_provider);
 	RID gpu_instance_commands = gpu_instances_view ? gpu_instances_view->commands_buffer : RID();
 	const GPUInstanceBindings gpu_instance_data = gpu_instances_view ? GPUInstanceBindings{ gpu_instances_view->members_buffer, gpu_instances_view->buckets_buffer, gpu_instances_view->view_buffer } : GPUInstanceBindings();
 	RID gpu_instance_ids = gpu_instances_view ? gpu_instances_view->ids_buffer : RID();
 
 	RENDER_TIMESTAMP("Fill Render List");
-	_fill_render_list(RENDER_LIST_OPAQUE, p_render_data, PASS_MODE_COLOR, using_sdfgi, using_sdfgi || using_voxelgi || using_ddgi, using_motion_pass);
+	_fill_render_list(RENDER_LIST_OPAQUE, p_render_data, PASS_MODE_COLOR, using_sdfgi, using_sdfgi || using_voxelgi || using_ddgi || using_gi_provider, using_motion_pass);
 	RENDER_TIMESTAMP("Sort Render List");
 	render_list[RENDER_LIST_OPAQUE].sort_by_key();
 	render_list[RENDER_LIST_MOTION].sort_by_key();
@@ -2765,6 +2778,7 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 					using_planar ||
 					using_sdfgi ||
 					using_ddgi ||
+					using_gi_provider ||
 					environment_get_ssao_enabled(p_render_data->environment) ||
 					using_ssil ||
 					using_sscs ||
@@ -3028,7 +3042,7 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 		const bool gpu_two_pass = gpu_instances_occlusion && gpu_instances_view->two_pass;
 		RID rp_uniform_set = _setup_render_pass_uniform_set(RENDER_LIST_OPAQUE, nullptr, is_multiview, RID(), samplers, depth_prepass_uniform_buffer_index, false, multimesh_two_pass ? rb_data->multimesh_cull.phase1_ids : multimesh_visible_ids, gpu_instance_data, gpu_two_pass ? gpu_instances_view->phase1_ids_buffer : gpu_instance_ids);
 
-		bool finish_depth = using_ssao || using_ssil || using_sdfgi || using_voxelgi || using_ddgi || using_planar || ce_pre_opaque_resolved_depth || ce_post_opaque_resolved_depth;
+		bool finish_depth = using_ssao || using_ssil || using_sdfgi || using_voxelgi || using_ddgi || using_gi_provider || using_planar || ce_pre_opaque_resolved_depth || ce_post_opaque_resolved_depth;
 		RenderListParameters render_list_params(render_list[RENDER_LIST_OPAQUE].elements.ptr(), render_list[RENDER_LIST_OPAQUE].element_info.ptr(), render_list[RENDER_LIST_OPAQUE].elements.size(), reverse_cull, depth_pass_mode, 0, rb_data.is_null(), p_render_data->directional_light_soft_shadows, rp_uniform_set, get_debug_draw_mode() == RSE::VIEWPORT_DEBUG_DRAW_WIREFRAME, Vector2(), p_render_data->scene_data->lod_distance_multiplier, p_render_data->scene_data->screen_mesh_lod_threshold, p_render_data->scene_data->view_count, 0, base_specialization, !is_reflection_probe);
 		render_list_params.multimesh_cull_commands = multimesh_two_pass ? rb_data->multimesh_cull.phase1_commands : multimesh_cull_commands;
 		_set_mesh_clod_stream(render_list_params, rb_data.ptr(), clod_two_pass ? RenderBufferDataForwardClustered::MeshCLODBuffers::STREAM_PHASE1 : RenderBufferDataForwardClustered::MeshCLODBuffers::STREAM_SELECTED);
@@ -3141,8 +3155,10 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 		}
 	}
 	ddgi_active_this_frame = using_ddgi;
-	_pre_opaque_render(p_render_data, using_ssao, using_ssil, using_ssr, using_sscs, using_sdfgi || using_voxelgi || using_ddgi, normal_roughness_views, voxel_gi_views);
+	gi_provider_active_this_frame = using_gi_provider;
+	_pre_opaque_render(p_render_data, using_ssao, using_ssil, using_ssr, using_sscs, using_sdfgi || using_voxelgi || using_ddgi || using_gi_provider, normal_roughness_views, voxel_gi_views);
 	ddgi_active_this_frame = false;
+	gi_provider_active_this_frame = false;
 	if (rb_data.is_valid()) {
 		_end_geometry_statistics(rb_data.ptr());
 	}
@@ -3454,6 +3470,9 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 
 	if (using_ddgi) {
 		_ddgi_debug_draw(p_render_data);
+	}
+	if (using_gi_provider) {
+		RenderGIProviderRD::get_registered()->debug_draw_view(p_render_data);
 	}
 
 	if (rb_data.is_valid() && (using_upscaling || using_taa)) {

@@ -920,6 +920,7 @@ public:
 	FUNC4(environment_set_ddgi_volume, RID, bool, const Vector3 &, const Vector3 &)
 	FUNC2(environment_set_ddgi_bounce_energy, RID, float)
 	FUNC2(environment_set_ddgi_realtime_updates, RID, bool)
+	FUNC2(environment_set_osc_gi_enabled, RID, bool)
 	FUNC3(environment_set_ddgi_baked_data, RID, int, const Dictionary &)
 
 	FUNC3R(Ref<Image>, environment_bake_panorama, RID, bool, const Size2i &)

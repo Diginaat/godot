@@ -210,6 +210,10 @@ private:
 		// DDGI
 		DDGISettings ddgi;
 
+		// OSC-GI (modules/osc_gi): on-surface radiance caches. Read by the
+		// module's GI provider; the project settings hold its quality.
+		bool osc_gi_enabled = false;
+
 		// Adjustments
 		bool adjustments_enabled = false;
 		float adjustments_brightness = 1.0f;
@@ -378,6 +382,10 @@ public:
 	void environment_set_ddgi_baked_data(RID p_env, int p_mode, const Dictionary &p_data);
 	bool environment_get_ddgi_enabled(RID p_env) const;
 	DDGISettings environment_get_ddgi(RID p_env) const;
+
+	// OSC-GI
+	void environment_set_osc_gi_enabled(RID p_env, bool p_enable);
+	bool environment_get_osc_gi_enabled(RID p_env) const;
 
 	// Adjustment
 	void environment_set_adjustment(RID p_env, bool p_enable, float p_brightness, float p_contrast, float p_saturation, bool p_use_1d_color_correction, RID p_color_correction);

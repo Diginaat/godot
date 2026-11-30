@@ -125,6 +125,14 @@ func _apply_args() -> void:
 		ProjectSettings.set_setting("rendering/global_illumination/ddgi/gpu_time_budget_ms", float(args["budget"]))
 	if args.has("half"):
 		RenderingServer.gi_set_use_half_resolution(args["half"] == "1")
+	# --osc=1: turn OSC-GI on (project setting and environment). --osc_off=N:
+	# turn it off again after N frames (tests that its view state is freed).
+	if args.has("osc"):
+		var on: bool = args["osc"] == "1"
+		ProjectSettings.set_setting("rendering/global_illumination/osc_gi/enabled", on)
+		env.osc_gi_enabled = on
+		if on and args.has("osc_off"):
+			_osc_off_after(int(args["osc_off"]))
 	# --apply_res=0..3: DDGI apply resolution (full, 1/2, 1/4, 1/8).
 	if args.has("apply_res"):
 		ProjectSettings.set_setting("rendering/global_illumination/ddgi/apply_resolution", int(args["apply_res"]))
@@ -342,6 +350,13 @@ func _unhandled_key_input(event: InputEvent) -> void:
 # before the capture and saves the DDGIProbeData; --baked=path loads one with
 # --bake_mode=0|1|2 (dynamic, baked, baked + dynamic; default 1),
 # --bake_ls=0|1 (least-squares refinement of the bake; default 1).
+func _osc_off_after(p_frames: int) -> void:
+	for i in p_frames:
+		await get_tree().process_frame
+	env.osc_gi_enabled = false
+	print("OSC_OFF frame=%d" % Engine.get_process_frames())
+
+
 func _setup_volume() -> void:
 	if not args.has("volume"):
 		return

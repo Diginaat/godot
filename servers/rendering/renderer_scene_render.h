@@ -268,6 +268,11 @@ public:
 	void environment_set_ddgi_realtime_updates(RID p_env, bool p_enable);
 	void environment_set_ddgi_baked_data(RID p_env, int p_mode, const Dictionary &p_data);
 	bool environment_get_ddgi_enabled(RID p_env) const;
+
+	// OSC-GI (modules/osc_gi)
+	void environment_set_osc_gi_enabled(RID p_env, bool p_enable);
+	bool environment_get_osc_gi_enabled(RID p_env) const;
+
 	/// True when DDGI only samples baked probes in this environment (no ray tracing needed).
 	bool environment_get_ddgi_baked_only(RID p_env) const;
 	/// The DDGI probes of a viewport's render buffers (see DDGIProbeData), or an empty dictionary.

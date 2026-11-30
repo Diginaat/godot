@@ -32,12 +32,34 @@
 
 #include "core/osc_gi_settings.h"
 
+#ifdef RD_ENABLED
+#include "rendering/osc_gi_renderer.h"
+
+// Owned by the module; registered with Forward+ for the whole run.
+static OSCGIRenderer *osc_gi_renderer = nullptr;
+#endif
+
 void initialize_osc_gi_module(ModuleInitializationLevel p_level) {
 	if (p_level == MODULE_INITIALIZATION_LEVEL_SERVERS) {
 		// The renderer reads these settings, so they exist before it starts.
 		OSCGISettings::register_project_settings();
+#ifdef RD_ENABLED
+		// Registering costs nothing per frame while OSC-GI is off: the
+		// provider returns after one cached project setting lookup.
+		osc_gi_renderer = memnew(OSCGIRenderer);
+		RenderGIProviderRD::register_provider(osc_gi_renderer);
+#endif
 	}
 }
 
 void uninitialize_osc_gi_module(ModuleInitializationLevel p_level) {
+	if (p_level == MODULE_INITIALIZATION_LEVEL_SERVERS) {
+#ifdef RD_ENABLED
+		if (osc_gi_renderer != nullptr) {
+			RenderGIProviderRD::unregister_provider(osc_gi_renderer);
+			memdelete(osc_gi_renderer);
+			osc_gi_renderer = nullptr;
+		}
+#endif
+	}
 }

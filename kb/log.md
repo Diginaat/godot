@@ -1,5 +1,12 @@
 # Update log
 
+## 2026-11-30 (OSC-GI Phase 1b: renderer hook)
+
+* **Updated**: [OSC-GI overview](/osc-gi/overview.md): Forward+ now asks a
+  registered `RenderGIProviderRD` before DDGI; `Environment.osc_gi_enabled`
+  exists; the module keeps per-view state where OSC-GI is on and frees it
+  when turned off (checked on an RTX 5070). It still renders nothing.
+
 ## 2026-11-30 (OSC-GI foundation)
 
 * **Added**: [OSC-GI](/osc-gi/) section: [overview](/osc-gi/overview.md),

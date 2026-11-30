@@ -726,6 +726,15 @@ bool Environment::is_ddgi_realtime_updates_enabled() const {
 	return ddgi_realtime_updates;
 }
 
+void Environment::set_osc_gi_enabled(bool p_enabled) {
+	osc_gi_enabled = p_enabled;
+	RS::get_singleton()->environment_set_osc_gi_enabled(environment, osc_gi_enabled);
+}
+
+bool Environment::is_osc_gi_enabled() const {
+	return osc_gi_enabled;
+}
+
 void Environment::set_ddgi_normal_bias(float p_bias) {
 	ddgi_normal_bias = p_bias;
 	_update_ddgi();
@@ -1718,6 +1727,14 @@ void Environment::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "ddgi_probe_classification"), "set_ddgi_probe_classification", "is_ddgi_probe_classification_enabled");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "ddgi_follow_camera"), "set_ddgi_follow_camera", "is_ddgi_following_camera");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "ddgi_debug_mode", PROPERTY_HINT_ENUM, "Disabled,Indirect Light,Probe Irradiance,Probe Distance,Probe States,Probe Update Priority,Cascades"), "set_ddgi_debug_mode", "get_ddgi_debug_mode");
+
+	// OSC-GI
+
+	ClassDB::bind_method(D_METHOD("set_osc_gi_enabled", "enabled"), &Environment::set_osc_gi_enabled);
+	ClassDB::bind_method(D_METHOD("is_osc_gi_enabled"), &Environment::is_osc_gi_enabled);
+
+	ADD_GROUP("OSC GI", "osc_gi_");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "osc_gi_enabled"), "set_osc_gi_enabled", "is_osc_gi_enabled");
 
 	// Glow
 

@@ -724,6 +724,7 @@ public:
 	virtual void environment_set_ddgi_volume(RID p_env, bool p_node_volume, const Vector3 &p_center, const Vector3 &p_size) = 0;
 	virtual void environment_set_ddgi_bounce_energy(RID p_env, float p_energy) = 0;
 	virtual void environment_set_ddgi_realtime_updates(RID p_env, bool p_enable) = 0;
+	virtual void environment_set_osc_gi_enabled(RID p_env, bool p_enable) = 0;
 	virtual void environment_set_ddgi_baked_data(RID p_env, int p_mode, const Dictionary &p_data) = 0;
 
 	virtual void environment_set_fog(RID p_env, bool p_enable, const Color &p_light_color, float p_light_energy, float p_sun_scatter, float p_density, float p_height, float p_height_density, float p_aerial_perspective, float p_sky_affect, RSE::EnvironmentFogMode p_mode = RSE::EnvironmentFogMode::ENV_FOG_MODE_EXPONENTIAL) = 0;

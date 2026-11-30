@@ -33,24 +33,29 @@ stores light arriving at the surface, not shaded color.
 | Renderer hook | `RenderForwardClustered` (**planned**): one optional provider pointer next to `_ddgi_process()` | The GI slot after the depth prepass already exists; OSC-GI fills the same ambient and reflection buffers. |
 | Environment and editor | `Environment` GI toggle like DDGI's, editor plugin in the module (**planned**) | Same workflow as DDGI. |
 
-### Renderer hook (planned, Phase 1b)
+### Renderer hook (built, Phase 1b)
 
-`servers/rendering/renderer_rd/` gets a small abstract class, for example
-`RenderGIProviderRD`, with:
+`RenderGIProviderRD` (`servers/rendering/renderer_rd/render_gi_provider_rd.h`)
+is a small abstract class with one registered instance:
 
-- `bool begin_frame(RenderDataRD *)`: true when the provider owns this
-  frame's indirect light (so SDFGI, VoxelGI and DDGI are skipped, as
-  `_ddgi_begin_frame()` does today);
-- `void process(RenderDataRD *, const RID *normal_roughness_slices)`:
-  runs the passes and writes the ambient (rgb irradiance, a coverage) and
-  reflection buffers;
-- `void free_viewport(RenderSceneBuffersRD *)`, `debug_draw()`.
+- `bool begin_view(RenderDataRD *)`: asked per view before the prepass,
+  before DDGI. True means the provider owns the view's indirect light:
+  SDFGI, VoxelGI and DDGI are skipped, the prepass writes normals and
+  roughness (`using_gi_provider` joins `using_ddgi` wherever GI buffers
+  are needed);
+- `void process_view(RenderDataRD *, const RID *normal_roughness_slices)`:
+  in the GI slot after the prepass; writes the ambient (rgb, a coverage)
+  and reflection buffers;
+- `debug_draw_view()`: before upscaling.
 
-`RenderForwardClustered` holds at most one registered provider; the
-module registers it at servers level when `osc_gi/enabled` is set and
-`OSCGICapabilities::supports_hardware_tracing()` holds. With the module
-disabled at build time, or OSC-GI off, nothing is registered and the
-renderer runs exactly as before (no buffers, no dispatches).
+The module registers `OSCGIRenderer` at servers level (when
+`RD_ENABLED`). Per view, it checks the project setting (one cached
+lookup when off), `Environment.osc_gi_enabled` and the device
+capabilities; where on, it keeps a `ViewData` in the view's
+`RenderSceneBuffersRD` (freed with the view, or as soon as OSC-GI is
+turned off). It returns false until Phase 4 writes the GI buffers, so
+the other GI methods keep working meanwhile. With the module disabled
+at build time nothing is registered and Forward+ runs as before.
 
 ## Data model
 

@@ -1703,6 +1703,9 @@ protected:
 	// their resources (data, probes, irradiance, distance) if so.
 	bool _probe_capture_ddgi(const RenderDataRD *p_render_data, RID r_resources[4]);
 	bool ddgi_active_this_frame = false;
+	// A registered RenderGIProviderRD (module GI, OSC-GI) owns this view's GI
+	// buffers; set around _pre_opaque_render() like ddgi_active_this_frame.
+	bool gi_provider_active_this_frame = false;
 
 	// Planar reflections selected for the view being rendered (set in _render_scene()).
 	bool planar_reflections_active = false;

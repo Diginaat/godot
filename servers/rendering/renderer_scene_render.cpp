@@ -638,6 +638,14 @@ bool RendererSceneRender::environment_get_ddgi_enabled(RID p_env) const {
 	return environment_storage.environment_get_ddgi_enabled(p_env);
 }
 
+void RendererSceneRender::environment_set_osc_gi_enabled(RID p_env, bool p_enable) {
+	environment_storage.environment_set_osc_gi_enabled(p_env, p_enable);
+}
+
+bool RendererSceneRender::environment_get_osc_gi_enabled(RID p_env) const {
+	return environment_storage.environment_get_osc_gi_enabled(p_env);
+}
+
 bool RendererSceneRender::environment_get_ddgi_baked_only(RID p_env) const {
 	RendererEnvironmentStorage::DDGISettings s = environment_storage.environment_get_ddgi(p_env);
 	return s.enabled && s.bake_mode == 1 && !s.baked_data.is_empty();
