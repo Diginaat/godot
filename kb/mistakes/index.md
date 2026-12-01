@@ -68,3 +68,5 @@ What worked is in [successes](/successes/).
 * [SDK build outside the developer shell](/mistakes/sdk-build-outside-the-dev-shell.md) - build PhysX/Blast/Flow inside vcvars64 -vcvars_ver=14.44; CUDA 12.8 rejects v145
 * [The path traced reference was the mean of tonemapped noisy frames](/mistakes/averaged-tonemapped-noisy-reference.md) - 16 spp frames averaged after tonemapping were ~6% too dark; make references at 128 spp and check that more spp does not brighten them
 * [Flat-colored test scenes hid that OSC-GI's rays ignored textures and alpha](/mistakes/flat-test-scenes-hid-texture-gap.md) - all views used plain colors; a textured, alpha-scissor view went from 24.9 to 31.3 dB once hits read textures and alpha test
+* [Temporal decisions that depend on the sample they weight bias the result](/mistakes/noise-correlated-history-decisions.md) - resets, history length or guiding driven by noisy values made dark entries drift 15 to 36% bright or dip 14% dark
+* [A low-discrepancy sequence indexed by frame number for items updated every 4th frame](/mistakes/low-discrepancy-index-by-frame.md) - strided R2 creeps; index by the item's own update count

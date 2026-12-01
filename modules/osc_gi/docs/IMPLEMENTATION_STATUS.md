@@ -45,6 +45,7 @@ noisy, nearest-entry resolve, no spatial filter yet. See the table.
 | Foliage policy (D17, off by default); `world_space_fallback` wired | Built (Phase 8) | `osc_foliage()` | BENCHMARKS.md |
 | All settings wired: diffuse, emissive lighting, filter radius, invalidation sensitivity, adaptive quality with a GPU time budget | Built (Phase 11) | `FrameParams::options`, `_update_adaptive_quality()` | BENCHMARKS.md (Presets) |
 | WorldEnvironment configuration warning when OSC-GI cannot run | Built (Phase 11) | `scene/3d/world_environment.cpp` | - |
+| Denoising in cache space: R2 sampling, guided rays, unbiased noise-aware history, change propagation, jittered secondary points (D18) | Built | `osc_gi_cache.glsl` (OscNoise, MODE_PRIMARY, MODE_SECONDARY) | BENCHMARKS.md (Denoising) |
 | GPU timestamps per pass; resolve and reflections in one pass | Built (Phase 9) | `OSCGICache::process()` | BENCHMARKS.md |
 | Ray hits with material textures (albedo, ORM, emission) and alpha test (D16) | Built | `osc_hit_surface()`, `osc_alpha_hit()` | BENCHMARKS.md |
 | Software tracing | Not built (D15); debug view 5 measures it | `osc_secondary_radiance()` | BENCHMARKS.md |

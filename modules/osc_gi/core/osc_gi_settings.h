@@ -93,9 +93,11 @@ public:
 		uint32_t secondary_rays = 32;
 
 		// Maximum temporal sample count: the blend weight is 1/count, capped
-		// at 1/history (paper section 3.3: 4 to 8). Glossy reflections come
-		// from the filtered SH (D12) and need no history of their own.
-		uint32_t diffuse_history = 8;
+		// at 1/history (paper section 3.3: 4 to 8). 16 here: with the noise-
+		// aware change detection (D18) real changes still reset it at once,
+		// and dark areas lit by small bright patches need the longer average
+		// to look smooth. Glossy reflections come from the filtered SH (D12).
+		uint32_t diffuse_history = 16;
 
 		// Frames an entry may go unused before its block is freed (paper: 64).
 		uint32_t cache_lifetime_frames = 64;

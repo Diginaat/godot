@@ -89,6 +89,55 @@ uint osc_update_limit(bool p_secondary) {
 	return max(uint(float(limit) * params.options.w) & ~3u, 64u);
 }
 
+// Noise-aware temporal control of an entry (as SVGF and ReLAX use a
+// pixel's temporal variance, per cache entry here). An entry keeps the
+// fast moments (mean and mean square, exponential average over about 4
+// updates) of one scalar per update (its mean luminance). From them:
+// - a change is a new value farther from the history than both the
+//   relative threshold and 3 standard deviations of the entry's own
+//   update noise: dark entries lit by a few lucky rays no longer reset
+//   their history on noise, real changes still reset it at once;
+// - the moments also widen the spatial filter of noisy entries (FILTER).
+struct OscNoise {
+	bool changed;
+	float history; // Cap of the sample count for the blend weight.
+	float mean; // New moments to store.
+	float square;
+};
+
+OscNoise osc_noise_update(float p_count, float p_mean, float p_square, float p_now, float p_history_value, float p_relative) {
+	OscNoise n;
+	bool fresh = p_count <= 0.0;
+	// sigma from the moments before this update: independent of this
+	// sample, so neither the threshold nor the history length is
+	// correlated with its noise (that would bias the blend).
+	float sigma = fresh ? 0.0 : sqrt(max(p_square - p_mean * p_mean, 0.0));
+	n.mean = fresh ? p_now : mix(p_mean, p_now, 0.25);
+	n.square = fresh ? p_now * p_now : mix(p_square, p_now * p_now, 0.25);
+	// The test compares the fast mean of the earlier updates (not this
+	// one) with the history: the decision cannot depend on this sample.
+	// Resetting on a bright outlier gave it a large blend weight while dark
+	// outliers could not trigger, so dark entries drifted bright (+15 to
+	// +30% in the texture view). A real change shows one update later. The
+	// fast mean's own noise is about 0.38 sigma (exponential weight 1/4).
+	float difference = abs(p_mean - p_history_value) * params.options.y; // invalidation_sensitivity.
+	n.changed = !fresh && params.options.y > 0.0 && difference > max(p_relative * max(p_history_value, p_mean), 3.0 * 0.38 * sigma) + 1e-4;
+	if (n.changed) {
+		n.mean = p_now;
+		n.square = p_now * p_now;
+	}
+	// The history length does not follow the entry's noise: a bright
+	// outlier raises sigma, a longer history then keeps that outlier
+	// longer, and dark entries drifted 36% bright over 900 frames. It is
+	// the preset's diffuse_history for every entry.
+	n.history = params.diffuse_history;
+	if (any(isnan(vec2(n.mean, n.square))) || any(isinf(vec2(n.mean, n.square)))) {
+		n.mean = 0.0;
+		n.square = 0.0;
+	}
+	return n;
+}
+
 // --- Scene ----------------------------------------------------------------
 
 #if defined(USES_RAYS)
@@ -166,7 +215,8 @@ layout(set = 0, binding = 11, std430) restrict coherent buffer FreeList {
 };
 
 // 0 free blocks, 1 allocation failures, 2 allocations, 3 live blocks,
-// 4 table full, 5 rays traced, 6 world grid updates, 7 world grid full.
+// 4 table full, 5 history resets (change detection), 6 world grid
+// updates, 7 world grid full.
 layout(set = 0, binding = 12, std430) restrict coherent buffer Counters {
 	uint counters[];
 };
@@ -203,8 +253,11 @@ layout(set = 0, binding = 17, std430) restrict coherent buffer EntryScratch {
 };
 #endif
 
-#if defined(MODE_PRIMARY) || defined(MODE_FILTER)
-// Per primary entry: 9 SH coefficients (rgb in xyz), as updated.
+#if defined(MODE_PRIMARY) || defined(MODE_FILTER) || defined(MODE_SECONDARY) || defined(MODE_REFLECT) || defined(MODE_GRID)
+// Per primary entry: 9 SH coefficients (rgb in xyz), as updated. The w
+// channels (secondary entries too, which have no SH): 0 and 1 the noise
+// moments (OscNoise), 2 the last update's value, 3 the sequence counter,
+// 4 to 6 a secondary entry's anchor point (its light-change test point).
 layout(set = 0, binding = 18, std430) restrict coherent buffer EntrySH {
 	vec4 entry_sh[];
 };
@@ -747,13 +800,26 @@ void main() {
 	// (rotating), and only blocks used in the last frame (visible, or hit
 	// by rays).
 	bool fresh = (meta.w & OSC_BLOCK_NEW) != 0u;
-	bool scheduled = fresh || moved || ((block + params.frame) & 3u) == 0u;
+	// Young blocks (fewer than 4 samples: just seen, or reset by a change)
+	// update every frame until they settle, so a surface the camera
+	// uncovers converges within a few frames (as ReBLUR accelerates pixels
+	// with short history); settled blocks one frame in four.
+	// (Count 0 means no sample point yet: nothing to update, no hurry.)
+	float first_count = entry_surface[block * 8u + 1u].w;
+	bool young = first_count > 0.0 && first_count < 4.0;
+	bool scheduled = fresh || moved || young || ((block + params.frame) & 3u) == 0u;
 	if (!scheduled || params.frame - meta.z > 1u) {
 		return;
 	}
 	bool secondary = (meta.w & OSC_BLOCK_SECONDARY) != 0u;
 	uint args_index = secondary ? 3u : 0u;
 	uint limit = osc_update_limit(secondary);
+	if (!fresh && !moved && !young && atomicAdd(dispatch_args[args_index], 0u) + 4u > (limit / 4u) * 3u) {
+		// The rotating refresh takes at most three quarters of the budget:
+		// when the camera moves fast, newly seen and moved blocks always
+		// get updated this frame.
+		return;
+	}
 	uint first = atomicAdd(dispatch_args[args_index], 4u);
 	if (first + 4u > limit) {
 		return; // Over budget; MODE_CLAMP trims the count, NEW stays for next frame.
@@ -903,6 +969,7 @@ void main() {
 				vec2 frac = f - base;
 				bool allocate = dist < params.camera_position.w;
 				uvec2 nearest = uvec2(clamp(floor(location.coord), vec2(0.0), vec2(location.size) - 1.0));
+				bool any_ready = false;
 				for (uint k = 0u; k < 4u; k++) {
 					uvec2 entry_coord = uvec2(clamp(base + vec2(k & 1u, k >> 1u), vec2(0.0), vec2(location.size) - 1.0));
 					uint entry_in_block;
@@ -913,6 +980,7 @@ void main() {
 					}
 					uint entry = block * 4u + entry_in_block;
 					entries[k] = entry + 1u;
+					any_ready = any_ready || entry_surface[entry * 2u + 1u].w > 0.0;
 					if (block_meta[block].z != params.frame) {
 						block_meta[block].z = params.frame;
 					}
@@ -925,6 +993,27 @@ void main() {
 					}
 				}
 				weights = frac;
+				if (!any_ready && allocate) {
+					// Just seen (camera moved or turned fast): none of its
+					// entries has light yet. Until their first update, the world
+					// grid cell here stands in, so new surfaces show smooth light
+					// at once instead of blocks of the environment's ambient.
+					// Only a settled cell whose own surface matches this one: a
+					// coarse cell can straddle a wall's edge and carry the other
+					// side's light (colored fringes on thin edges).
+					uint cell = osc_grid_find(osc_grid_key(hit.position, hit.normal), false, hit.position, hit.normal);
+					if (cell != OSC_INVALID) {
+						vec4 cell_irradiance = grid_data[cell * 3u];
+						vec3 cell_point = grid_data[cell * 3u + 1u].xyz;
+						vec3 cell_normal = grid_data[cell * 3u + 2u].xyz;
+						float cell_size = max(2.0 * params.secondary_size, dist * params.pixel_angle * OSC_GRID_MIN_PIXELS);
+						bool settled = cell_irradiance.w >= 4.0;
+						bool same_surface = dot(normalize(cell_normal), hit.normal) > 0.9 && abs(dot(hit.position - cell_point, hit.normal)) < 0.25 * cell_size;
+						if (settled && same_surface) {
+							entries = uvec4(cell | OSC_GRID_PIXEL, 0u, 0u, 0u);
+						}
+					}
+				}
 				if (params.debug_mode == 1u) {
 					debug = vec4(osc_debug_color(location.island * 977u + location.slot), 1.0);
 				} else if (params.debug_mode == 2u) {
@@ -984,20 +1073,48 @@ vec3 osc_grid_radiance(OscHit p_hit, bool p_allocate, bool p_without_emission) {
 }
 
 shared vec3 shared_light[64];
+shared uint shared_changed; // Rays of this update that met a recently changed entry.
+shared uint shared_generation; // The highest change generation those rays met.
 #if defined(MODE_SECONDARY)
 shared vec3 shared_emissive[64];
 shared vec3 shared_lit[64];
+shared float shared_anchor_lit[64];
 #endif
+
+// A secondary entry's anchor: the fixed point where its light-change test
+// runs (its sample point moves over its area, D18).
+void osc_set_anchor(uint p_entry, vec3 p_position) {
+	entry_sh[p_entry * 9u + 4u].w = p_position.x;
+	entry_sh[p_entry * 9u + 5u].w = p_position.y;
+	entry_sh[p_entry * 9u + 6u].w = p_position.z;
+}
 
 // The entry the last osc_secondary_radiance() read, or OSC_INVALID when it
 // answered from the world grid or the sky.
 uint osc_last_entry = OSC_INVALID;
+// Whether that entry's own light changed in the last 8 frames (its light
+// part or its noise-aware test reset it; the frame is in the w of its
+// emission). Updates whose rays meet enough such entries reset their own
+// history: a change reaches the entries lit by it in a few frames, from a
+// signal that is not their own noisy samples.
+bool osc_hit_changed = false;
+uint osc_hit_generation = 0u; // 2: its own light changed; 1: lit by such an entry.
+const uint OSC_CHANGE_FRAMES = 8u;
+
+// The change mark in the w of an entry's emission: the frame (high bits)
+// and the generation (2 bits). Two generations reach light that bounced
+// twice; the count runs down, so changes never circle forever.
+float osc_change_mark(uint p_generation) {
+	return uintBitsToFloat((params.frame << 2u) | p_generation);
+}
 
 // Outgoing radiance of the secondary entry a ray hit, toward the ray's
 // origin. Requests the entry when it does not exist yet (it is updated
 // from the next frame on); until then the ray returns black.
 vec3 osc_secondary_radiance(OscHit p_hit, vec3 p_direction) {
 	osc_last_entry = OSC_INVALID;
+	osc_hit_changed = false;
+	osc_hit_generation = 0u;
 	uvec2 key;
 	uint entry_in_block;
 	// Secondary entries cover at least OSC_SECONDARY_MIN_PIXELS pixels
@@ -1036,11 +1153,13 @@ vec3 osc_secondary_radiance(OscHit p_hit, vec3 p_direction) {
 		// history and the material stay.
 		entry_surface[entry * 2u] = vec4(p_hit.position, 1.0);
 		entry_surface[entry * 2u + 1u].xyz = p_hit.normal;
+		osc_set_anchor(entry, p_hit.position);
 	} else if (normal_count.w <= 0.0) {
 		// Not updated yet: give it this hit as its surface point.
 		if (point_state == 0.0) {
 			entry_surface[entry * 2u] = vec4(p_hit.position, 1.0);
 			entry_surface[entry * 2u + 1u] = vec4(p_hit.normal, 0.0);
+			osc_set_anchor(entry, p_hit.position);
 			// The material's mean over the entry (the texture mip that
 			// covers its size).
 			OscSurface surface = osc_hit_surface(p_hit, max(params.secondary_size, far_size));
@@ -1050,6 +1169,13 @@ vec3 osc_secondary_radiance(OscHit p_hit, vec3 p_direction) {
 		// Until its first update, the grid cell around it (fed by its
 		// neighbors) stands in.
 		return osc_grid_radiance(p_hit, false, without_emission);
+	} else if ((osc_hash(floatBitsToUint(p_hit.position.x) ^ (floatBitsToUint(p_hit.position.z) * 31u) ^ params.frame) & 3u) == 0u) {
+		// Jittered sample point (paper): one hit in four moves it to its own
+		// position on the entry, so the entry's light is averaged over its
+		// area. A fixed point lit or unlit decided a whole entry (0.3 m or
+		// more) under dappled light: the bounce energy of a room depended on
+		// where the first rays landed, up to 30% between runs.
+		entry_surface[entry * 2u].xyz = p_hit.position;
 	}
 	vec3 local = osc_to_local(-p_direction, normal_count.xyz);
 	uint texel = osc_texel_from_direction(local);
@@ -1059,6 +1185,9 @@ vec3 osc_secondary_radiance(OscHit p_hit, vec3 p_direction) {
 		radiance = max(radiance - entry_material[entry * 2u + 1u].rgb, vec3(0.0));
 	}
 	osc_last_entry = entry;
+	uint mark = floatBitsToUint(entry_material[entry * 2u + 1u].w);
+	osc_hit_changed = (mark & 3u) != 0u && ((params.frame << 2u) - (mark & ~3u)) < (OSC_CHANGE_FRAMES << 2u);
+	osc_hit_generation = osc_hit_changed ? (mark & 3u) : 0u;
 	return radiance;
 }
 #endif
@@ -1172,8 +1301,10 @@ float osc_emissive_weight(uint p_mesh, vec3 p_position, vec3 p_normal) {
 }
 
 // One estimate of the irradiance from emissive meshes: a mesh picked by
-// weight, a triangle uniformly, a point uniformly, a shadow ray.
-vec3 osc_sample_emissive(vec3 p_position, vec3 p_normal, inout uint r_seed) {
+// weight, a triangle uniformly, a point uniformly (from p_u, a
+// low-discrepancy pair: the points of an update spread over the
+// triangle), a shadow ray.
+vec3 osc_sample_emissive(vec3 p_position, vec3 p_normal, inout uint r_seed, vec2 p_u) {
 	float total = 0.0;
 	uint chosen = OSC_INVALID;
 	float chosen_weight = 0.0;
@@ -1213,8 +1344,8 @@ vec3 osc_sample_emissive(vec3 p_position, vec3 p_normal, inout uint r_seed) {
 	if (twice_area < 1e-12) {
 		return vec3(0.0);
 	}
-	float su = sqrt(osc_random(r_seed));
-	float v = osc_random(r_seed);
+	float su = sqrt(p_u.x);
+	float v = p_u.y;
 	vec3 point = p0 * (1.0 - su) + p1 * (su * (1.0 - v)) + p2 * (su * v);
 	vec3 to_light = point - p_position;
 	float dist_sq = dot(to_light, to_light);
@@ -1264,18 +1395,38 @@ void main() {
 	const uint EMISSIVE_SAMPLES = 16u;
 	const uint LIGHT_FIRST = 48u;
 	const uint LIGHT_SAMPLES = 4u;
+	const uint ANCHOR_FIRST = 52u; // Threads 52-55: the lights at the anchor point.
+	float anchor_lit = 0.0;
 	uint seed = osc_hash(entry * 64u + texel) ^ osc_hash(params.frame);
+	// The entry's own update count drives its low-discrepancy sequences:
+	// consecutive updates take consecutive points. (The frame number did
+	// not: entries update one frame in four, and R2 taken every 4th or
+	// 128th point creeps slowly, so the ray pattern drifted for seconds.)
+	uint sequence = uint(entry_sh[entry * 9u + 3u].w);
 	vec3 bounce = vec3(0.0);
 	vec3 emissive = vec3(0.0);
 	vec3 lit = vec3(0.0);
+	if (texel == 0u) {
+		shared_changed = 0u;
+		shared_generation = 0u;
+	}
+	barrier();
 	if (valid) {
 		if (texel < min(params.secondary_rays, BOUNCE_THREADS)) {
-			vec2 u = vec2(osc_random(seed), osc_random(seed));
+			// R2 points: this update's rays cover the hemisphere evenly,
+			// and the sequence continues over frames, so the temporal blend
+			// adds new directions instead of white noise.
+			uint rays = min(params.secondary_rays, BOUNCE_THREADS);
+			vec2 u = osc_r2(sequence * rays + texel, uvec2(osc_hash(entry * 2u + 1u), osc_hash(entry * 2u + 2u)));
 			vec3 direction = osc_to_world(osc_cosine_direction(u), normal);
 			OscHit hit = osc_trace(osc_offset_origin(position.xyz, normal), direction, 0.0, 1e4);
 			bounce = hit.valid ? osc_secondary_radiance(hit, direction) : osc_sky(direction);
+			if (hit.valid && osc_hit_changed) {
+				atomicAdd(shared_changed, 1u);
+				atomicMax(shared_generation, osc_hit_generation);
+			}
 		} else if (texel >= EMISSIVE_FIRST && texel < EMISSIVE_FIRST + EMISSIVE_SAMPLES && params.emissive_count > 0u) {
-			emissive = osc_sample_emissive(position.xyz, normal, seed);
+			emissive = osc_sample_emissive(position.xyz, normal, seed, osc_r2(sequence * EMISSIVE_SAMPLES + (texel - EMISSIVE_FIRST), uvec2(osc_hash(entry * 2u + 3u), osc_hash(entry * 2u + 4u))));
 		} else if (texel >= LIGHT_FIRST && texel < LIGHT_FIRST + LIGHT_SAMPLES) {
 			if (params.light_count <= LIGHT_SAMPLES) {
 				if (texel - LIGHT_FIRST < params.light_count) {
@@ -1284,8 +1435,25 @@ void main() {
 			} else {
 				lit = osc_sample_light(position.xyz, normal, seed) / float(LIGHT_SAMPLES);
 			}
+		} else if (texel >= ANCHOR_FIRST) {
+			// The light-change test's input: every light's unshadowed
+			// irradiance at the fixed anchor point. Exact for any number of
+			// lights (no shadow rays, no sampling) and not moved by the
+			// jittered sample point: it changes when a light's energy, color,
+			// position or direction does. (Shadow changes by moving objects
+			// are the moved-instance cut's and the noisy tests' part.)
+			vec3 anchor = vec3(entry_sh[entry * 9u + 4u].w, entry_sh[entry * 9u + 5u].w, entry_sh[entry * 9u + 6u].w);
+			if (dot(anchor, anchor) == 0.0) {
+				anchor = position.xyz;
+			}
+			// Spread over the 12 otherwise idle threads 52 to 63 (one thread
+			// looping over every light kept the whole group waiting).
+			for (uint i = texel - ANCHOR_FIRST; i < params.light_count; i += 64u - ANCHOR_FIRST) {
+				anchor_lit += dot(osc_light_irradiance(i, anchor, normal, false), vec3(0.2126, 0.7152, 0.0722));
+			}
 		}
 	}
+	shared_anchor_lit[texel] = anchor_lit;
 	shared_light[texel] = bounce;
 	shared_emissive[texel] = emissive;
 	shared_lit[texel] = lit;
@@ -1318,18 +1486,70 @@ void main() {
 	// update's; a clear change shortens the history, so a light switched or
 	// moved shows within a few updates instead of a whole history.
 	float count = normal_count.w;
-	float lit_now = dot(shared_lit[0], vec3(0.2126, 0.7152, 0.0722));
+	// The test's light part: unshadowed, at the anchor (exact, D18).
+	float lit_now = 0.0;
+	for (uint k = ANCHOR_FIRST; k < 64u; k++) {
+		lit_now += shared_anchor_lit[k];
+	}
 	float lit_before = entry_material[entry * 2u].w;
-	if (count > 0.0 && abs(lit_now - lit_before) * params.options.y > 0.25 * max(lit_before, lit_now) + 1e-4) {
-		count = min(count, 1.0);
-	}
-	barrier(); // Every thread read lit_before before thread 0 replaces it.
-	if (texel == 0u) {
-		entry_material[entry * 2u].w = lit_now;
-	}
-	float weight = 1.0 / min(count + 1.0, params.diffuse_history);
 	float d;
 	vec3 previous = osc_unpack_radiance(entry_radiance[entry * 64u + texel], d);
+	// Changes: the light part (shadow rays, no sampling noise) at once, and
+	// the whole outgoing light (bounce light included: entries lit only by
+	// other surfaces) from the earlier updates only (OscNoise and the last
+	// update's value), never this update's sample: a test on the current
+	// noisy value reset on bright outliers and biased dark entries bright
+	// (+34% in the texture view).
+	const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
+	float outgoing_luma = dot(outgoing, luma);
+	float history_luma = dot(previous, luma);
+	OscNoise noise = osc_noise_update(count, entry_sh[entry * 9u].w, entry_sh[entry * 9u + 1u].w, outgoing_luma, history_luma, 0.15);
+	float last_value = entry_sh[entry * 9u + 2u].w;
+	float last_sigma = sqrt(max(entry_sh[entry * 9u + 1u].w - entry_sh[entry * 9u].w * entry_sh[entry * 9u].w, 0.0));
+	bool last_changed = count > 1.0 && params.options.y > 0.0 && abs(last_value - history_luma) * params.options.y > max(0.15 * max(history_luma, last_value), 3.0 * last_sigma) + 1e-4;
+	// Reliable signals replace the history (the entry is young again and
+	// updates every frame, so it averages up within a few frames): its
+	// light part changed (shadow rays, no sampling noise; recorded, so the
+	// entries it lights follow), or its bounce rays met such entries (not
+	// recorded, so changes do not chase each other around the scene).
+	// The noise-aware tests on the whole light only shorten the history:
+	// a false alarm there must not flash a single noisy update.
+	// The light part's test is exact (unshadowed irradiance of all lights at
+	// the anchor): a reliable signal. (The shadowed, sampled light part
+	// fired on noise with many lights: the room view reset every frame.)
+	bool own_changed = count > 0.0 && abs(lit_now - lit_before) * params.options.y > 0.1 * max(lit_before, lit_now) + 1e-4;
+	bool input_changed = count > 0.0 && params.options.y > 0.0 && shared_changed >= 2u;
+	bool noisy_changed = count > 0.0 && (noise.changed || last_changed);
+	bool light_changed = own_changed || input_changed || noisy_changed;
+	if (own_changed || input_changed) {
+		count = 0.0;
+	} else if (noisy_changed) {
+		count = min(count, 1.0);
+	}
+	barrier(); // Every thread read lit_before and the moments before thread 0 replaces them.
+	if (texel == 0u) {
+		entry_material[entry * 2u].w = lit_now;
+		if (own_changed) {
+			entry_material[entry * 2u + 1u].w = osc_change_mark(2u);
+		} else if (input_changed && shared_generation >= 2u) {
+			entry_material[entry * 2u + 1u].w = osc_change_mark(1u); // Passed on once.
+		}
+		entry_sh[entry * 9u].w = noise.mean;
+		entry_sh[entry * 9u + 1u].w = noise.square;
+		entry_sh[entry * 9u + 2u].w = outgoing_luma;
+		entry_sh[entry * 9u + 3u].w = float((sequence + 1u) & 0xFFFFFFu);
+		if (light_changed) {
+			atomicAdd(counters[5], 0x10000u); // Secondary resets in the high half.
+		}
+		if (light_changed) {
+			// Store the shortened history (COMMIT adds this update): the
+			// entry is young again and updates every frame until it settles,
+			// instead of one update at a short history and then the long
+			// one again.
+			entry_surface[entry * 2u + 1u].w = 1.0;
+		}
+	}
+	float weight = 1.0 / min(count + 1.0, noise.history);
 	vec3 blended = count > 0.0 ? mix(previous, outgoing, weight) : outgoing;
 	if (any(isnan(blended)) || any(isinf(blended))) {
 		blended = vec3(0.0);
@@ -1383,12 +1603,13 @@ void main() {
 		direct += osc_sample_light(point.xyz, normal, seed);
 	}
 	if (params.emissive_count > 0u) {
-		direct += osc_sample_emissive(point.xyz, normal, seed);
+		direct += osc_sample_emissive(point.xyz, normal, seed, osc_r2(uint(r.w), uvec2(osc_hash(cell * 2u + 3u), osc_hash(cell * 2u + 4u))));
 	}
 	vec3 indirect = vec3(0.0);
 	if (params.debug_mode != 4u) {
 		for (uint i = 0u; i < OSC_GRID_RAYS; i++) {
-			vec3 direction = osc_to_world(osc_cosine_direction(vec2(osc_random(seed), osc_random(seed))), normal);
+			vec2 u = osc_r2(uint(r.w) * OSC_GRID_RAYS + i, uvec2(osc_hash(cell * 2u + 1u), osc_hash(cell * 2u + 2u)));
+			vec3 direction = osc_to_world(osc_cosine_direction(u), normal);
 			OscHit hit = osc_trace(osc_offset_origin(point.xyz, normal), direction, 0.0, 1e4);
 			indirect += hit.valid ? osc_secondary_radiance(hit, direction) : osc_sky(direction);
 		}
@@ -1421,6 +1642,9 @@ void main() {
 
 #if defined(MODE_PRIMARY)
 shared vec3 shared_sh[64];
+shared float shared_cdf[64];
+shared uint shared_pick[64];
+shared vec4 shared_ray[64];
 
 void main() {
 	uint entry = update_list[gl_WorkGroupID.x];
@@ -1432,18 +1656,86 @@ void main() {
 	}
 	vec3 normal = normal_count.xyz;
 
-	// One ray per direction texel, jittered inside the texel.
-	uint seed = osc_hash(entry * 64u + texel) ^ osc_hash(params.frame * 7u + 3u);
-	vec2 jitter = vec2(osc_random(seed), osc_random(seed));
-	vec3 direction = osc_to_world(osc_texel_direction(texel, jitter), normal);
+	// Guided rays (as this fork's DDGI guides its probe rays): the 64 rays
+	// pick their direction texel from a mixture of uniform (half) and the
+	// texels' stored radiance (half). Where most light comes from a small
+	// bright source (a sun patch on the floor seen from a dark wall), the
+	// rays find it every update instead of 0 to 2 times; the entry-to-
+	// entry noise that the spatial filter spread into spots drops. A
+	// texel's new estimate is the mean of the rays that landed in it (so it
+	// stays unbiased however many there are); one without a ray keeps its
+	// value this update. Fresh entries (no stored radiance yet) and entries
+	// that just reset use one ray per texel.
+	float count = normal_count.w;
+	const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
+	uint sequence = uint(entry_sh[entry * 9u + 3u].w); // Per-entry, as in MODE_SECONDARY.
+	float previous_distance;
+	vec3 previous = osc_unpack_radiance(entry_radiance[entry * 64u + texel], previous_distance);
+	float previous_luma = count > 0.0 ? max(dot(previous, luma), 0.0) : 0.0;
+	if (any(isnan(vec2(previous_luma))) || any(isinf(vec2(previous_luma)))) {
+		previous_luma = 0.0;
+	}
+	// Inclusive prefix sum of the stored luminance over the 64 texels.
+	shared_cdf[texel] = previous_luma;
+	barrier();
+	for (uint offset = 1u; offset < 64u; offset <<= 1u) {
+		float add = texel >= offset ? shared_cdf[texel - offset] : 0.0;
+		barrier();
+		shared_cdf[texel] += add;
+		barrier();
+	}
+	float total = shared_cdf[63];
+	// Settled entries only (4 samples or more): young ones (fresh, or reset
+	// while a change spreads) replace their values update after update,
+	// and guided picks would keep re-rolling the directions that came out
+	// bright while dark draws stayed: the image dipped 14% too dark after a
+	// light change. One ray per direction there.
+	bool guided = count >= 4.0 && total > 1e-6;
+	// Mixture CDF up to and including texel t: 0.5 (t + 1) / 64 + 0.5 prefix / total.
+	uint pick = texel;
+	if (guided) {
+		float u = (float(texel) + osc_r1(sequence, osc_hash(entry * 3u + 1u))) / 64.0;
+		uint lo = 0u;
+		uint hi = 63u;
+		while (lo < hi) {
+			uint mid = (lo + hi) >> 1u;
+			float cdf = 0.5 * float(mid + 1u) / 64.0 + 0.5 * shared_cdf[mid] / total;
+			if (cdf > u) {
+				hi = mid;
+			} else {
+				lo = mid + 1u;
+			}
+		}
+		pick = lo;
+	}
+	// Probability of the picked texel, for the unbiased mean below.
+	float pick_luma = guided ? shared_cdf[pick] - (pick > 0u ? shared_cdf[pick - 1u] : 0.0) : 0.0;
+	float pick_probability = guided ? 0.5 / 64.0 + 0.5 * pick_luma / total : 1.0 / 64.0;
+
+	// The ray, jittered inside its texel along R2 over frames.
+	uint ray_id = entry * 64u + texel;
+	vec2 jitter = osc_r2(sequence, uvec2(osc_hash(ray_id), osc_hash(ray_id ^ 0x5bd1e995u)));
+	vec3 direction = osc_to_world(osc_texel_direction(pick, jitter), normal);
 	OscHit hit = osc_trace(osc_offset_origin(position.xyz, normal), direction, 0.0, 1e4);
 	vec3 radiance = hit.valid ? osc_secondary_radiance(hit, direction) : osc_sky(direction);
+	if (any(isnan(radiance)) || any(isinf(radiance))) {
+		radiance = vec3(0.0);
+	}
 	float hit_distance = hit.valid ? hit.distance : 1e4;
+	bool ray_met_change = hit.valid && osc_hit_changed;
+	if (texel == 0u) {
+		shared_changed = 0u;
+	}
+	barrier(); // Everyone read shared_cdf; the count is zero.
+	if (ray_met_change) {
+		atomicAdd(shared_changed, 1u);
+	}
+	shared_pick[texel] = pick;
+	shared_ray[texel] = vec4(radiance, hit_distance);
 
-	// Change detection on the mean incoming radiance (64 rays, so the mean
-	// is far less noisy than a texel): a clear change shortens the history.
-	float count = normal_count.w;
-	shared_sh[texel] = radiance;
+	// Change detection on the mean incoming radiance: the importance
+	// sampled estimate (1/64) sum L_k / (64 p_k), unbiased for any mixture.
+	shared_sh[texel] = radiance / (64.0 * pick_probability);
 	barrier();
 	for (uint stride = 32u; stride > 0u; stride >>= 1u) {
 		if (texel < stride) {
@@ -1451,21 +1743,85 @@ void main() {
 		}
 		barrier();
 	}
-	float mean_now = dot(shared_sh[0] / 64.0, vec3(0.2126, 0.7152, 0.0722));
+	float mean_now = dot(shared_sh[0] / 64.0, luma);
 	// The first SH coefficient is 0.2821 * 2 pi times the mean radiance.
-	float mean_before = dot(entry_sh[entry * 9u].rgb, vec3(0.2126, 0.7152, 0.0722)) / (0.282094792 * OSC_TAU);
-	if (count > 0.0 && abs(mean_now - mean_before) * params.options.y > 0.35 * max(mean_before, mean_now) + 1e-4) {
+	float mean_before = dot(entry_sh[entry * 9u].rgb, luma) / (0.282094792 * OSC_TAU);
+	OscNoise noise = osc_noise_update(count, entry_sh[entry * 9u].w, entry_sh[entry * 9u + 1u].w, mean_now, mean_before, 0.15);
+	// Also the previous update's own value (w of coefficient 2): a clear
+	// step shows there one update after it happens, before the fast mean
+	// has moved far. Still independent of this update's sample (no bias);
+	// 3 sigma of the entry's noise keeps noise from triggering it.
+	float last_value = entry_sh[entry * 9u + 2u].w;
+	float last_sigma = sqrt(max(entry_sh[entry * 9u + 1u].w - entry_sh[entry * 9u].w * entry_sh[entry * 9u].w, 0.0));
+	bool last_changed = count > 1.0 && params.options.y > 0.0 && abs(last_value - mean_before) * params.options.y > max(0.15 * max(mean_before, last_value), 3.0 * last_sigma) + 1e-4;
+	// Rays that met entries whose own light just changed (OSC_CHANGE_FRAMES):
+	// the light this entry gathers is changing; noise does not set this.
+	bool input_changed = count > 0.0 && params.options.y > 0.0 && float(shared_changed) * params.options.y >= 4.0;
+	// Rays that met changed entries (a reliable signal) replace the
+	// history; the noise-aware tests only shorten it (false alarms must
+	// not flash a single noisy update).
+	bool reset = input_changed;
+	if (reset) {
+		count = 0.0; // Young: every frame until it settles.
+	} else if (noise.changed || last_changed || input_changed) {
 		count = min(count, 1.0);
 	}
+	if (texel == 0u && (reset || noise.changed || last_changed)) {
+		atomicAdd(counters[5], 1u);
+	}
 	barrier();
-	float weight = 1.0 / min(count + 1.0, params.diffuse_history);
-	float previous_distance;
-	vec3 previous = osc_unpack_radiance(entry_radiance[entry * 64u + texel], previous_distance);
-	vec3 blended = count > 0.0 ? mix(previous, radiance, weight) : radiance;
+
+	// This texel's rays. The picks never decrease with the thread index
+	// (stratified u over a CDF), so a texel's rays are one run of threads:
+	// two binary searches find it instead of a scan of all 64.
+	uint first_ray = 0u;
+	uint end_ray = 64u;
+	{
+		uint lo = 0u;
+		uint hi = 64u;
+		while (lo < hi) {
+			uint mid = (lo + hi) >> 1u;
+			if (shared_pick[mid] < texel) {
+				lo = mid + 1u;
+			} else {
+				hi = mid;
+			}
+		}
+		first_ray = lo;
+		hi = 64u;
+		while (lo < hi) {
+			uint mid = (lo + hi) >> 1u;
+			if (shared_pick[mid] <= texel) {
+				lo = mid + 1u;
+			} else {
+				hi = mid;
+			}
+		}
+		end_ray = lo;
+	}
+	vec3 texel_sum = vec3(0.0);
+	float texel_distance = 0.0;
+	for (uint k = first_ray; k < end_ray; k++) {
+		texel_sum += shared_ray[k].rgb;
+		texel_distance += shared_ray[k].w;
+	}
+	float texel_rays = float(end_ray - first_ray);
+	// n rays weigh as n single-ray updates: 1 - (1 - w)^n.
+	float single = 1.0 / min(count + 1.0, noise.history);
+	float weight = texel_rays > 0.0 ? 1.0 - pow(1.0 - single, texel_rays) : 0.0;
+	// On the first reset of a settled entry, a direction no guided ray took
+	// this update keeps its stored value scaled to the new mean radiance
+	// (not the old light). Only then: resets follow each other while a
+	// change spreads (young entries), and noisy ratios multiplied over
+	// several of them drift low (the image dipped 12% too dark).
+	float reset_scale = normal_count.w >= 4.0 ? clamp(mean_now / max(mean_before, 1e-6), 0.0, 4.0) : 1.0;
+	vec3 sampled = texel_rays > 0.0 ? texel_sum / texel_rays : (reset ? previous * reset_scale : previous);
+	float sampled_distance = texel_rays > 0.0 ? texel_distance / texel_rays : previous_distance;
+	vec3 blended = count > 0.0 ? mix(previous, sampled, weight) : sampled;
 	if (any(isnan(blended)) || any(isinf(blended))) {
 		blended = vec3(0.0);
 	}
-	float blended_distance = count > 0.0 ? mix(previous_distance, hit_distance, weight) : hit_distance;
+	float blended_distance = count > 0.0 ? mix(previous_distance, sampled_distance, weight) : sampled_distance;
 	entry_radiance[entry * 64u + texel] = osc_pack_radiance(blended, min(blended_distance, 60000.0));
 
 	// SH projection with the exact texel integrals (core/radiance_hemisphere.h).
@@ -1479,7 +1835,8 @@ void main() {
 			barrier();
 		}
 		if (texel == 0u) {
-			entry_sh[entry * 9u + k] = vec4(shared_sh[0], 0.0);
+			// w of coefficients 0 and 1: the noise moments (OscNoise).
+			entry_sh[entry * 9u + k] = vec4(shared_sh[0], k == 0u ? noise.mean : (k == 1u ? noise.square : (k == 2u ? mean_now : (k == 3u ? float((sequence + 1u) & 0xFFFFFFu) : 0.0))));
 		}
 		barrier();
 	}
@@ -1511,7 +1868,15 @@ void main() {
 		sum[k] = entry_sh[entry * 9u + k].rgb;
 	}
 	float weight_sum = 1.0;
-	int radius = int(params.options.x); // spatial_filter_radius.
+	// spatial_filter_radius, wider while the entry is young (as AMD's
+	// denoisers and SVGF blur pixels with little history more): just seen
+	// or just reset entries look smooth at once. Not by the entry's own
+	// noise estimate: that would pull its bright outliers toward the
+	// neighbors more than its dark ones (a bias, as with the history).
+	int radius = int(params.options.x);
+	if (normal_count.w < 4.0) {
+		radius = min(radius + 2, 4);
+	}
 	for (int dy = -radius; dy <= radius; dy++) {
 		for (int dx = -radius; dx <= radius; dx++) {
 			ivec2 n = coord + ivec2(dx, dy);
@@ -1743,7 +2108,9 @@ void main() {
 	} else if (params.reflection.z > 0.5) {
 		// One reflection ray around the GGX lobe; its hit reads the secondary cache.
 		vec3 local_v = osc_to_local(v, n);
-		vec3 h = osc_to_world(osc_sample_ggx_vndf(local_v, max(alpha, 0.001), vec2(osc_random(seed), osc_random(seed))), n);
+		// One ray per pixel: an R2 dither mask animated along R2 over
+		// frames (close to spatiotemporal blue noise, no texture needed).
+		vec3 h = osc_to_world(osc_sample_ggx_vndf(local_v, max(alpha, 0.001), osc_pixel_sequence(pixel, params.frame)), n);
 		vec3 direction = reflect(-v, h);
 		if (dot(direction, n) <= 0.0) {
 			direction = reflect(-v, n);

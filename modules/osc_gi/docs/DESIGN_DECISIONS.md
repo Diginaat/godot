@@ -233,6 +233,54 @@ Measured (Medium, 960x540): outdoor 55,371 of 55,378 blocks live with
 now 19,581; room 14,203, now 13,283. Against the path tracer: room 30.3
 dB, interior 40.2 dB (unchanged), outdoor 31.7 dB.
 
+## D18. Denoising in cache space (2026-12-01)
+
+What: OSC-GI's noise is removed where it starts, in the caches, with no
+screen-space denoiser:
+
+1. Low-discrepancy sampling: R2 points (Roberts 2018, the golden ratio's
+   2D generalization) for bounce rays, primary ray jitter, emissive
+   samples and grid rays, with a random offset per entry, indexed by the
+   entry's own update count; sharp reflection rays use an animated R2
+   dither mask per pixel (close to NVIDIA's spatiotemporal blue noise,
+   no texture).
+2. Guided primary rays: half of the 64 rays pick their direction by the
+   stored radiance, half uniformly; a direction's estimate is the mean of
+   its rays. Settled entries only (4 samples or more).
+3. Noise-aware temporal control: per entry, the moments of its update
+   value; resets decided from earlier updates only (fast mean, the last
+   update's value, 3 sigma), never the current sample.
+4. Reliable change signals replace the history: every light's unshadowed
+   irradiance at a fixed anchor point (exact for any number of lights),
+   and rays that meet entries whose light changed (two generations).
+   Young entries (under 4 samples) update every frame.
+5. Jittered secondary sample points (paper): one hit in four moves the
+   point over the entry, so dappled light is averaged.
+6. `diffuse_history` 16 (Medium; Low 12); the spatial filter widens by 2
+   entries for young entries; pixels whose entries have no light yet
+   take a settled matching world grid cell.
+
+Why: the visible problem was spots (entry-to-entry differences in dark
+areas lit by small bright patches, spread into 40 to 80 pixel blotches
+by the spatial filter), run-to-run and slow drift, and slow light
+response. Blue noise alone is a per-pixel sampling improvement; NVIDIA's
+and AMD's denoisers (SVGF, ReBLUR, ReLAX, FidelityFX) steer temporal
+accumulation and spatial blur by temporal variance, which here is done
+per cache entry. Every control was checked for bias: decisions
+correlated with the sample they weight made dark entries drift 15 to
+36% bright or dip 14% dark (kb/mistakes/noise-correlated-history-decisions.md).
+
+Measured (960x540 against 128 spp references, 1080p cost, RTX 5070):
+
+| | Before | After |
+| --- | --- | --- |
+| Flicker, 32 frames: interior / texture / room | 0.129 / 0.698 (3.3% px) / 0.137 | 0.035 / 0.169 (0%) / 0.076 |
+| Spots on the dark wall (band-pass, 1 frame) | 0.134 | 0.08 (path tracer 0.081) |
+| Texture view, 600-frame means over runs | 0.89 to 1.28 | 1.06 to 1.11 |
+| Light step (sun halved), 90% of the change | 108 frames | about 30 (65% at 4, 80% at 8) |
+| PSNR room / interior / texture | 32.8 / 40.8 / 31.2 dB | 33.1 / 40.8 / 31.7 dB |
+| OSC-GI GPU room / interior / outdoor | 1.26 / 1.53 / 1.21 ms | 1.27 / 1.64 / 1.43 ms |
+
 ## D17. Foliage policy: own entries by default (2026-11-30)
 
 What: `foliage_world_grid` (off by default) makes alpha-tested surfaces

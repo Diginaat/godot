@@ -1,5 +1,39 @@
 # OSC-GI benchmarks
 
+## Denoising (D18, 2026-12-01)
+
+960x540 against the path tracer at 128 spp; 32-frame and 600-frame
+means; GPU time at 1080p.
+
+| View | PSNR | Brightness | Flicker 32 / 600 frames |
+| --- | --- | --- | --- |
+| room | 33.1 dB | 1.076 | 0.08 / 0.23 |
+| interior | 40.8 dB | 0.992 | 0.04 / 0.08 |
+| texture (dark, dappled sun) | 31.7 dB | 1.08 | 0.17 / 0.38 |
+| outdoor | 33.4 dB | 1.045 | - / 0.16 |
+| stress | 24.8 dB | 1.061 | - / 0.54 |
+| bleed | 33.8 dB | 1.030 | - / 0.29 |
+| reflect (High) | 24.4 dB | 1.048 | - |
+
+The texture view's reference is about 4% dark (its path traced frames
+are very noisy: 32, 64 and 128 spp read 0.0115, 0.0121, 0.0124), so its
+1.08 is about 1.04 of the converged image.
+
+Spots on the dark wall of the texture view (band-pass 5 to 40 px of a
+flat wall region, std over mean, single frames): 0.134 before, 0.08 now
+over four frames; the path tracer's own pixel noise there reads 0.081.
+
+Light step (interior, sun halved, image mean): 65% of the change after
+4 frames, 80% after 8, 88% after 16, within 5% of the end after 32 (108
+frames to 90% before). Moving camera, one frame against a path traced
+frame at the same camera: room 32.0 dB (its error is mostly far
+MultiMesh cubes the path tracer shows without instance colors),
+interior 34.3, outdoor at 30 m/s 29.7 dB (30.6 before).
+
+GPU at 1080p, OSC-GI total: room 1.27 ms, interior 1.64, outdoor 1.43,
+texture 1.41, stress 0.51 (before: 1.26, 1.53, 1.21, 1.40, 0.52).
+Guided rays cost about 0.1 ms in the primary pass.
+
 ## Presets (Phase 11, 2026-11-30)
 
 Against the path tracer at 128 spp (960x540, 32-frame mean) and OSC-GI's

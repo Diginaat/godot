@@ -3239,8 +3239,8 @@
 		<member name="rendering/global_illumination/osc_gi/custom_cache_memory_budget_mib" type="int" setter="" getter="" default="192">
 			Upper bound of the cache memory in MiB. When full, the least recently used blocks are freed. Used only with the Custom quality.
 		</member>
-		<member name="rendering/global_illumination/osc_gi/custom_diffuse_history" type="int" setter="" getter="" default="8">
-			Most frames of temporal accumulation for diffuse light. Lower values follow light changes faster but are noisier. Used only with the Custom quality.
+		<member name="rendering/global_illumination/osc_gi/custom_diffuse_history" type="int" setter="" getter="" default="16">
+			Most updates of temporal accumulation for each cache entry's light. Higher values are smoother and steadier, above all in dark places; clear light changes still reset it, but slow ones are followed more slowly. Used only with the Custom quality.
 		</member>
 		<member name="rendering/global_illumination/osc_gi/custom_gi_distance" type="float" setter="" getter="" default="100.0">
 			Distance from the camera, in meters, within which cache entries are created. Beyond it, the world-space fallback or the environment provides indirect light. Used only with the Custom quality.

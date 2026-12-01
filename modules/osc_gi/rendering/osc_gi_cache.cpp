@@ -333,7 +333,7 @@ void OSCGICache::process(RenderDataRD *p_render_data, RenderSceneBuffersRD *p_re
 			statistics.table_full = c[4];
 			statistics.grid_updates = c[6];
 			statistics.grid_full = c[7];
-			print_verbose(vformat("OSC-GI cache: %d of %d blocks live (%.1f MiB), %d free, %d new, %d failed, %d not in the table; world grid %d updates, %d full; update rate %d%% (%.2f ms GPU).", statistics.live_blocks, block_capacity, double(statistics.live_blocks) * BLOCK_BYTES / (1024.0 * 1024.0), statistics.free_blocks, statistics.allocated_blocks, statistics.failed_allocations, statistics.table_full, statistics.grid_updates, statistics.grid_full, int(update_scale * 100.0f + 0.5f), last_gpu_ms));
+			print_verbose(vformat("OSC-GI cache: %d of %d blocks live (%.1f MiB), %d free, %d new, %d failed, %d not in the table; world grid %d updates, %d full; update rate %d%% (%.2f ms GPU); history resets %d primary, %d secondary.", statistics.live_blocks, block_capacity, double(statistics.live_blocks) * BLOCK_BYTES / (1024.0 * 1024.0), statistics.free_blocks, statistics.allocated_blocks, statistics.failed_allocations, statistics.table_full, statistics.grid_updates, statistics.grid_full, int(update_scale * 100.0f + 0.5f), last_gpu_ms, c[5] & 0xFFFF, c[5] >> 16));
 		}
 	}
 

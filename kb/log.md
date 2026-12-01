@@ -1,5 +1,12 @@
 # Update log
 
+## 2026-12-01 (OSC-GI denoising)
+
+* **Added**: [Denoising OSC-GI in cache space](/osc-gi/denoising.md):
+  NVIDIA and AMD sampling and denoising work, and what OSC-GI took.
+* **Added**: [Temporal decisions that depend on the sample they weight bias the result](/mistakes/noise-correlated-history-decisions.md).
+* **Added**: [A low-discrepancy sequence indexed by frame number for items updated every 4th frame](/mistakes/low-discrepancy-index-by-frame.md).
+
 ## 2026-11-30 (OSC-GI Phase 11)
 
 * **Updated**: OSC-GI module docs: all settings wired (adaptive quality

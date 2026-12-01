@@ -54,6 +54,7 @@ OSCGISettings::Values OSCGISettings::get_preset(Quality p_quality) {
 			v.primary_mip_bias = 3.0;
 			v.secondary_surface_size = 0.4;
 			v.secondary_rays = 16;
+			v.diffuse_history = 12;
 			v.spatial_filter_radius = 1;
 			break;
 		case QUALITY_MEDIUM:

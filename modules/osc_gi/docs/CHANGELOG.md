@@ -1,5 +1,22 @@
 # OSC-GI changelog
 
+## 2026-12-01 (denoising, D18)
+
+- Low-discrepancy sampling (R2, golden ratio family) per cache entry,
+  indexed by its own update count; animated R2 dither mask for sharp
+  reflection rays.
+- Guided primary rays (half by stored radiance) for settled entries.
+- Noise-aware, unbiased temporal control; reliable change signals
+  (unshadowed light at an anchor point, changed inputs over two
+  generations) replace the history; young entries update every frame.
+- Jittered secondary sample points; the spatial filter widens for young
+  entries; new pixels take a matching world grid cell until their
+  entries have light.
+- `diffuse_history` 16 at Medium and High, 12 at Low.
+- `--verbose` statistics count history resets.
+- Flicker 3 to 4 times lower in dark views, spots down to the path
+  tracer's noise level, light changes 90% in about 30 frames (108).
+
 ## 2026-11-30 (Phase 11: settings, editor, docs)
 
 - Every setting works: `diffuse`, `emissive_lighting`,

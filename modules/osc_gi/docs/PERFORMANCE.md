@@ -17,8 +17,9 @@ Measurements are in [BENCHMARKS.md](BENCHMARKS.md). Rules:
   1.06 ms and 25% (BENCHMARKS.md).
 - Rays are traced opaque when the scene has no alpha-tested instance.
 
-1080p, RTX 5070, OSC-GI total: 0.85 to 1.15 ms at Low, 1.1 to 1.5 ms at
-Medium; forest of 2,400 leaf cards 2.1 ms (1.15 ms with
+1080p, RTX 5070, OSC-GI total: 0.85 to 1.15 ms at Low (before D18),
+1.27 to 1.64 ms at Medium with the denoising (D18; about 0.1 ms of it
+for guided rays); forest of 2,400 leaf cards 2.1 ms (1.15 ms with
 `foliage_world_grid`). The paper reports 1.45 to 2.64 ms on an RTX 3090
 Ti in Falcor.
 

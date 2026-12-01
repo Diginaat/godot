@@ -171,6 +171,41 @@ float osc_random(inout uint r_state) {
 	return float(r_state >> 8u) * (1.0 / 16777216.0);
 }
 
+// --- Low-discrepancy sequences --------------------------------------------
+// White noise per frame converges as 1/sqrt(n) and flickers under a
+// temporal blend. Sequences whose consecutive points fill the domain
+// evenly converge faster and flicker less:
+// - R1 (golden ratio, Weyl): x_n = frac(n / phi);
+// - R2 (Roberts 2018, the 2D generalization): x_n = frac(n (1/g, 1/g^2)),
+//   g = 1.3247 (the plastic number);
+// with a Cranley-Patterson rotation (a random offset) per cache entry or
+// pixel, so neighbors do not share a pattern. The multiples are exact in
+// 32-bit fixed point (wrapping is the "frac"), so the index can grow for
+// the whole run without losing precision.
+const uint OSC_R1_ALPHA = 0x9E3779B9u; // 2^32 / phi.
+const uvec2 OSC_R2_ALPHA = uvec2(0xC13FA9A9u, 0x91E10DA5u); // 2^32 (1/g, 1/g^2).
+
+float osc_r1(uint p_index, uint p_offset) {
+	return float((p_index * OSC_R1_ALPHA + p_offset) >> 8u) * (1.0 / 16777216.0);
+}
+
+vec2 osc_r2(uint p_index, uvec2 p_offset) {
+	uvec2 x = uvec2(p_index) * OSC_R2_ALPHA + p_offset;
+	return vec2(x >> 8u) * (1.0 / 16777216.0);
+}
+
+// A per-pixel 2D value that is close to blue noise in space (R2 dither
+// mask, Roberts 2018) and moves along R2 over frames (golden-ratio-style
+// temporal animation, as in NVIDIA's spatiotemporal blue noise
+// comparisons): low error for one sample per pixel, and an even spread of
+// a pixel's values over consecutive frames.
+vec2 osc_pixel_sequence(ivec2 p_pixel, uint p_frame) {
+	// Two R2 dither masks with the axes swapped, one per dimension.
+	uvec2 offset = uvec2(uint(p_pixel.x) * OSC_R2_ALPHA.x + uint(p_pixel.y) * OSC_R2_ALPHA.y,
+			uint(p_pixel.x) * OSC_R2_ALPHA.y + uint(p_pixel.y) * OSC_R2_ALPHA.x);
+	return osc_r2(p_frame, offset);
+}
+
 vec3 osc_cosine_direction(vec2 p_u) {
 	float r = sqrt(p_u.x);
 	float phi = OSC_TAU * p_u.y;
