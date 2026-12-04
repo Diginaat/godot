@@ -30,6 +30,7 @@
 
 #include "trail_3d.h"
 
+#include "core/config/engine.h"
 #include "core/object/callable_mp.h"
 #include "core/object/class_db.h"
 #include "scene/resources/material.h"
@@ -255,7 +256,9 @@ void Trail3D::set_material_mode(MaterialMode p_material_mode) {
 	if (material_mode == p_material_mode) {
 		return;
 	}
-	if (material.is_null()) {
+#ifdef TOOLS_ENABLED
+	// Auto-supply a shader so that it's easy to modify
+	if (material.is_null() && Engine::get_singleton()->is_editor_hint() && is_inside_tree()) {
 		if (material_mode == MATERIAL_MODE_ADD) {
 			if (alignment == MESH_ALIGNMENT_LOCAL) {
 				material = local_additive_material->duplicate_deep();
@@ -270,6 +273,7 @@ void Trail3D::set_material_mode(MaterialMode p_material_mode) {
 			}
 		}
 	}
+#endif
 	material_mode = p_material_mode;
 	notify_property_list_changed();
 	_ensure_material();
@@ -863,9 +867,9 @@ void Trail3D::_process_trail() {
 			if (points.size() == 2 && _times[0] - _times[1] > lifetime) {
 				if (distance > CMP_EPSILON) {
 					real_t speed_distance = _velocities[1] * delta;
-					real_t time_until_touch = speed_distance / _velocities[last_index];
-					tangents.write[last_index] = tangents[last_index].slerp(tangents[last_index - 1], MIN(delta / time_until_touch, 1.));
-					normals.write[last_index] = normals[last_index].slerp(normals[last_index - 1], MIN(delta / time_until_touch, 1.));
+					real_t time_until_touch = speed_distance / _velocities[1];
+					tangents.write[1] = tangents[1].slerp(tangents[0], MIN(delta / time_until_touch, 1.));
+					normals.write[1] = normals[1].slerp(normals[0], MIN(delta / time_until_touch, 1.));
 					points.write[1] += dir / distance * MIN(distance, speed_distance);
 				} else {
 					points.write[1] = points[0];
