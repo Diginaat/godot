@@ -1,5 +1,12 @@
 # Update log
 
+## 2026-12-05 (engine IDs for a backend ECS)
+
+* **Finding**: [engine IDs as ECS entity handles](/project/engine-ids-for-ecs.md):
+  ObjectID and RID layouts checked in the source; four gaps.
+* **Updated**: [data-driven core plan](/project/data-driven-core-plan.md),
+  D4 as the first backend ECS table, D4b for further tables.
+
 ## 2026-12-05 (data-driven core research)
 
 * **Added**: [data-oriented engine cores](/research/data-oriented-engines.md)

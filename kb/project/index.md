@@ -4,6 +4,8 @@
 
 * [Data-driven core beneath the Node API](/project/data-driven-core-plan.md) - plan: small-scene benchmarks, no-op setters, batched render transforms, fewer allocations, then a depth-ordered transform store and parallel propagation; Node API unchanged
 
+* [Engine IDs as ECS entity handles](/project/engine-ids-for-ecs.md) - ObjectID and RID are index plus generation handles; an ECS beneath nodes needs dense per-system tables, lock-free hot loops, tree-lifetime rows
+
 * [Scene runtime optimization](/project/scene-runtime.md) - groups, children cache, transform propagation epoch, group storage, process prefetch: instancing and churn 10-11x faster at 100k nodes, API unchanged
 
 * [Unique array baseline and bulk-copy candidate](/project/unique-array-evaluation.md) - Windows correctness passes; 12-size boundary sweep finds small-copy regressions and blocks performance acceptance
