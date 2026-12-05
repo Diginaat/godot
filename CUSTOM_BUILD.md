@@ -363,6 +363,10 @@ straight.
     process lists hold rows. Upstream changes to process flags, priorities,
     process modes or `SceneTree::_process_group()` must keep the row's
     resolved mode current (`Node::_update_process_row_mode()`).
+  - The native ECS module (`modules/ecs/`: `ECSWorld`, `ECSComponent`,
+    `ECSPopulation3D`, `ECSEntity3D`). It touches no engine file; it hooks
+    into `SceneTree::process_frame` and the RenderingServer MultiMesh API.
+    See [docs/ecs/MEMORY.md](docs/ecs/MEMORY.md).
   - The weather module (`modules/weather/`: wind, `Weather`, profiles, effects),
     the wind in `GrassField3D`'s default material and
     `PhysXCloth3D.use_global_wind`. See [WEATHER.md](WEATHER.md).

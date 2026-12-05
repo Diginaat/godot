@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="ECSBatch" inherits="RefCounted" api_type="core" keywords="ECS, batch, query" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		A run of entities passed to a system.
+	</brief_description>
+	<description>
+		Gives a system ([method ECSComponent._update]) or a spawn callback ([method ECSComponent._spawned]) array access to a run of entities that share a layout. Read a field with [method read], change the array and store it with [method write].
+		A batch is valid only during the call it was passed to; afterwards [method is_valid] returns [code]false[/code] and its methods report an error.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="despawn">
+			<return type="void" />
+			<param index="0" name="index" type="int" />
+			<description>
+				Queues the despawn of the entity at [param index]. It is applied when the tick ends, so indices in this batch stay valid.
+			</description>
+		</method>
+		<method name="get_entities" qualifiers="const">
+			<return type="PackedInt64Array" />
+			<description>
+				Returns the handles of the batch's entities.
+			</description>
+		</method>
+		<method name="get_entity" qualifiers="const">
+			<return type="int" />
+			<param index="0" name="index" type="int" />
+			<description>
+				Returns the handle of the entity at [param index].
+			</description>
+		</method>
+		<method name="get_population" qualifiers="const">
+			<return type="Node" />
+			<description>
+				Returns the node that owns these entities: an [ECSPopulation3D] or an [ECSEntity3D].
+			</description>
+		</method>
+		<method name="get_positions" qualifiers="const">
+			<return type="PackedVector3Array" />
+			<description>
+				Returns the global positions of the batch's entities.
+			</description>
+		</method>
+		<method name="get_size" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the number of entities in the batch.
+			</description>
+		</method>
+		<method name="get_transform" qualifiers="const">
+			<return type="Transform3D" />
+			<param index="0" name="index" type="int" />
+			<description>
+				Returns the global transform of the entity at [param index].
+			</description>
+		</method>
+		<method name="has_field" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="field" type="StringName" />
+			<description>
+				Returns [code]true[/code] if the batch's entities have a field of this name that can be used without qualification.
+			</description>
+		</method>
+		<method name="is_valid" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]false[/code] once the call that received the batch has returned.
+			</description>
+		</method>
+		<method name="read" qualifiers="const">
+			<return type="Variant" />
+			<param index="0" name="field" type="StringName" />
+			<description>
+				Returns a copy of one field for every entity of the batch, as a packed array of the field's type (see [ECSComponent]). Fields of the system's own component are found by name; another component's field can be named [code]"Component.field"[/code].
+			</description>
+		</method>
+		<method name="set_positions">
+			<return type="void" />
+			<param index="0" name="positions" type="PackedVector3Array" />
+			<description>
+				Sets the global positions of the batch's entities. The array must have [method get_size] elements.
+			</description>
+		</method>
+		<method name="set_transform">
+			<return type="void" />
+			<param index="0" name="index" type="int" />
+			<param index="1" name="transform" type="Transform3D" />
+			<description>
+				Sets the global transform of the entity at [param index].
+			</description>
+		</method>
+		<method name="write">
+			<return type="void" />
+			<param index="0" name="field" type="StringName" />
+			<param index="1" name="values" type="Variant" />
+			<description>
+				Stores one field for every entity of the batch. [param values] must have [method get_size] elements convertible to the field's type.
+			</description>
+		</method>
+	</methods>
+</class>

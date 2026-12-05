@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="ECSPopulation3D" inherits="Node3D" api_type="core" keywords="ECS, entity, population, spawner, crowd, traffic, swarm, instancing" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		Spawns many entities that look like a scene, without a node per entity.
+	</brief_description>
+	<description>
+		Spawns [member count] entities in a box around the node and draws them with one [MultiMesh] per mesh of [member scene]. The [member behaviors] are the entities' components: their exported values are the defaults, and their [method ECSComponent._update] moves the entities every frame. Thousands of entities cost one node.
+		The scene is baked once: only its [MeshInstance3D] nodes are used. Scripts, bodies, lights and other nodes are not, and the node's configuration warning lists them. For one instance that needs them, add an [ECSEntity3D] child with the scene under it.
+		Entities live in global space. In the editor the population shows where the entities spawn, without running systems; changing a property respawns the preview.
+		To stop, query or change single entities from gameplay code, use an [ECSEntity3D], or the handles from [method get_entities] with the [ECSWorld].
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="despawn">
+			<return type="void" />
+			<param index="0" name="entity" type="int" />
+			<description>
+				Despawns one entity of this population.
+			</description>
+		</method>
+		<method name="get_entities" qualifiers="const">
+			<return type="PackedInt64Array" />
+			<description>
+				Returns the handles of the population's entities.
+			</description>
+		</method>
+		<method name="get_spawn_aabb" qualifiers="const">
+			<return type="AABB" />
+			<description>
+				Returns the global box entities spawn in ([member spawn_extents] around the node). Movement behaviors can use it to wrap entities around.
+			</description>
+		</method>
+		<method name="get_world" qualifiers="const">
+			<return type="ECSWorld" />
+			<description>
+				Returns the [ECSWorld] of the node's tree, or [code]null[/code] outside the tree.
+			</description>
+		</method>
+		<method name="respawn">
+			<return type="void" />
+			<description>
+				Despawns every entity and spawns [member count] new ones with the current settings.
+			</description>
+		</method>
+		<method name="set_all">
+			<return type="void" />
+			<param index="0" name="field" type="StringName" />
+			<param index="1" name="value" type="Variant" />
+			<description>
+				Sets one field to [param value] on every entity of the population.
+			</description>
+		</method>
+		<method name="spawn">
+			<return type="PackedInt64Array" />
+			<param index="0" name="count" type="int" />
+			<description>
+				Spawns [param count] more entities at random places in the spawn box and returns their handles.
+			</description>
+		</method>
+		<method name="spawn_at">
+			<return type="int" />
+			<param index="0" name="transform" type="Transform3D" />
+			<description>
+				Spawns one entity with the given global transform and returns its handle.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="behaviors" type="ECSComponent[]" setter="set_behaviors" getter="get_behaviors" default="[]">
+			The entities' components. Each entry is a resource of a script that extends [ECSComponent]; its exported values are the defaults every entity starts with.
+		</member>
+		<member name="cast_shadows" type="bool" setter="set_cast_shadows" getter="get_cast_shadows" default="true">
+			If [code]true[/code], the entities cast shadows.
+		</member>
+		<member name="count" type="int" setter="set_count" getter="get_count" default="500">
+			The number of entities spawned when the node enters the tree.
+		</member>
+		<member name="entity_count" type="int" setter="" getter="get_entity_count" default="0">
+			The number of live entities, shown in the Inspector of the remote scene tree while the game runs.
+		</member>
+		<member name="random_rotation" type="bool" setter="set_random_rotation" getter="get_random_rotation" default="true">
+			If [code]true[/code], each entity gets a random rotation around the Y axis.
+		</member>
+		<member name="scene" type="PackedScene" setter="set_scene" getter="get_scene">
+			The scene the entities look like. Its [MeshInstance3D] nodes are drawn for each entity. Without a scene, entities are drawn as boxes.
+		</member>
+		<member name="seed" type="int" setter="set_seed" getter="get_seed" default="0">
+			The seed of the spawn positions and rotations. The same seed gives the same layout.
+		</member>
+		<member name="spawn_extents" type="Vector3" setter="set_spawn_extents" getter="get_spawn_extents" default="Vector3(40, 0, 40)">
+			Half the size of the box, around the node, that entities spawn in. A component of [code]0[/code] spawns them on that plane.
+		</member>
+	</members>
+</class>

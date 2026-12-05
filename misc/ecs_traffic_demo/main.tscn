@@ -1,0 +1,50 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://mission.gd" id="1"]
+[ext_resource type="PackedScene" path="res://car.tscn" id="2"]
+[ext_resource type="Script" path="res://behaviors/traffic_movement.gd" id="3"]
+
+[sub_resource type="ECSComponent" id="movement"]
+script = ExtResource("3")
+speed = 12.0
+
+[sub_resource type="ProceduralSkyMaterial" id="sky_mat"]
+
+[sub_resource type="Sky" id="sky"]
+sky_material = SubResource("sky_mat")
+
+[sub_resource type="Environment" id="env"]
+background_mode = 2
+sky = SubResource("sky")
+ambient_light_source = 3
+
+[sub_resource type="PlaneMesh" id="ground"]
+size = Vector2(240, 240)
+
+[node name="Main" type="Node3D"]
+script = ExtResource("1")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("env")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866, -0.354, 0.354, 0, 0.707, 0.707, -0.5, -0.612, 0.612, 0, 20, 0)
+shadow_enabled = true
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.707, 0.707, 0, -0.707, 0.707, 0, 70, 70)
+far = 1000.0
+
+[node name="Ground" type="MeshInstance3D" parent="."]
+mesh = SubResource("ground")
+
+[node name="Traffic" type="ECSPopulation3D" parent="."]
+scene = ExtResource("2")
+count = 2000
+behaviors = [SubResource("movement")]
+spawn_extents = Vector3(100, 0, 100)
+
+[node name="MissionCar" type="ECSEntity3D" parent="Traffic"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 20)
+
+[node name="Car" parent="Traffic/MissionCar" instance=ExtResource("2")]

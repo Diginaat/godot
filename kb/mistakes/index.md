@@ -1,5 +1,7 @@
 # Mistakes
 
+* [--doctool --no-docbase deleted the core class docs](/mistakes/doctool-no-docbase.md) - use plain --doctool, then restore files outside the module's doc_classes
+
 * [Called a layout mode a regression from one build per side](/mistakes/single-binary-ab-in-bimodal-layout.md) - time several builds and runs per side; clustered runs mean layout, not the change
 
 * [Unit suite not run after the row tables](/mistakes/unit-suite-not-run-after-row-tables.md) - off-tree CanvasItem global transforms broke in D4; run the whole suite (network tests excluded) after storage changes

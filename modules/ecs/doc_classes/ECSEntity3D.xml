@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="ECSEntity3D" inherits="Node3D" api_type="core" keywords="ECS, entity, bind, live node" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		An ordinary node bound to one entity of a population's simulation.
+	</brief_description>
+	<description>
+		Joins its population's simulation as one entity with the population's components, so the population's systems move it like the others, while it stays an ordinary node: it keeps its children, scripts and signals, and [method Node.get_node] finds it. Put the visible scene under it.
+		[codeblock]
+		# Stops one car while the rest of the traffic keeps moving.
+		var car: ECSEntity3D = get_node("Traffic/MissionCar")
+		car.set_value(&amp;"speed", 0.0)
+		[/codeblock]
+		[member transform_owner] says who moves it. The entity exists while the node is in the tree at runtime; it is bound at the end of the frame the node enters the tree.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="get_entity" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the entity's handle, or [code]0[/code] when the node is not bound.
+			</description>
+		</method>
+		<method name="get_population" qualifiers="const">
+			<return type="ECSPopulation3D" />
+			<description>
+				Returns the population this node joins (see [member population_path]).
+			</description>
+		</method>
+		<method name="get_value" qualifiers="const">
+			<return type="Variant" />
+			<param index="0" name="field" type="StringName" />
+			<description>
+				Returns one field of the entity (see [method ECSWorld.get_value]).
+			</description>
+		</method>
+		<method name="get_world" qualifiers="const">
+			<return type="ECSWorld" />
+			<description>
+				Returns the [ECSWorld] of the bound entity, or [code]null[/code].
+			</description>
+		</method>
+		<method name="is_bound" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] if the node has a live entity.
+			</description>
+		</method>
+		<method name="set_value">
+			<return type="void" />
+			<param index="0" name="field" type="StringName" />
+			<param index="1" name="value" type="Variant" />
+			<description>
+				Sets one field of the entity (see [method ECSWorld.set_value]).
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="entity_data" type="Dictionary" setter="" getter="get_entity_data" default="{}">
+			The entity's fields and transform, shown in the Inspector of the remote scene tree while the game runs.
+		</member>
+		<member name="population_path" type="NodePath" setter="set_population_path" getter="get_population_path" default="NodePath(&quot;&quot;)">
+			The [ECSPopulation3D] to join. If empty, the nearest [ECSPopulation3D] above this node is used.
+		</member>
+		<member name="transform_owner" type="int" setter="set_transform_owner" getter="get_transform_owner" enum="ECSEntity3D.TransformOwner" default="0">
+			Who moves the node and its entity.
+		</member>
+	</members>
+	<constants>
+		<constant name="TRANSFORM_OWNER_ECS" value="0" enum="TransformOwner">
+			The systems move the entity; the node follows after each tick.
+		</constant>
+		<constant name="TRANSFORM_OWNER_NODE" value="1" enum="TransformOwner">
+			The node moves itself (a script, an animation, a physics body); the entity follows before each tick.
+		</constant>
+	</constants>
+</class>

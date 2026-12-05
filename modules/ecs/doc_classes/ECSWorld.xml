@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="ECSWorld" inherits="RefCounted" api_type="core" keywords="ECS, entity, world" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		The entity storage and scheduler of one [SceneTree].
+	</brief_description>
+	<description>
+		Holds every ECS entity of a [SceneTree] and runs the systems once per frame. Each tree has one world, created when the first [ECSPopulation3D] or [ECSEntity3D] enters it; get it with [method ECSPopulation3D.get_world].
+		Entities are referred to by handles ([int]). A handle holds a slot index and a generation, so a handle to a despawned entity stays invalid even after its slot is reused: [method is_alive] returns [code]false[/code] for it and the accessors report an error instead of reading another entity. [code]0[/code] is never a valid handle.
+		Each frame, on [signal SceneTree.process_frame] (before nodes' [method Node._process]), the world runs the [method ECSComponent._update] of every component type over every batch of entities that has it, then applies the spawns and despawns queued during the tick, then lets populations draw. No systems run in the editor.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="despawn">
+			<return type="void" />
+			<param index="0" name="entity" type="int" />
+			<description>
+				Despawns the entity. During a tick (inside a system) the despawn is queued and applied when the tick ends. A stale or invalid handle is ignored.
+			</description>
+		</method>
+		<method name="get_archetype_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the number of entity layouts (archetypes) in use. In this version each population or bound node has its own.
+			</description>
+		</method>
+		<method name="get_entity_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the number of live entities in the world.
+			</description>
+		</method>
+		<method name="get_entity_data" qualifiers="const">
+			<return type="Dictionary" />
+			<param index="0" name="entity" type="int" />
+			<description>
+				Returns the entity's fields and transform as a [Dictionary], for debugging and inspection.
+			</description>
+		</method>
+		<method name="get_entity_fields" qualifiers="const">
+			<return type="PackedStringArray" />
+			<param index="0" name="entity" type="int" />
+			<description>
+				Returns the names of the entity's fields. A field whose name appears in two components is listed as [code]Component.field[/code].
+			</description>
+		</method>
+		<method name="get_entity_transform" qualifiers="const">
+			<return type="Transform3D" />
+			<param index="0" name="entity" type="int" />
+			<description>
+				Returns the entity's global transform.
+			</description>
+		</method>
+		<method name="get_tick_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the number of ticks the world has run.
+			</description>
+		</method>
+		<method name="get_value" qualifiers="const">
+			<return type="Variant" />
+			<param index="0" name="entity" type="int" />
+			<param index="1" name="field" type="StringName" />
+			<description>
+				Returns the value of one field of the entity. If two components of the entity have a field of this name, write it as [code]"Component.field"[/code].
+			</description>
+		</method>
+		<method name="is_alive" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="entity" type="int" />
+			<description>
+				Returns [code]true[/code] if the handle refers to a live entity.
+			</description>
+		</method>
+		<method name="set_entity_transform">
+			<return type="void" />
+			<param index="0" name="entity" type="int" />
+			<param index="1" name="transform" type="Transform3D" />
+			<description>
+				Sets the entity's global transform.
+			</description>
+		</method>
+		<method name="set_value">
+			<return type="void" />
+			<param index="0" name="entity" type="int" />
+			<param index="1" name="field" type="StringName" />
+			<param index="2" name="value" type="Variant" />
+			<description>
+				Sets one field of the entity. The value must convert to the field's type; otherwise an error is reported and the field is unchanged.
+			</description>
+		</method>
+	</methods>
+</class>

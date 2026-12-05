@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="ECSComponent" inherits="Resource" api_type="core" keywords="ECS, component, system, behavior" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		Base class for ECS components and the systems that update them.
+	</brief_description>
+	<description>
+		Extend this class in a script to define a component: every exported (stored) property of the script is a field that each entity holds its own value of. The values set on the resource, for example in the Inspector of an [ECSPopulation3D]'s [member ECSPopulation3D.behaviors], are the defaults new entities start with.
+		A component that implements [method _update] is also a system: the world calls it once per batch of entities that have the component, every frame. Work on whole arrays ([method ECSBatch.read], [method ECSBatch.write], [method ECSBatch.get_positions]) rather than one entity at a time.
+		[codeblock]
+		class_name Spin
+		extends ECSComponent
+
+		@export var degrees_per_second := 90.0
+
+		func _update(batch: ECSBatch, delta: float) -&gt; void:
+			var rates: PackedFloat64Array = batch.read(&amp;"degrees_per_second")
+			for i in batch.get_size():
+				var t := batch.get_transform(i)
+				t.basis = t.basis.rotated(Vector3.UP, deg_to_rad(rates[i]) * delta)
+				batch.set_transform(i, t)
+		[/codeblock]
+		Fields are stored in packed arrays by type: [bool] in [PackedByteArray], [int] in [PackedInt64Array], [float] in [PackedFloat64Array], [Vector2], [Vector3], [Vector4] and [Color] in their packed arrays, and other types in an [Array].
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="_spawned" qualifiers="virtual">
+			<return type="void" />
+			<param index="0" name="batch" type="ECSBatch" />
+			<description>
+				Called once for the entities spawned together, after their fields have the default values. Use it to set per-entity starting values.
+			</description>
+		</method>
+		<method name="_update" qualifiers="virtual">
+			<return type="void" />
+			<param index="0" name="batch" type="ECSBatch" />
+			<param index="1" name="delta" type="float" />
+			<description>
+				Called every frame (outside the editor) for each batch of entities that have this component. [param delta] is the frame's process time. The batch is valid only during this call.
+			</description>
+		</method>
+	</methods>
+</class>

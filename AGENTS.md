@@ -27,6 +27,12 @@ development), has its own rules in
 [modules/osc_gi/AGENTS.md](modules/osc_gi/AGENTS.md) and docs in
 [modules/osc_gi/docs](modules/osc_gi/docs/README.md). Read both first.
 
+The native ECS (`modules/ecs/`: `ECSPopulation3D`, `ECSEntity3D`,
+script components and systems) is tracked in
+[docs/ecs/MEMORY.md](docs/ecs/MEMORY.md): milestones, decisions,
+commands, results and the next step. Read it before working on the module
+and run its demo check after changes.
+
 GPU-driven renderer work (Forward+ modernization) is tracked in
 [docs/renderer/MEMORY.md](docs/renderer/MEMORY.md): current phase, next step,
 links to the architecture audit, roadmap and benchmarks. Read it before

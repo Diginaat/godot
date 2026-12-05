@@ -1,5 +1,14 @@
 # Update log
 
+## 2026-12-05 (native ECS, milestone 1)
+
+* **Decision**: [native ECS module](/project/native-ecs.md) (`modules/ecs`)
+  instead of Flecs. Milestone 1 implemented: `ECSWorld`, `ECSComponent`,
+  `ECSBatch`, `ECSPopulation3D`, `ECSEntity3D`, class docs with search
+  keywords, a traffic demo with an acceptance script (passes) and 4 unit
+  test cases (pass).
+* **Mistake**: [`--doctool --no-docbase` deletes the core docs](/mistakes/doctool-no-docbase.md).
+
 ## 2026-12-05 (heavy2d modes, row prefetch)
 
 * **Finding**: [heavy2d bimodal layout](/project/heavy2d-bimodal-layout.md):
