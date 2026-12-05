@@ -1,5 +1,12 @@
 # Update log
 
+## 2026-12-05 (data-driven core research)
+
+* **Added**: [data-oriented engine cores](/research/data-oriented-engines.md)
+  (Unity DOTS and ECS for all, Unreal Mass, Bevy, Flecs, Godot upstream).
+* **Proposal**: [data-driven core beneath the Node API](/project/data-driven-core-plan.md),
+  small scenes first (D0-D3), then big scenes (D4-D5), opt-in entities (D6).
+
 ## 2026-12-05 (moving emitter boost, first variant)
 
 * **Measured**: [moving emitter updates](/ddgi/improvements/moving-emitter-updates.md),

@@ -44,6 +44,10 @@ ideas; check the license before taking any code.
 * [idTech 8 GI](/research/idtech8-gi.md) - visibility-only probe rays shaded in a world radiance cache, quarter-resolution final gather into SH, cascaded light grid
 * [AC Shadows ray traced GI](/research/ac-shadows-rtgi.md) - per-pixel rays over DDGI cascades, cached probe G-buffers re-lit, per-probe lighting scale, interior planes, probe AO
 
+# Data-oriented engine cores (read 2026-12-05)
+
+* [Unity DOTS, Unreal Mass, Bevy, Flecs](/research/data-oriented-engines.md) - chunk storage, change versions, command buffers, baking, depth-ordered transform propagation, Unity's ECS for all without breaking projects
+
 # What they mean for DDGI
 
 * [DDGI improvement proposals, ranked](/ddgi/improvements/index.md)
