@@ -129,18 +129,18 @@ void Node2D::_set_xform_dirty(bool p_dirty) const {
 }
 
 void Node2D::_update_xform_values() const {
-	rotation = transform.get_rotation();
-	skew = transform.get_skew();
-	position = transform.columns[2];
-	scale = transform.get_scale();
+	rotation = _row_local_transform().get_rotation();
+	skew = _row_local_transform().get_skew();
+	position = _row_local_transform().columns[2];
+	scale = _row_local_transform().get_scale();
 	_set_xform_dirty(false);
 }
 
 void Node2D::_update_transform() {
-	transform.set_rotation_scale_and_skew(rotation, scale, skew);
-	transform.columns[2] = position;
+	_row_local_transform().set_rotation_scale_and_skew(rotation, scale, skew);
+	_row_local_transform().columns[2] = position;
 
-	RenderingServer::get_singleton()->canvas_item_set_transform(get_canvas_item(), transform);
+	RenderingServer::get_singleton()->canvas_item_set_transform(get_canvas_item(), _row_local_transform());
 
 	_notify_transform();
 }
@@ -247,7 +247,7 @@ Size2 Node2D::get_scale() const {
 
 Transform2D Node2D::get_transform() const {
 	ERR_READ_THREAD_GUARD_V(Transform2D());
-	return transform;
+	return _row_local_transform();
 }
 
 void Node2D::rotate(real_t p_radians) {
@@ -375,11 +375,11 @@ void Node2D::set_global_scale(const Size2 &p_scale) {
 
 void Node2D::set_transform(const Transform2D &p_transform) {
 	ERR_THREAD_GUARD;
-	transform = p_transform;
+	_row_local_transform() = p_transform;
 	_set_xform_dirty(true);
 
 	if (!_is_using_identity_transform()) {
-		RenderingServer::get_singleton()->canvas_item_set_transform(get_canvas_item(), transform);
+		RenderingServer::get_singleton()->canvas_item_set_transform(get_canvas_item(), _row_local_transform());
 	}
 
 	_notify_transform();
@@ -518,4 +518,5 @@ void Node2D::_bind_methods() {
 
 Node2D::Node2D() {
 	_define_ancestry(AncestralClass::NODE_2D);
+	_set_local_transform_in_row();
 }

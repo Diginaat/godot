@@ -45,6 +45,8 @@ class VisualInstance3D : public Node3D {
 	float sorting_offset = 0.0;
 	bool sorting_use_aabb_center = true;
 
+	void _update_transform_render_link();
+
 protected:
 	void _update_visibility();
 
@@ -67,6 +69,15 @@ public:
 
 	RID get_instance() const;
 	virtual AABB get_aabb() const;
+
+	// Sends the global transform to the render instance, as
+	// NOTIFICATION_TRANSFORM_CHANGED does (queued in the flush's render batch).
+	void _send_transform_to_render();
+	// Render links (D6): prepares p_count queued rows (any thread; see
+	// SceneTree::_flush_render_links()). The render batch entries are written
+	// packed from r_instances and r_transforms, and their count returned;
+	// nodes that gained a listener are appended to r_notify.
+	static uint32_t _prepare_render_links(void *const *p_rows, uint32_t p_count, bool p_send, RID *r_instances, Transform3D *r_transforms, LocalVector<VisualInstance3D *> &r_notify);
 
 	void set_base(const RID &p_base);
 	RID get_base() const;

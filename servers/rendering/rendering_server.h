@@ -773,6 +773,11 @@ public:
 	virtual void instance_set_layer_mask(RID p_instance, uint32_t p_mask) = 0;
 	virtual void instance_set_pivot_data(RID p_instance, float p_sorting_offset, bool p_use_aabb_center) = 0;
 	virtual void instance_set_transform(RID p_instance, const Transform3D &p_transform) = 0;
+	// Engine-internal (not bound): sets the transforms of p_count instances at
+	// once, as instance_set_transform() would one by one, in order. An
+	// invalid or freed RID is skipped without an error, since the scene
+	// queues moves before it sends them.
+	virtual void instances_set_transforms(const RID *p_instances, const Transform3D *p_transforms, uint32_t p_count) = 0;
 	virtual void instance_attach_object_instance_id(RID p_instance, ObjectID p_id) = 0;
 	virtual void instance_set_blend_shape_weight(RID p_instance, int p_shape, float p_weight) = 0;
 	virtual void instance_set_surface_override_material(RID p_instance, int p_surface, RID p_material) = 0;

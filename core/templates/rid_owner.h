@@ -32,6 +32,7 @@
 
 #include "core/os/memory.h"
 #include "core/os/mutex.h"
+#include "core/os/prefetch.h"
 #include "core/string/print_string.h"
 #include "core/templates/local_vector.h"
 #include "core/templates/safe_refcount.h"
@@ -187,6 +188,29 @@ public:
 	//allocate but don't initialize, use initialize_rid afterwards
 	RID allocate_rid() {
 		return _allocate_rid();
+	}
+
+	// Prefetches the last p_tail_bytes of the element p_rid names and its
+	// validator (stored right after it), without validating p_rid: only the
+	// address is computed, so a stale or freed RID is harmless. Put the
+	// fields a hot loop reads at the end of T and prefetch them some
+	// elements ahead.
+	_FORCE_INLINE_ void prefetch(const RID &p_rid, uint32_t p_tail_bytes) const {
+		const uint64_t id = p_rid.get_id();
+		const uint32_t idx = uint32_t(id & 0xFFFFFFFF);
+		uint32_t ma;
+		if constexpr (THREAD_SAFE) {
+			ma = ((const std::atomic<uint32_t> *)&max_alloc)->load(std::memory_order_relaxed);
+		} else {
+			ma = max_alloc;
+		}
+		if (unlikely(idx >= ma)) {
+			return;
+		}
+		const Chunk *c = &chunks[idx / elements_in_chunk][idx % elements_in_chunk];
+		const char *end = reinterpret_cast<const char *>(&c->validator) + sizeof(uint32_t);
+		const uint32_t bytes = MIN(p_tail_bytes + uint32_t(sizeof(uint32_t)), uint32_t(sizeof(Chunk)));
+		prefetch_read_range(end - bytes, bytes);
 	}
 
 	_FORCE_INLINE_ T *get_or_null(const RID &p_rid, bool p_initialize = false) {
@@ -581,6 +605,10 @@ public:
 
 	_FORCE_INLINE_ T *get_or_null(const RID &p_rid) {
 		return alloc.get_or_null(p_rid);
+	}
+
+	_FORCE_INLINE_ void prefetch(const RID &p_rid, uint32_t p_tail_bytes) const {
+		alloc.prefetch(p_rid, p_tail_bytes);
 	}
 
 	_FORCE_INLINE_ bool owns(const RID &p_rid) const {

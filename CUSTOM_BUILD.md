@@ -316,6 +316,34 @@ straight.
     slot 10) is fork-specific too. If upstream restructures the GI slot,
     keep the provider call next to DDGI's. See
     [modules/osc_gi/AGENTS.md](modules/osc_gi/AGENTS.md).
+  - The Node3D transform table (`scene/3d/node_3d_transform_table.h`,
+    D4 in [kb/project/data-driven-core-plan.md](kb/project/data-driven-core-plan.md)):
+    Node3D's local and global transforms, dirty bits, epoch, `top_level`
+    and `disable_scale` are in `data.xform` (the node's table row);
+    propagation is `_propagate_transform_rows()` and the global
+    evaluation `_evaluate_global_row()`. Upstream changes to those
+    Node3D fields or to its transform propagation must be made on the
+    row, and new notify conditions must update `_update_transform_notify_flag()`.
+    CanvasItem has the same table (`scene/main/canvas_item_transform_table.h`):
+    its global transform, invalid flag and `top_level` are in `xform`, and
+    Node2D's local transform is `_row_local_transform()`.
+  - Transform rows live as long as their node (taken in the Node3D and
+    CanvasItem constructors); a move with many child rows propagates on
+    `WorkerThreadPool` (`_propagate_transform_rows_parallel()`, D5).
+    Render links (D6): `VisualInstance3D::_update_transform_render_link()`
+    lists the exact classes whose transform notification only moves the
+    render instance; a class added there must not handle
+    `NOTIFICATION_TRANSFORM_CHANGED`. Their rows are queued in
+    `SceneTree::xform_render_rows` and prepared by
+    `SceneTree::_flush_render_links()`. Global evaluation on group
+    processing threads goes through `_evaluate_global_row_concurrent()`
+    (one writer per row); upstream changes to `get_global_transform()` or
+    the dirty bits must keep it.
+  - The node process table (`scene/main/node_process_table.h`, D4b): Node's
+    process flags and priorities are in `data.process_row`, and SceneTree's
+    process lists hold rows. Upstream changes to process flags, priorities,
+    process modes or `SceneTree::_process_group()` must keep the row's
+    resolved mode current (`Node::_update_process_row_mode()`).
   - The weather module (`modules/weather/`: wind, `Weather`, profiles, effects),
     the wind in `GrassField3D`'s default material and
     `PhysXCloth3D.use_global_wind`. See [WEATHER.md](WEATHER.md).

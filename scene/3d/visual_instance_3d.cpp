@@ -30,6 +30,8 @@
 
 #include "visual_instance_3d.h"
 
+#include "core/os/prefetch.h"
+
 STATIC_ASSERT_INCOMPLETE_TYPE(class, RenderingServer);
 
 #include "core/object/callable_mp.h"
@@ -86,20 +88,93 @@ void VisualInstance3D::fti_update_servers_xform() {
 	}
 }
 
+void VisualInstance3D::_send_transform_to_render() {
+	// ToDo : Can we turn off notify transform for physics interpolated cases?
+	if (_is_vi_visible() && !(is_inside_tree() && get_tree()->is_physics_interpolation_enabled()) && !_is_using_identity_transform()) {
+		// Physics interpolation global off, always send: queued for the
+		// one call at the end of the transform flush when one is running.
+		SceneTree *tree = is_inside_tree() ? get_tree() : nullptr;
+		if (!tree || !tree->queue_render_instance_transform(instance, get_global_transform())) {
+			RenderingServer::get_singleton()->instance_set_transform(instance, get_global_transform());
+		}
+	}
+}
+
+uint32_t VisualInstance3D::_prepare_render_links(void *const *p_rows, uint32_t p_count, bool p_send, RID *r_instances, Transform3D *r_transforms, LocalVector<VisualInstance3D *> &r_notify) {
+	// The row (global evaluation) and the node (listeners, visibility,
+	// instance) are the misses; the node is found through the row, so the
+	// row is prefetched twice as far ahead.
+	constexpr uint32_t PREFETCH_AHEAD = 8;
+	uint32_t sent = 0;
+	for (uint32_t i = 0; i < p_count; i++) {
+		if (i + 2 * PREFETCH_AHEAD < p_count) {
+			prefetch_read(p_rows[i + 2 * PREFETCH_AHEAD]);
+		}
+		if (i + PREFETCH_AHEAD < p_count && p_rows[i + PREFETCH_AHEAD]) {
+			prefetch_read(static_cast<const Node3DTransformTable::Row *>(p_rows[i + PREFETCH_AHEAD])->owner);
+		}
+		Node3DTransformTable::Row *row = static_cast<Node3DTransformTable::Row *>(p_rows[i]);
+		if (!row) {
+			continue; // Unqueued (left the tree) after it was queued.
+		}
+		row->render_slot = UINT32_MAX; // Each row is in one range only.
+		VisualInstance3D *vi = static_cast<VisualInstance3D *>(row->owner);
+		if (!vi->_is_transform_render_linked()) {
+			r_notify.push_back(vi);
+			continue;
+		}
+		// As _send_transform_to_render().
+		if (!p_send || !vi->_is_vi_visible() || vi->_is_using_identity_transform()) {
+			continue;
+		}
+		r_instances[sent] = vi->instance;
+		// On workers (marked as group processing) shared parent rows have one
+		// writer (_evaluate_global_row_concurrent()).
+		r_transforms[sent] = _evaluate_global_row(row);
+		sent++;
+	}
+	return sent;
+}
+
+// Render links (D6): the classes whose NOTIFICATION_TRANSFORM_CHANGED
+// handling is only VisualInstance3D's send (no class between them handles
+// it) mark their row, so the flush sends their transform without dispatching
+// the notification through every class. Exact classes only: a subclass may
+// handle the notification (SoftBody3D does), and an extension or script
+// class is never linked. A class added here must not handle
+// NOTIFICATION_TRANSFORM_CHANGED itself.
+void VisualInstance3D::_update_transform_render_link() {
+	static const StringName linked_classes[] = {
+		StringName("MeshInstance3D", true),
+		StringName("MultiMeshInstance3D", true),
+		StringName("Sprite3D", true),
+		StringName("AnimatedSprite3D", true),
+		StringName("Label3D", true),
+	};
+	const StringName &class_name = get_class_name();
+	bool linked = false;
+	for (const StringName &linked_class : linked_classes) {
+		if (class_name == linked_class) {
+			linked = true;
+			break;
+		}
+	}
+	// Rows are queued on the main SceneTree without looking up the node's
+	// tree (Node3D::_queue_row_notification()).
+	_set_transform_render_link(linked && get_tree() == SceneTree::get_singleton());
+}
+
 void VisualInstance3D::_notification(int p_what) {
 	switch (p_what) {
 		case NOTIFICATION_ENTER_WORLD: {
 			ERR_FAIL_COND(get_world_3d().is_null());
 			RenderingServer::get_singleton()->instance_set_scenario(instance, get_world_3d()->get_scenario());
 			_update_visibility();
+			_update_transform_render_link();
 		} break;
 
 		case NOTIFICATION_TRANSFORM_CHANGED: {
-			// ToDo : Can we turn off notify transform for physics interpolated cases?
-			if (_is_vi_visible() && !(is_inside_tree() && get_tree()->is_physics_interpolation_enabled()) && !_is_using_identity_transform()) {
-				// Physics interpolation global off, always send.
-				RenderingServer::get_singleton()->instance_set_transform(instance, get_global_transform());
-			}
+			_send_transform_to_render();
 		} break;
 
 		case NOTIFICATION_RESET_PHYSICS_INTERPOLATION: {

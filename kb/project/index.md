@@ -2,6 +2,10 @@
 
 * [Forward+ shader variants and pipelines compiled only where used](/project/shader-permutations.md) - feature groups, per-shader skipped variants, pruned transparent precompiles, full-key pipeline maps: variants per material 28 to ~4, cold stall 146 to 95 s, warm 2.4 to 0.65 s, memory 353 to 84 MB
 
+* [Data-driven core beneath the Node API](/project/data-driven-core-plan.md) - plan: small-scene benchmarks, no-op setters, batched render transforms, fewer allocations, then a depth-ordered transform store and parallel propagation; Node API unchanged
+
+* [Engine IDs as ECS entity handles](/project/engine-ids-for-ecs.md) - ObjectID and RID are index plus generation handles; an ECS beneath nodes needs dense per-system tables, lock-free hot loops, tree-lifetime rows
+
 * [Scene runtime optimization](/project/scene-runtime.md) - groups, children cache, transform propagation epoch, group storage, process prefetch: instancing and churn 10-11x faster at 100k nodes, API unchanged
 
 * [Unique array baseline and bulk-copy candidate](/project/unique-array-evaluation.md) - Windows correctness passes; 12-size boundary sweep finds small-copy regressions and blocks performance acceptance
@@ -56,3 +60,4 @@
 * [World wind and weather core](/project/world-wind.md) - WindServer gusts shared by foliage, cloth and bodies; Weather node, profiles, effects, borrowed scene values; weather sky and drifting clouds; rain, occlusion map, wet surfaces; ground haze and mist motes; lightning; synthesized sound; local wind zones
 * [Built-in level streamer](/project/level-streaming.md) - LevelStreamer3D/LevelStreamCell3D: Inspector cells, export-discovered scenes, threaded load and instantiation, bounded activation, readiness, persistent door state; exported acceptance 6/6 pass, streamed p99 equal to preloaded
 * [Stock 4.7.2 vs the fork, 2026-11-27](/project/stock-compare-2026-11.md) - game levels 2.9-6.0x, instances up to 15.9x, scene runtime up to 19x, PhysX GPU 2.7x over Jolt at 30k; where the fork is worse
+* [Thread groups and shared dirty parents](/project/thread-group-shared-parent-race.md) - upstream race: threads rebuild a shared parent's local basis while others read it; one writer per row (claim bit) fixes it

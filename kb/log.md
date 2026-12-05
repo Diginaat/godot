@@ -1,5 +1,131 @@
 # Update log
 
+## 2026-12-05 (D5, D6, lifetime rows, threading)
+
+* **Implemented**: in the [data-driven core plan](/project/data-driven-core-plan.md):
+  transform rows for the node's lifetime (heavy 100k -9%, instance -11%
+  in release), parallel propagation for wide fan-outs (wide 100k -60%),
+  render links queued by row and prepared on the worker threads, and one
+  writer per shared row for concurrent global evaluation. Research
+  sources (Unity, Bevy, Unreal, Naughty Dog, Intel GTS) recorded there.
+* **Finding**: [thread groups read wrong global transforms under a shared dirty parent](/project/thread-group-shared-parent-race.md)
+  (upstream too; fixed by the claim bit).
+* **Open**: heavy2d +10% in release, parallel render links not faster yet.
+* **Not done**: rows in depth order (fragmented rows walk as fast).
+* **Merged into `dev`**: `dev`'s loop over dirty global chains
+  (`Node3D::_update_global_transform_chain()`) is replaced by the row walk
+  (`_evaluate_global_row()`), which it was written against the old fields
+  for; its process loop prefetches (script instance, instance ID, local
+  transform) are kept on the row loop.
+
+## 2026-12-05 (D3, intrusive owned list)
+
+* **Implemented**: [D3](/project/data-driven-core-plan.md) first step,
+  `Node::data.owned` as an intrusive list: instancing -4%.
+
+## 2026-12-05 (D4b, node process table)
+
+* **Implemented**: [D4b](/project/data-driven-core-plan.md), process
+  flags, priorities and the resolved process mode in rows; process lists
+  hold rows. Timers -22 to -33%, scripts 2k -6%; instancing +2-3%.
+  Research sources (Unity, Unreal, Flecs) recorded there.
+* **Mistake**: [removed reads that were hidden prefetches](/mistakes/removed-reads-were-hidden-prefetches.md).
+
+## 2026-12-05 (D4, CanvasItem transform table)
+
+* **Implemented**: the [D4](/project/data-driven-core-plan.md) table for
+  2D and UI (`CanvasItemTransformTable`), shared page storage
+  (`PagedRowTable`); every subclass, plugin and script nodes included,
+  gets its row from the base class. heavy2d -2 to -5%.
+
+## 2026-12-05 (D4, Node3D transform table)
+
+* **Implemented**: [D4](/project/data-driven-core-plan.md), the first
+  backend ECS table: Node3D transform state in paged rows; propagation
+  and global evaluation walk rows only. deep 100k -41%, parents 100k
+  -32%, wide 100k -9%; scene instancing +4%. A first layout without the
+  dirty bits and links in the row was 43% slower (recorded there).
+
+## 2026-12-05 (batched render transforms)
+
+* **Implemented**: from the [data-driven core plan](/project/data-driven-core-plan.md):
+  the Instance hot block, D1 for `set_position`, D2 batched render
+  transforms with prefetched cull loops, and a prefetched transform flush.
+  Moving 20k MeshInstance3D: 20.7 to 17.3 ms per frame; small scenes
+  unchanged.
+
+## 2026-12-05 (engine IDs for a backend ECS)
+
+* **Finding**: [engine IDs as ECS entity handles](/project/engine-ids-for-ecs.md):
+  ObjectID and RID layouts checked in the source; four gaps.
+* **Updated**: [data-driven core plan](/project/data-driven-core-plan.md),
+  D4 as the first backend ECS table, D4b for further tables.
+
+## 2026-12-05 (data-driven core research)
+
+* **Added**: [data-oriented engine cores](/research/data-oriented-engines.md)
+  (Unity DOTS and ECS for all, Unreal Mass, Bevy, Flecs, Godot upstream).
+* **Proposal**: [data-driven core beneath the Node API](/project/data-driven-core-plan.md),
+  small scenes first (D0-D3), then big scenes (D4-D5), opt-in entities (D6).
+
+## 2026-12-05 (moving emitter boost, first variant)
+
+* **Measured**: [moving emitter updates](/ddgi/improvements/moving-emitter-updates.md),
+  first variant: no clear gain over the spread; the baseline responds slower
+  than at step 22. Code on branch `ddgi-moving-emitters`, not merged.
+
+## 2026-12-05 (dynamic GI research)
+
+* **Added**: research notes on [ADGI](/research/adaptive-ddgi.md),
+  [GI-1.0](/research/amd-gi-1-0.md), [idTech 8 GI](/research/idtech8-gi.md)
+  and [AC Shadows RTGI](/research/ac-shadows-rtgi.md), read in full.
+* **Proposal**: [faster probe updates near moving emitters](/ddgi/improvements/moving-emitter-updates.md);
+  the trailing finding predates the emissive lights, so its baseline is
+  measured first.
+
+## 2026-11-29 (DDGI flicker at Low quality, stability research part 2)
+
+* **Added**: [Low preset flicker](/ddgi/findings/low-quality-ray-noise.md):
+  interior at 1080p, Low `flicker_std` 0.077-0.080 against 0.024-0.029
+  for Medium to Ultra; full barriers and the editor debugger change
+  nothing.
+* **Updated**: [stability research](/ddgi/improvements/stability-research.md):
+  noise sources in the inputs (ray count, fixed ray share, RTXGI's
+  per-update brightness clamp, light selection at probe hits, distance
+  blend) and five new candidates.
+* **Changed**: the Low DDGI preset is 128 rays x 512 probes per frame
+  instead of 64 x 1024: `flicker_std` 0.029-0.037 instead of 0.076-0.096,
+  converged brightness at Medium's, same cost, about 20 frames slower to
+  90% of a light change.
+* **Added**: `rendering/global_illumination/ddgi/brightness_clamp`
+  (default 0.10, Low and Custom only), RTXGI's per-update brightness
+  clamp: Low `flicker_std` 0.030-0.032 to 0.028, brightness unchanged.
+  Measured 2026-11-30; response time and cost not measured.
+* **Changed**: the Windows build and setup scripts work in Windows
+  PowerShell 5.1 (native stderr no longer stops the build) and the
+  setup installs the AccessKit dependencies.
+
+## 2026-11-27 (DDGI stability research)
+
+* **Added**: [DDGI stability research](/ddgi/improvements/stability-research.md):
+  the DDGI suite on the current branch (static view 0.00% flicker) and
+  the literature's stability techniques checked against the shaders.
+
+## 2026-11-27 (DDGI flicker since 0.10.1)
+
+* **Seen again**: [render graph finding](/ddgi/findings/render-graph-bounce-loss.md):
+  DDGI probes flicker in spots since 0.10.1 (`flicker_px` 8-16%, baseline
+  0.18%); `GODOT_RG_REORDER=0` or `GODOT_RG_FULL_BARRIERS=1` restore it.
+  Release editors 0.8.1 and 0.9.1 clean. Fixed with a timestamp fence
+  after `_ddgi_process()` (6 runs 0.19-0.26%, GPU cost unchanged); the
+  untracked access is still open. Smoke fails above 1% `flicker_px`.
+* **Added**: [sync points at labels](/successes/sync-point-at-labels.md).
+* **Mistake**: [bisected before reading the KB](/mistakes/bisected-before-reading-the-kb.md).
+* **Protocol**: a DDGI test run with `--frames` alone never quits; noted in
+  [the protocol](/tooling/ddgi-test-protocol.md).
+* **Smoke**: PhysX runs use `--disable-vsync`, and the PhysX example
+  project is imported on first run (a fresh clone failed on `class_name`
+  parse errors).
 ## 2026-11-30 (OSC-GI Phase 11)
 
 * **Updated**: OSC-GI module docs: all settings wired (adaptive quality

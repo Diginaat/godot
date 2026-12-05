@@ -33,9 +33,12 @@
 #include "core/object/message_queue.h"
 #include "core/object/ref_counted.h"
 #include "core/os/main_loop.h"
+#include "core/os/thread.h"
 #include "core/os/thread_safe.h"
+#include "core/templates/local_vector.h"
 #include "core/templates/paged_allocator.h"
 #include "core/templates/self_list.h"
+#include "scene/main/node_process_table.h"
 #include "scene/main/scene_tree_fti.h"
 
 #include <atomic>
@@ -114,8 +117,11 @@ private:
 
 	struct ProcessGroup {
 		CallQueue call_queue;
-		Vector<Node *> nodes;
-		Vector<Node *> physics_nodes;
+		// Process rows (node_process_table.h) of the nodes that process, in
+		// priority order once sorted. Copy-on-write, so a pass iterates a
+		// cheap copy while callbacks add and remove nodes.
+		Vector<NodeProcessTable::Row *> nodes;
+		Vector<NodeProcessTable::Row *> physics_nodes;
 		bool node_order_dirty = true;
 		bool physics_node_order_dirty = true;
 		bool removed = false;
@@ -273,6 +279,44 @@ private:
 	friend class Viewport;
 
 	SelfList<Node>::List xform_change_list;
+	// Every add to xform_change_list, in order, as a dense array: the flush
+	// walks the list (the truth) and prefetches the entries some places ahead
+	// from here. Entries are never dereferenced, so one left by a node that
+	// left the list (or was freed) only costs a useless prefetch.
+	struct XformChangeEntry {
+		const void *item;
+		const void *node;
+		const void *data; // What the handler reads besides the node (a Node3D's transform row), or null.
+		uint32_t data_bytes;
+	};
+	LocalVector<XformChangeEntry> xform_change_prefetch;
+	// Render links (D6): the transform table rows (Node3DTransformTable::Row,
+	// opaque here) of visual instances queued for the next flush, which
+	// prepares them on the worker threads (_flush_render_links()). A row's
+	// render_slot is its index; a row unqueued early leaves a null.
+	LocalVector<void *> xform_render_rows;
+	LocalVector<void *> xform_render_rows_flushing; // Swapped in by the flush.
+	_FORCE_INLINE_ void _xform_render_queue(void *p_row, uint32_t &r_slot) {
+		if (r_slot == UINT32_MAX) {
+			r_slot = xform_render_rows.size();
+			xform_render_rows.push_back(p_row);
+		}
+	}
+	_FORCE_INLINE_ void _xform_render_unqueue(uint32_t &r_slot) {
+		if (r_slot != UINT32_MAX) {
+			xform_render_rows[r_slot] = nullptr;
+			r_slot = UINT32_MAX;
+		}
+	}
+	// Below this many chunks of RenderLinkFlush::CHUNK rows the flush prepares
+	// the render links on the main thread: waking the workers costs more.
+	static constexpr uint32_t RENDER_LINK_PARALLEL_MIN_CHUNKS = 4;
+	void _flush_render_links();
+	static void _flush_render_links_chunk(void *p_userdata, uint32_t p_chunk);
+	_FORCE_INLINE_ void _xform_change_add(SelfList<Node> *p_item, const void *p_data = nullptr, uint32_t p_data_bytes = 0) {
+		xform_change_list.add(p_item);
+		xform_change_prefetch.push_back({ p_item, p_item->self(), p_data, p_data_bytes });
+	}
 	// Bumped when nodes leave xform_change_list notified (a flush,
 	// Node3D::force_update_transform()) and when a dirty Node3D starts to want
 	// transform notifications, so that Node3D transform propagation knows which
@@ -285,6 +329,16 @@ private:
 			xform_change_epoch_wrapped.store(true, std::memory_order_relaxed);
 		}
 	}
+
+	// Render instance moves queued during a transform flush, as two dense
+	// arrays sent to the RenderingServer in one call when the flush ends
+	// (instead of one call per moved VisualInstance3D). Only the thread
+	// running the flush queues; any other caller sends its move directly.
+	LocalVector<RID> xform_render_instances;
+	LocalVector<Transform3D> xform_render_transforms;
+	uint32_t xform_render_batch_depth = 0;
+	Thread::ID xform_render_batch_thread = Thread::UNASSIGNED_ID;
+	void _send_render_instance_transforms();
 
 #ifdef DEBUG_ENABLED // No live editor in release build.
 	friend class LiveEditor;
@@ -364,6 +418,17 @@ public:
 	}
 
 	void flush_transform_notifications();
+	// Queues a render instance move for the end of the running transform
+	// flush, on the thread running it. Returns false when the caller must
+	// send the move itself (no flush running, or another thread).
+	_FORCE_INLINE_ bool queue_render_instance_transform(RID p_instance, const Transform3D &p_transform) {
+		if (xform_render_batch_depth == 0 || Thread::get_caller_id() != xform_render_batch_thread) {
+			return false;
+		}
+		xform_render_instances.push_back(p_instance);
+		xform_render_transforms.push_back(p_transform);
+		return true;
+	}
 
 	bool is_accessibility_enabled() const;
 	bool is_accessibility_supported() const;

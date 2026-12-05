@@ -30,6 +30,7 @@
 
 #pragma once
 
+#include "scene/3d/node_3d_transform_table.h"
 #include "scene/main/node.h"
 #include "scene/resources/3d/world_3d.h"
 
@@ -67,7 +68,7 @@ public:
 
 private:
 	// For the sake of ease of use, Node3D can operate with Transforms (Basis+Origin), Quaternion/Scale and Euler Rotation/Scale.
-	// Transform and Quaternion are stored in data.local_transform Basis (so quaternion is not really stored, but converted back/forth from 3x3 matrix on demand).
+	// Transform and Quaternion are stored in data.xform->local Basis (so quaternion is not really stored, but converted back/forth from 3x3 matrix on demand).
 	// Euler needs to be kept separate because converting to Basis and back may result in a different vector (which is troublesome for users
 	// editing in the inspector, not only because of the numerical precision loss but because they expect these rotations to be consistent, or support
 	// "redundant" rotations for animation interpolation, like going from 0 to 720 degrees).
@@ -88,6 +89,10 @@ private:
 		DIRTY_LOCAL_TRANSFORM = 2,
 		DIRTY_GLOBAL_TRANSFORM = 4,
 		DIRTY_GLOBAL_INTERPOLATED_TRANSFORM = 8,
+		// Set only while a thread evaluates the row's global transform in
+		// _evaluate_global_row_concurrent(): the claim that makes it the
+		// row's one writer.
+		DIRTY_EVALUATING_GLOBAL = 16,
 	};
 
 	struct ClientPhysicsInterpolationData {
@@ -110,8 +115,10 @@ private:
 		// Current xforms are either
 		// * Used for everything (when not using FTI)
 		// * Correct on the physics tick (when using FTI)
-		mutable Transform3D global_transform;
-		mutable Transform3D local_transform;
+		// They live in this node's row of the transform table, taken in the
+		// constructor and given back in the destructor (node_3d_transform_table.h).
+		// Access them as xform->local and xform->global.
+		Node3DTransformTable::Row *xform = nullptr;
 
 		// Only used with FTI.
 		Transform3D local_transform_prev;
@@ -121,15 +128,9 @@ private:
 		mutable Vector3 scale = Vector3(1, 1, 1);
 		mutable RotationEditMode rotation_edit_mode = ROTATION_EDIT_MODE_EULER;
 
-		mutable MTNumeric<uint32_t> dirty;
-		// SceneTree::xform_change_epoch when a propagation last walked this
-		// node's subtree. Next to the dirty bits, which the same walk writes,
-		// in the padding before the next pointer.
-		uint32_t propagated_epoch = 0;
-
 		Viewport *viewport = nullptr;
 
-		bool top_level : 1;
+		// top_level and disable_scale are in the transform row (xform).
 		bool inside_world : 1;
 
 		// This is cached, and only currently kept up to date in visual instances.
@@ -141,7 +142,6 @@ private:
 		bool notify_transform : 1;
 
 		bool visible : 1;
-		bool disable_scale : 1;
 
 		// Scene tree interpolation.
 		bool fti_on_frame_xform_list : 1;
@@ -177,8 +177,9 @@ private:
 
 	NodePath visibility_parent_path;
 
-	_FORCE_INLINE_ uint32_t _read_dirty_mask() const { return is_group_processing() ? data.dirty.mt.get() : data.dirty.st; }
-	_FORCE_INLINE_ bool _test_dirty_bits(uint32_t p_bits) const { return (is_group_processing() ? data.dirty.mt.get() : data.dirty.st) & p_bits; }
+	_FORCE_INLINE_ static uint32_t _read_row_dirty(const Node3DTransformTable::Row *p_row) { return is_group_processing() ? p_row->dirty.mt.get() : p_row->dirty.st; }
+	_FORCE_INLINE_ uint32_t _read_dirty_mask() const { return _read_row_dirty(data.xform); }
+	_FORCE_INLINE_ bool _test_dirty_bits(uint32_t p_bits) const { return _read_row_dirty(data.xform) & p_bits; }
 	void _replace_dirty_mask(uint32_t p_mask) const;
 	void _set_dirty_bits(uint32_t p_bits) const;
 	void _clear_dirty_bits(uint32_t p_bits) const;
@@ -186,7 +187,17 @@ private:
 	void _update_gizmos();
 	void _notify_dirty();
 	void _propagate_transform_changed(Node3D *p_origin);
-	void _propagate_transform_changed_walk(uint32_t p_epoch, bool p_stop_at_dirty);
+	// Parallel propagation (D5): a move whose row has at least this many child
+	// rows walks them on worker threads, PARALLEL_PROPAGATION_CHUNK per task.
+	// Below it, waking the workers costs more than the walk.
+	static constexpr uint32_t PARALLEL_PROPAGATION_MIN_CHILDREN = 4096;
+	static constexpr uint32_t PARALLEL_PROPAGATION_CHUNK = 1024;
+	static void _propagate_transform_rows(Node3DTransformTable::Row *p_row, uint32_t p_epoch, bool p_stop_at_dirty, LocalVector<Node3DTransformTable::Row *> *r_notify = nullptr);
+	static void _propagate_transform_rows_parallel(Node3DTransformTable::Row *p_row, uint32_t p_epoch, bool p_stop_at_dirty);
+	static void _propagate_transform_rows_chunk(void *p_userdata, uint32_t p_chunk);
+	static void _set_row_dirty_bits(Node3DTransformTable::Row *p_row, uint32_t p_bits);
+	void _queue_transform_notification();
+	void _update_transform_notify_flag();
 
 	void _propagate_visibility_changed();
 
@@ -195,11 +206,28 @@ private:
 	void _propagate_transform_changed_deferred();
 	void _transform_notification_wanted() const;
 
+	// Moves the transforms into a row of the transform table (tree entry)
+	// and back into the node (tree exit).
+	void _queue_xform_change();
+	void _attach_transform_row();
+	void _detach_transform_row();
+
 protected:
+	// Render links (D6): a visual instance whose transform changes need no
+	// notification marks its row, and the flush sends its transform straight to
+	// the render batch. Something that listens (a script, an extension
+	// instance, a gizmo) turns it off; checked when queued and when flushed.
+	void _set_transform_render_link(bool p_enable) { data.xform->render_link = p_enable; }
+	bool _is_transform_render_linked() const;
+	static const Transform3D &_evaluate_global_row(Node3DTransformTable::Row *p_row);
+	static const Transform3D &_evaluate_global_row_concurrent(Node3DTransformTable::Row *p_row);
+	// Queues a row's owner for the next flush: a render-linked row by row
+	// (no node access) on the main thread outside thread-group processing,
+	// otherwise through the node.
+	static void _queue_row_notification(Node3DTransformTable::Row *p_row);
 	void set_ignore_transform_notification(bool p_ignore);
 
 	_FORCE_INLINE_ void _update_local_transform() const;
-	void _update_global_transform_chain() const;
 	_FORCE_INLINE_ void _update_rotation_and_scale() const;
 
 	void _set_vi_visible(bool p_visible) { data.vi_visible = p_visible; }
@@ -238,6 +266,10 @@ protected:
 	bool _property_get_revert(const StringName &p_name, Variant &r_property) const;
 
 public:
+	// For SceneTree::_flush_render_links(): a render link with a listener
+	// is notified through the notification list.
+	void _queue_on_notification_list();
+
 	enum {
 		NOTIFICATION_TRANSFORM_CHANGED = 2000, // Keep in sync with SceneTree.
 		NOTIFICATION_ENTER_WORLD = 41,
@@ -266,9 +298,9 @@ public:
 	void set_global_rotation_degrees(const Vector3 &p_euler_degrees);
 
 	Vector3 get_position() const;
-	// Where the local transform is, for prefetching
-	// (SceneTree::_process_group()). Reads nothing.
-	_FORCE_INLINE_ const void *_get_local_transform_address() const { return &data.local_transform; }
+	// Where the local transform is (in the node's transform row), for
+	// prefetching (SceneTree::_process_group()). Reads the row pointer only.
+	_FORCE_INLINE_ const void *_get_local_transform_address() const { return &data.xform->local; }
 
 	EulerOrder get_rotation_order() const;
 	Vector3 get_rotation() const;

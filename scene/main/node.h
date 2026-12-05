@@ -36,6 +36,8 @@
 #include "core/object/ref_counted.h"
 #include "core/os/thread_safe.h"
 #include "core/templates/iterable.h"
+#include "core/templates/self_list.h"
+#include "scene/main/node_process_table.h"
 #include "scene/scene_string_names.h" // IWYU pragma: export. Make available to all Nodes.
 
 class MultiplayerAPI;
@@ -205,12 +207,14 @@ private:
 		}
 	};
 
+	// Process list order: priority, then tree order. They compare process rows
+	// (SceneTree's lists hold rows), so only ties read the nodes.
 	struct ComparatorWithPriority {
-		bool operator()(const Node *p_a, const Node *p_b) const { return p_b->data.process_priority == p_a->data.process_priority ? p_b->is_greater_than(p_a) : p_b->data.process_priority > p_a->data.process_priority; }
+		bool operator()(const NodeProcessTable::Row *p_a, const NodeProcessTable::Row *p_b) const { return p_b->priority == p_a->priority ? p_b->owner->is_greater_than(p_a->owner) : p_b->priority > p_a->priority; }
 	};
 
 	struct ComparatorWithPhysicsPriority {
-		bool operator()(const Node *p_a, const Node *p_b) const { return p_b->data.physics_process_priority == p_a->data.physics_process_priority ? p_b->is_greater_than(p_a) : p_b->data.physics_process_priority > p_a->data.physics_process_priority; }
+		bool operator()(const NodeProcessTable::Row *p_a, const NodeProcessTable::Row *p_b) const { return p_b->physics_priority == p_a->physics_priority ? p_b->owner->is_greater_than(p_a->owner) : p_b->physics_priority > p_a->physics_priority; }
 	};
 
 	// This Data struct is to avoid namespace pollution in derived classes.
@@ -247,8 +251,10 @@ private:
 		mutable RID accessibility_element;
 
 		LocalVector<GroupEntry> grouped;
-		List<Node *>::Element *OW = nullptr; // Owned element.
-		List<Node *> owned;
+		// The nodes this one owns, linked through their owned_link: no heap
+		// element per owned node (every node of an instanced scene is owned),
+		// so instancing and freeing a scene allocate and free less.
+		SelfList<Node>::List owned;
 
 		Node *process_owner = nullptr;
 		ProcessThreadGroup process_thread_group = PROCESS_THREAD_GROUP_INHERIT;
@@ -260,20 +266,16 @@ private:
 		int multiplayer_authority = 1; // Server by default.
 		Variant rpc_config;
 
-		// Variables used to properly sort the node when processing, ignored otherwise.
-		int process_priority = 0;
-		int physics_process_priority = 0;
+		// The process flags, priorities and resolved process mode live in this
+		// node's row of the process table, which the process loop reads instead
+		// of the node (node_process_table.h). Taken in the constructor, given
+		// back in the destructor.
+		NodeProcessTable::Row *process_row = nullptr;
 
 		// Keep bitpacked values together to get better packing.
 		ProcessMode process_mode : 3;
 		PhysicsInterpolationMode physics_interpolation_mode : 2;
 		AutoTranslateMode auto_translate_mode : 2;
-
-		bool physics_process : 1;
-		bool process : 1;
-
-		bool physics_process_internal : 1;
-		bool process_internal : 1;
 
 		bool input : 1;
 		bool shortcut_input : 1;
@@ -319,6 +321,8 @@ private:
 		mutable NodePath *path_cache = nullptr;
 
 	} data;
+	// This node's link in its owner's data.owned list (unlinked without owner).
+	SelfList<Node> owned_link;
 
 	String _get_tree_string_pretty(const String &p_prefix, bool p_last);
 	String _get_tree_string(const Node *p_node);
@@ -337,6 +341,7 @@ private:
 	void _propagate_physics_interpolated(bool p_interpolated);
 	void _propagate_physics_interpolation_reset_requested(bool p_requested);
 	void _propagate_process_owner(Node *p_owner, int p_pause_notification, int p_enabled_notification);
+	void _update_process_row_mode();
 	void _propagate_groups_dirty();
 	void _propagate_translation_domain_dirty();
 	Array _get_node_and_resource(const NodePath &p_path);
@@ -712,7 +717,7 @@ public:
 	bool is_processing_unhandled_key_input() const;
 
 	_FORCE_INLINE_ bool _is_any_processing() const {
-		return data.process || data.process_internal || data.physics_process || data.physics_process_internal;
+		return data.process_row->is_any_processing();
 	}
 	_FORCE_INLINE_ bool is_accessible_from_caller_thread() const {
 		if (current_process_thread_group == nullptr) {

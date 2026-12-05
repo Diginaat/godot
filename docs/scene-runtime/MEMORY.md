@@ -32,6 +32,33 @@ short; details go in the linked files.
 
 ## Benchmark findings
 
+- 2026-12-05 (`dev-perf`, D4): Node3D transform state lives in rows of
+  `Node3DTransformTable` while in a tree; propagation and
+  `get_global_transform()` walk rows (deep 100k -41%). A row must hold
+  everything a walk reads: splitting transforms from the dirty bits made
+  every node two cache misses (+43%).
+- 2026-12-05 (D4): CanvasItem has the same table
+  (`CanvasItemTransformTable`); Node2D's local transform is in the row.
+  Rows are taken in the base class's ENTER_TREE, so every subclass
+  (editor, plugin, script, GDExtension) is in the table automatically.
+- 2026-12-05 (D4b): process lists hold `NodeProcessTable` rows (flags,
+  priorities, resolved mode, owner; every node has one from constructor to
+  destructor). The loop touches a node only to notify it; prefetch the
+  script instance or script nodes lose what the old reads hid.
+- 2026-12-05 (D5, D6): transform rows live from constructor to destructor
+  (no copy in the node); a move with 4096+ child rows propagates on the
+  worker threads; MeshInstance3D and friends are render links, queued by
+  row and turned into render batch entries on the workers; concurrent
+  global evaluation has one writer per row (`DIRTY_EVALUATING_GLOBAL`),
+  which also fixes an upstream thread-group race. Open: heavy2d +10% in
+  release. Details in kb/project/data-driven-core-plan.md.
+
+- 2026-12-05 (`dev-perf`): moved VisualInstance3D nodes send their render
+  transforms in one batch per flush (`SceneTree::queue_render_instance_transform()`,
+  `RenderingServer::instances_set_transforms()`), with prefetched cull
+  loops and flush: `heavy` 20k visual 20.7 to 17.3 ms. Details in
+  [kb/project/data-driven-core-plan.md](../../kb/project/data-driven-core-plan.md).
+
 - Profiles (core branch): children cache rebuilds 5.8% and group add
   scans 2.0% of a node-churn main thread; allocations 14.6% of scene
   instancing (signals, renderer tracking, ClassDB creation).
