@@ -1,5 +1,12 @@
 # Update log
 
+## 2026-12-05 (D4, CanvasItem transform table)
+
+* **Implemented**: the [D4](/project/data-driven-core-plan.md) table for
+  2D and UI (`CanvasItemTransformTable`), shared page storage
+  (`PagedRowTable`); every subclass, plugin and script nodes included,
+  gets its row from the base class. heavy2d -2 to -5%.
+
 ## 2026-12-05 (D4, Node3D transform table)
 
 * **Implemented**: [D4](/project/data-driven-core-plan.md), the first

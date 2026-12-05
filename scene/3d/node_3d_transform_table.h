@@ -33,6 +33,7 @@
 #include "core/math/transform_3d.h"
 #include "core/templates/local_vector.h"
 #include "core/templates/safe_refcount.h"
+#include "scene/main/paged_row_table.h"
 
 class Node3D;
 
@@ -49,16 +50,12 @@ class Node3D;
 // - the global evaluation (Node3D::_evaluate_global_row()) goes up the
 //   parent rows to the first clean one.
 //
-// - A node takes a row when it enters the tree and gives it back (its
-//   values copied into the node) when it exits. Outside the tree the
-//   handle points at storage inside the node, so the accessors never
-//   branch.
-// - Rows are handed out in the order nodes enter, so a scene instanced
-//   in one go lies contiguous, parents next to their children.
-// - Pages never move or shrink while rows are live: threaded process
-//   groups keep writing their nodes' rows while the main thread adds or
-//   removes others. Only the main thread allocates and frees rows (tree
-//   entry and exit already require it).
+// A node takes a row when it enters the tree and gives it back (its
+// values copied into the node) when it exits. Node3D's own ENTER_TREE
+// does it, so every subclass is in the table without registering:
+// engine, editor, plugin, script and GDExtension classes alike. Outside the tree the handle
+// points at a row inside the node, so the accessors never branch. Storage
+// and its threading rules: paged_row_table.h.
 class Node3DTransformTable {
 public:
 	struct Row {
@@ -115,29 +112,13 @@ public:
 
 private:
 	// 256 rows of 144 bytes: 36 KB pages, about two Unity DOTS chunks.
-	static constexpr uint32_t PAGE_ROWS = 256;
-	struct Page {
-		Row rows[PAGE_ROWS];
-	};
-
-	LocalVector<Page *> pages;
-	// Rows ready to hand out, last freed first (still in cache). A new page
-	// pushes its rows in reverse so they are handed out in address order.
-	LocalVector<Row *> free_rows;
-	uint32_t live_rows = 0;
-
-	void _add_page();
-	void _release_pages();
+	PagedRowTable<Row, 256> rows;
 
 public:
-	Row *allocate();
-	void free(Row *p_row);
-
-	uint32_t get_live_rows() const { return live_rows; }
-	uint32_t get_page_count() const { return pages.size(); }
+	Row *allocate() { return rows.allocate(); }
+	void free(Row *p_row) { rows.free(p_row); }
+	uint32_t get_live_rows() const { return rows.get_live_rows(); }
 
 	// The one table, shared by every SceneTree (all are on the main thread).
 	static Node3DTransformTable &get_singleton();
-
-	~Node3DTransformTable();
 };

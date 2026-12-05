@@ -226,6 +226,9 @@ straight.
     evaluation `_evaluate_global_row()`. Upstream changes to those
     Node3D fields or to its transform propagation must be made on the
     row, and new notify conditions must update `_update_transform_notify_flag()`.
+    CanvasItem has the same table (`scene/main/canvas_item_transform_table.h`):
+    its global transform, invalid flag and `top_level` are in `xform`, and
+    Node2D's local transform is `_row_local_transform()`.
   - The weather module (`modules/weather/`: wind, `Weather`, profiles, effects),
     the wind in `GrassField3D`'s default material and
     `PhysXCloth3D.use_global_wind`. See [WEATHER.md](WEATHER.md).

@@ -30,6 +30,7 @@
 
 #pragma once
 
+#include "scene/main/canvas_item_transform_table.h"
 #include "scene/main/node.h"
 #include "scene/resources/texture.h"
 #include "servers/rendering/rendering_server_enums.h"
@@ -118,7 +119,6 @@ private:
 	bool parent_visible_in_tree = false;
 	bool pending_update = false;
 	bool draw_commands_dirty = false;
-	bool top_level = false;
 	bool drawing = false;
 	bool block_transform_notify = false;
 	bool behind = false;
@@ -148,11 +148,25 @@ private:
 	mutable HashMap<StringName, Variant> instance_shader_parameters;
 	mutable HashMap<StringName, StringName> instance_shader_parameter_property_remap;
 
-	mutable Transform2D global_transform;
-	mutable MTFlag global_invalid;
+	// Transform state (global transform, invalid flag, top_level, tree
+	// links) lives in a row of the CanvasItem transform table while in a
+	// tree, and in own_xform otherwise; xform points at the one in use
+	// (canvas_item_transform_table.h).
+	mutable CanvasItemTransformTable::Row own_xform;
+	CanvasItemTransformTable::Row *xform = &own_xform;
 
-	_FORCE_INLINE_ bool _is_global_invalid() const { return is_group_processing() ? global_invalid.mt.is_set() : global_invalid.st; }
+	_FORCE_INLINE_ static bool _is_row_invalid(const CanvasItemTransformTable::Row *p_row) { return is_group_processing() ? p_row->invalid.mt.is_set() : p_row->invalid.st; }
+	_FORCE_INLINE_ bool _is_global_invalid() const { return _is_row_invalid(xform); }
+	static void _set_row_invalid(CanvasItemTransformTable::Row *p_row, bool p_invalid);
 	void _set_global_invalid(bool p_invalid) const;
+
+	static uint32_t _propagate_transform_rows(CanvasItemTransformTable::Row *p_row, bool p_accessible);
+	static const Transform2D &_evaluate_global_row(CanvasItemTransformTable::Row *p_row);
+	static const Transform2D &_evaluate_global_row_const(CanvasItemTransformTable::Row *p_row);
+	void _queue_transform_notification(bool p_accessible);
+	void _update_transform_notify_flag();
+	void _attach_transform_row(CanvasItem *p_parent);
+	void _detach_transform_row();
 
 	void _top_level_raise_self();
 
@@ -182,6 +196,11 @@ private:
 	const StringName *_instance_shader_parameter_get_remap(const StringName &p_name) const;
 
 protected:
+	// The local transform kept in the transform row, for subclasses that
+	// cache it (Node2D): the global evaluation reads it without a call.
+	_FORCE_INLINE_ Transform2D &_row_local_transform() const { return xform->local; }
+	void _set_local_transform_in_row() { own_xform.local_in_row = true; } // Constructor only.
+
 	bool _set(const StringName &p_name, const Variant &p_value);
 	bool _get(const StringName &p_name, Variant &r_ret) const;
 	void _get_property_list(List<PropertyInfo> *p_list) const;

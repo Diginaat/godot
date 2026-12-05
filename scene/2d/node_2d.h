@@ -41,7 +41,8 @@ class Node2D : public CanvasItem {
 	mutable Size2 scale = Vector2(1, 1);
 	mutable real_t skew = 0.0;
 
-	Transform2D transform;
+	// The local transform lives in the CanvasItem transform row
+	// (_row_local_transform()), where the global evaluation reads it.
 
 	_FORCE_INLINE_ bool _is_xform_dirty() const { return is_group_processing() ? xform_dirty.mt.is_set() : xform_dirty.st; }
 	void _set_xform_dirty(bool p_dirty) const;

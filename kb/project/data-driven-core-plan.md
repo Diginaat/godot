@@ -107,7 +107,45 @@ builds; the moving-instance render is pixel-identical; the editor opens
 a 3D scene without errors.
 
 Not yet: rows kept in depth order (the slot order is tree-entry order,
-reused rows break it), and the other node families (CanvasItem, Node).
+reused rows break it), and the Node base table (process lists, groups).
+
+**Every subclass is in the table automatically.** The row is taken in the
+base class's own `ENTER_TREE` (Node3D, CanvasItem), which runs for every
+derived class: engine nodes, editor nodes, plugin nodes, script classes
+and GDExtension classes. Nothing registers; a new class gets a row the
+first time an instance enters a tree. Later tables follow the same rule.
+
+# D4 done: the CanvasItem transform table (2026-12-05, `dev-perf`)
+
+`CanvasItemTransformTable` (`scene/main/canvas_item_transform_table.h`)
+does the same for 2D and UI: one row per CanvasItem in a tree (Node2D,
+Control, every other subclass) with the invalid flag, `top_level`, a
+wants-notification flag, parent and child rows, the owner and the
+global and local transforms (80 bytes). Node2D keeps its local
+transform in the row, so the global evaluation reads it without a call;
+Control computes its local transform, so the row asks the owner. Both
+tables share their page storage, `PagedRowTable<T>`
+(`scene/main/paged_row_table.h`).
+
+The old propagation called `_update_oversampling(false)` on the root once
+per visited child; the row walk calls it once before and once after (it
+only re-validates the root's global, so the state is the same).
+
+| Scenario (op ms, headless) | Node3D table build | CanvasItem table |
+| --- | --- | --- |
+| heavy2d 2k | 0.336-0.340 | 0.320-0.325 |
+| heavy2d 100k | 44.06-44.14 | 43.13-43.60 |
+| parents2d 100k | 0.123-0.124 | 0.127 (+3%) |
+| deep / heavy / instance 2k (3D) | 0.054 / 0.242 / 1.93 | 0.053 / 0.251 / 1.98 |
+
+The gain is small: 2D propagation was already cheap next to its
+notification and drawing work. The 3D rows differ by build noise (the
+new build is the plain editor, the old one the mono editor). A 2D
+behaviour script (Node2D, nested Controls with pivot and size changes, a
+Node2D under a Control, top level, reparent, a 50-node chain,
+notification counts) prints the same as the previous build; the 3D
+script and render are unchanged; the editor opens projects and a 3D
+scene without errors or leaks.
 
 D0 comes first: the 2026-11 profiles are of 10k-100k node workloads, and
 small scenes may spend their time elsewhere (scripts, physics, rendering).

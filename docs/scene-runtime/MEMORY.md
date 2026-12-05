@@ -37,6 +37,10 @@ short; details go in the linked files.
   `get_global_transform()` walk rows (deep 100k -41%). A row must hold
   everything a walk reads: splitting transforms from the dirty bits made
   every node two cache misses (+43%).
+- 2026-12-05 (D4): CanvasItem has the same table
+  (`CanvasItemTransformTable`); Node2D's local transform is in the row.
+  Rows are taken in the base class's ENTER_TREE, so every subclass
+  (editor, plugin, script, GDExtension) is in the table automatically.
 
 - 2026-12-05 (`dev-perf`): moved VisualInstance3D nodes send their render
   transforms in one batch per flush (`SceneTree::queue_render_instance_transform()`,

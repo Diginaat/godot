@@ -30,52 +30,8 @@
 
 #include "node_3d_transform_table.h"
 
-#include "core/error/error_macros.h"
-#include "core/os/memory.h"
-
-void Node3DTransformTable::_add_page() {
-	Page *page = memnew(Page);
-	pages.push_back(page);
-	for (uint32_t i = PAGE_ROWS; i > 0; i--) {
-		free_rows.push_back(&page->rows[i - 1]);
-	}
-}
-
-void Node3DTransformTable::_release_pages() {
-	for (Page *page : pages) {
-		memdelete(page);
-	}
-	pages.reset();
-	free_rows.reset();
-}
-
-Node3DTransformTable::Row *Node3DTransformTable::allocate() {
-	if (free_rows.is_empty()) {
-		_add_page();
-	}
-	Row *row = free_rows[free_rows.size() - 1];
-	free_rows.resize(free_rows.size() - 1);
-	live_rows++;
-	return row;
-}
-
-void Node3DTransformTable::free(Row *p_row) {
-	ERR_FAIL_NULL(p_row);
-	ERR_FAIL_COND(live_rows == 0);
-	free_rows.push_back(p_row);
-	live_rows--;
-	if (live_rows == 0) {
-		// The last tree emptied (the editor or game closes): give the memory
-		// back, so nothing is left for the leak report at exit.
-		_release_pages();
-	}
-}
 
 Node3DTransformTable &Node3DTransformTable::get_singleton() {
 	static Node3DTransformTable table;
 	return table;
-}
-
-Node3DTransformTable::~Node3DTransformTable() {
-	_release_pages();
 }

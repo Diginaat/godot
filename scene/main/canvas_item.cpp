@@ -201,47 +201,92 @@ Transform2D CanvasItem::get_screen_transform() const {
 Transform2D CanvasItem::get_global_transform() const {
 	ERR_READ_THREAD_GUARD_V(Transform2D());
 
-	if (_is_global_invalid()) {
-		// This code can enter multiple times from threads if dirty, this is expected.
-		const CanvasItem *pi = get_parent_item();
+	return _evaluate_global_row(xform);
+}
+
+// Brings p_row's global transform up to date: up the parent rows to the
+// first valid one, then down, as get_global_transform() did per node. The
+// owner is asked only for a local transform not kept in the row (Control).
+// This code can enter multiple times from threads if dirty, this is expected.
+const Transform2D &CanvasItem::_evaluate_global_row(CanvasItemTransformTable::Row *p_row) {
+	if (_is_row_invalid(p_row)) {
+		const Transform2D local = p_row->local_in_row ? p_row->local : p_row->owner->get_transform();
 		Transform2D new_global;
-		if (pi) {
-			new_global = pi->get_global_transform() * get_transform();
+		if (p_row->parent && !p_row->top_level) {
+			new_global = _evaluate_global_row(p_row->parent) * local;
 		} else {
-			new_global = get_transform();
+			new_global = local;
 		}
 
-		global_transform = new_global;
-		_set_global_invalid(false);
+		p_row->global = new_global;
+		_set_row_invalid(p_row, false);
 	}
+	return p_row->global;
+}
 
-	return global_transform;
+// As _evaluate_global_row(), but leaves the invalid flags set.
+const Transform2D &CanvasItem::_evaluate_global_row_const(CanvasItemTransformTable::Row *p_row) {
+	if (_is_row_invalid(p_row)) {
+		const Transform2D local = p_row->local_in_row ? p_row->local : p_row->owner->get_transform();
+		if (p_row->parent && !p_row->top_level) {
+			p_row->global = _evaluate_global_row_const(p_row->parent) * local;
+		} else {
+			p_row->global = local;
+		}
+	}
+	return p_row->global;
 }
 
 // Same as get_global_transform() but no reset for `global_invalid`.
 Transform2D CanvasItem::get_global_transform_const() const {
-	if (_is_global_invalid()) {
-		const CanvasItem *pi = get_parent_item();
-		if (pi) {
-			global_transform = pi->get_global_transform_const() * get_transform();
-		} else {
-			global_transform = get_transform();
-		}
-	}
+	return _evaluate_global_row_const(xform);
+}
 
-	return global_transform;
+void CanvasItem::_set_row_invalid(CanvasItemTransformTable::Row *p_row, bool p_invalid) {
+	if (is_group_processing()) {
+		if (p_invalid) {
+			p_row->invalid.mt.set();
+		} else {
+			p_row->invalid.mt.clear();
+		}
+	} else {
+		p_row->invalid.st = p_invalid;
+	}
 }
 
 void CanvasItem::_set_global_invalid(bool p_invalid) const {
-	if (is_group_processing()) {
-		if (p_invalid) {
-			global_invalid.mt.set();
-		} else {
-			global_invalid.mt.clear();
-		}
-	} else {
-		global_invalid.st = p_invalid;
+	_set_row_invalid(xform, p_invalid);
+}
+
+void CanvasItem::_attach_transform_row(CanvasItem *p_parent) {
+	if (xform != &own_xform) {
+		return; // Already attached (ENTER_TREE without EXIT_TREE).
 	}
+	CanvasItemTransformTable::Row *row = CanvasItemTransformTable::get_singleton().allocate();
+	row->copy_state_from(own_xform);
+	row->owner = this;
+	row->parent = p_parent ? p_parent->xform : nullptr;
+	row->children.clear(); // Kept capacity from a previous owner is fine; old links are not.
+	xform = row;
+}
+
+void CanvasItem::_detach_transform_row() {
+	if (xform == &own_xform) {
+		return;
+	}
+	CanvasItemTransformTable::Row *row = xform;
+	// Children leave the tree (and this row) before their parent.
+	ERR_FAIL_COND_MSG(!row->children.is_empty(), "CanvasItem left the tree before its children.");
+	own_xform.copy_state_from(*row);
+	row->parent = nullptr;
+	row->owner = nullptr;
+	CanvasItemTransformTable::get_singleton().free(row);
+	xform = &own_xform;
+}
+
+// The row flag the propagation tests instead of the node's settings.
+void CanvasItem::_update_transform_notify_flag() {
+	xform->wants_notify = notify_transform && !block_transform_notify;
 }
 
 void CanvasItem::_top_level_raise_self() {
@@ -337,7 +382,7 @@ void CanvasItem::_update_oversampling(bool p_propagate) {
 	if (p_propagate) {
 		for (uint32_t n = 0; n < data.canvas_item_children.size(); n++) {
 			CanvasItem *ci = data.canvas_item_children[n];
-			if (!ci->top_level && ci->get_oversampling_with_scale() == OVERSAMPLING_WITH_SCALE_PARENT_NODE) {
+			if (!ci->xform->top_level && ci->get_oversampling_with_scale() == OVERSAMPLING_WITH_SCALE_PARENT_NODE) {
 				ci->_update_oversampling(p_propagate);
 			}
 		}
@@ -383,6 +428,9 @@ void CanvasItem::_notification(int p_what) {
 			ERR_FAIL_COND(!is_inside_tree());
 
 			Node *parent = get_parent();
+			// Before anything reads the transforms (derived classes are
+			// notified after this base class).
+			_attach_transform_row(Object::cast_to<CanvasItem>(parent));
 			if (parent) {
 				CanvasItem *ci = Object::cast_to<CanvasItem>(parent);
 
@@ -391,6 +439,7 @@ void CanvasItem::_notification(int p_what) {
 
 					data.index_in_parent = ci->data.canvas_item_children.size();
 					ci->data.canvas_item_children.push_back(this);
+					ci->xform->children.push_back(xform); // Same index.
 				} else {
 					if (data.index_in_parent != UINT32_MAX) {
 						data.index_in_parent = UINT32_MAX;
@@ -425,7 +474,7 @@ void CanvasItem::_notification(int p_what) {
 			_update_texture_repeat_changed(false);
 
 			if (!block_transform_notify && !xform_change.in_list()) {
-				get_tree()->_xform_change_add(&xform_change);
+				get_tree()->_xform_change_add(&xform_change, xform, sizeof(CanvasItemTransformTable::Row));
 			}
 
 			if (get_viewport()) {
@@ -463,6 +512,7 @@ void CanvasItem::_notification(int p_what) {
 					LocalVector<CanvasItem *> &parent_children = parent->data.canvas_item_children;
 
 					parent_children.remove_at_unordered(c);
+					parent->xform->children.remove_at_unordered(c); // Keeps the indices in step.
 
 					// After unordered remove, we need to inform the moved child
 					// what their new id is in the parent children list.
@@ -491,6 +541,11 @@ void CanvasItem::_notification(int p_what) {
 			if (get_viewport()) {
 				get_parent()->disconnect(SNAME("child_order_changed"), callable_mp(get_viewport(), &Viewport::canvas_parent_mark_dirty).bind(get_parent()));
 			}
+
+			// Last: tree exit notifies derived classes before this base class,
+			// and children before their parent, so all of them could still read
+			// the row.
+			_detach_transform_row();
 		} break;
 
 		case NOTIFICATION_RESET_PHYSICS_INTERPOLATION: {
@@ -588,18 +643,18 @@ Color CanvasItem::get_modulate_in_tree() const {
 
 void CanvasItem::set_as_top_level(bool p_top_level) {
 	ERR_MAIN_THREAD_GUARD;
-	if (top_level == p_top_level) {
+	if (xform->top_level == p_top_level) {
 		return;
 	}
 
 	if (!is_inside_tree()) {
-		top_level = p_top_level;
+		xform->top_level = p_top_level;
 		_notify_transform();
 		return;
 	}
 
 	_exit_canvas();
-	top_level = p_top_level;
+	xform->top_level = p_top_level;
 	_top_level_changed();
 	_enter_canvas();
 
@@ -628,12 +683,12 @@ void CanvasItem::_top_level_changed_on_parent() {
 }
 
 bool CanvasItem::is_set_as_top_level() const {
-	return top_level;
+	return xform->top_level;
 }
 
 CanvasItem *CanvasItem::get_parent_item() const {
 	ERR_READ_THREAD_GUARD_V(nullptr);
-	if (top_level) {
+	if (xform->top_level) {
 		return nullptr;
 	}
 
@@ -1165,30 +1220,53 @@ void CanvasItem::_notify_transform(CanvasItem *p_node) {
 
 	_update_oversampling(false);
 
-	if (/*p_node->xform_change.in_list() &&*/ p_node->_is_global_invalid()) {
+	if (/*p_node->xform_change.in_list() &&*/ _is_row_invalid(p_node->xform)) {
 		return; //nothing to do
 	}
 
-	p_node->_set_global_invalid(true);
+	// The walk goes down the rows, touching a node only to queue its
+	// notification. The per-node version called _update_oversampling(false)
+	// on this node again for every child it visited; once more afterwards
+	// leaves the same state (it only re-validates this node's global).
+	if (_propagate_transform_rows(p_node->xform, is_accessible_from_caller_thread()) > 0) {
+		_update_oversampling(false);
+	}
+}
 
-	if (p_node->notify_transform && !p_node->xform_change.in_list()) {
-		if (!p_node->block_transform_notify) {
-			if (p_node->is_inside_tree()) {
-				if (is_accessible_from_caller_thread()) {
-					get_tree()->_xform_change_add(&p_node->xform_change);
-				} else {
-					// Should be rare, but still needs to be handled.
-					callable_mp(p_node, &CanvasItem::_notify_transform_deferred).call_deferred();
-				}
-			}
-		}
+// Invalidates p_row's subtree (down to top-level rows and rows already
+// invalid) and queues the owners that want NOTIFICATION_TRANSFORM_CHANGED.
+// p_accessible: whether the thread running the walk may queue directly.
+// Returns how many child rows it visited.
+uint32_t CanvasItem::_propagate_transform_rows(CanvasItemTransformTable::Row *p_row, bool p_accessible) {
+	_set_row_invalid(p_row, true);
+
+	if (p_row->wants_notify) {
+		p_row->owner->_queue_transform_notification(p_accessible);
 	}
 
-	for (uint32_t n = 0; n < p_node->data.canvas_item_children.size(); n++) {
-		CanvasItem *ci = p_node->data.canvas_item_children[n];
-		if (!ci->top_level) {
-			_notify_transform(ci);
+	uint32_t visited = 0;
+	for (CanvasItemTransformTable::Row *child : p_row->children) {
+		if (child->top_level) {
+			continue;
 		}
+		visited++;
+		if (_is_row_invalid(child)) {
+			continue;
+		}
+		visited += _propagate_transform_rows(child, p_accessible);
+	}
+	return visited;
+}
+
+void CanvasItem::_queue_transform_notification(bool p_accessible) {
+	if (xform_change.in_list() || !is_inside_tree()) {
+		return;
+	}
+	if (p_accessible) {
+		get_tree()->_xform_change_add(&xform_change, xform, sizeof(CanvasItemTransformTable::Row));
+	} else {
+		// Should be rare, but still needs to be handled.
+		callable_mp(this, &CanvasItem::_notify_transform_deferred).call_deferred();
 	}
 }
 
@@ -1243,7 +1321,7 @@ ObjectID CanvasItem::get_canvas_layer_instance_id() const {
 CanvasItem *CanvasItem::get_top_level() const {
 	ERR_READ_THREAD_GUARD_V(nullptr);
 	CanvasItem *ci = const_cast<CanvasItem *>(this);
-	while (!ci->top_level && Object::cast_to<CanvasItem>(ci->get_parent())) {
+	while (!ci->xform->top_level && Object::cast_to<CanvasItem>(ci->get_parent())) {
 		ci = Object::cast_to<CanvasItem>(ci->get_parent());
 	}
 
@@ -1272,6 +1350,7 @@ RID CanvasItem::get_viewport_rid() const {
 void CanvasItem::set_block_transform_notify(bool p_enable) {
 	ERR_THREAD_GUARD;
 	block_transform_notify = p_enable;
+	_update_transform_notify_flag();
 }
 
 bool CanvasItem::is_block_transform_notify_enabled() const {
@@ -1675,6 +1754,7 @@ void CanvasItem::set_notify_transform(bool p_enable) {
 	}
 
 	notify_transform = p_enable;
+	_update_transform_notify_flag();
 
 	if (notify_transform && is_inside_tree()) {
 		// This ensures that invalid globals get resolved, so notifications can be received.
@@ -1893,11 +1973,14 @@ CanvasItem::TextureRepeat CanvasItem::get_texture_repeat_in_tree() const {
 CanvasItem::CanvasItem() :
 		xform_change(this) {
 	_define_ancestry(AncestralClass::CANVAS_ITEM);
+	own_xform.owner = this;
 
 	canvas_item = RenderingServer::get_singleton()->canvas_item_create();
 }
 
 CanvasItem::~CanvasItem() {
+	// Not reached normally (a node leaves the tree before it is deleted).
+	_detach_transform_row();
 	ERR_FAIL_NULL(RenderingServer::get_singleton());
 	RenderingServer::get_singleton()->free_rid(canvas_item);
 }
