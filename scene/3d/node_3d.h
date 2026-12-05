@@ -89,6 +89,10 @@ private:
 		DIRTY_LOCAL_TRANSFORM = 2,
 		DIRTY_GLOBAL_TRANSFORM = 4,
 		DIRTY_GLOBAL_INTERPOLATED_TRANSFORM = 8,
+		// Set only while a thread evaluates the row's global transform in
+		// _evaluate_global_row_concurrent(): the claim that makes it the
+		// row's one writer.
+		DIRTY_EVALUATING_GLOBAL = 16,
 	};
 
 	struct ClientPhysicsInterpolationData {
@@ -111,12 +115,10 @@ private:
 		// Current xforms are either
 		// * Used for everything (when not using FTI)
 		// * Correct on the physics tick (when using FTI)
-		// They live in a row of the transform table while the node is in a
-		// tree, and in own_xform otherwise; xform points at the one in use
-		// (node_3d_transform_table.h). Access them as xform->local and
-		// xform->global.
-		mutable Node3DTransformTable::Row own_xform;
-		Node3DTransformTable::Row *xform = &own_xform;
+		// They live in this node's row of the transform table, taken in the
+		// constructor and given back in the destructor (node_3d_transform_table.h).
+		// Access them as xform->local and xform->global.
+		Node3DTransformTable::Row *xform = nullptr;
 
 		// Only used with FTI.
 		Transform3D local_transform_prev;
@@ -185,8 +187,14 @@ private:
 	void _update_gizmos();
 	void _notify_dirty();
 	void _propagate_transform_changed(Node3D *p_origin);
-	static void _propagate_transform_rows(Node3DTransformTable::Row *p_row, uint32_t p_epoch, bool p_stop_at_dirty);
-	static const Transform3D &_evaluate_global_row(Node3DTransformTable::Row *p_row);
+	// Parallel propagation (D5): a move whose row has at least this many child
+	// rows walks them on worker threads, PARALLEL_PROPAGATION_CHUNK per task.
+	// Below it, waking the workers costs more than the walk.
+	static constexpr uint32_t PARALLEL_PROPAGATION_MIN_CHILDREN = 4096;
+	static constexpr uint32_t PARALLEL_PROPAGATION_CHUNK = 1024;
+	static void _propagate_transform_rows(Node3DTransformTable::Row *p_row, uint32_t p_epoch, bool p_stop_at_dirty, LocalVector<Node3DTransformTable::Row *> *r_notify = nullptr);
+	static void _propagate_transform_rows_parallel(Node3DTransformTable::Row *p_row, uint32_t p_epoch, bool p_stop_at_dirty);
+	static void _propagate_transform_rows_chunk(void *p_userdata, uint32_t p_chunk);
 	static void _set_row_dirty_bits(Node3DTransformTable::Row *p_row, uint32_t p_bits);
 	void _queue_transform_notification();
 	void _update_transform_notify_flag();
@@ -200,10 +208,23 @@ private:
 
 	// Moves the transforms into a row of the transform table (tree entry)
 	// and back into the node (tree exit).
+	void _queue_xform_change();
 	void _attach_transform_row();
 	void _detach_transform_row();
 
 protected:
+	// Render links (D6): a visual instance whose transform changes need no
+	// notification marks its row, and the flush sends its transform straight to
+	// the render batch. Something that listens (a script, an extension
+	// instance, a gizmo) turns it off; checked when queued and when flushed.
+	void _set_transform_render_link(bool p_enable) { data.xform->render_link = p_enable; }
+	bool _is_transform_render_linked() const;
+	static const Transform3D &_evaluate_global_row(Node3DTransformTable::Row *p_row);
+	static const Transform3D &_evaluate_global_row_concurrent(Node3DTransformTable::Row *p_row);
+	// Queues a row's owner for the next flush: a render-linked row by row
+	// (no node access) on the main thread outside thread-group processing,
+	// otherwise through the node.
+	static void _queue_row_notification(Node3DTransformTable::Row *p_row);
 	void set_ignore_transform_notification(bool p_ignore);
 
 	_FORCE_INLINE_ void _update_local_transform() const;
@@ -245,6 +266,10 @@ protected:
 	bool _property_get_revert(const StringName &p_name, Variant &r_property) const;
 
 public:
+	// For SceneTree::_flush_render_links(): a render link with a listener
+	// is notified through the notification list.
+	void _queue_on_notification_list();
+
 	enum {
 		NOTIFICATION_TRANSFORM_CHANGED = 2000, // Keep in sync with SceneTree.
 		NOTIFICATION_ENTER_WORLD = 41,

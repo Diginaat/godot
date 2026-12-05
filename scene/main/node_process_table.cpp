@@ -31,9 +31,7 @@
 #include "node_process_table.h"
 
 NodeProcessTable::Row *NodeProcessTable::allocate(Node *p_owner) {
-	lock.lock();
-	Row *row = rows.allocate();
-	lock.unlock();
+	Row *row = rows.allocate(); // The page storage has its own lock.
 	// A reused row keeps its last owner's values: start from defaults. The row
 	// is this caller's alone now, so no lock is needed to write it.
 	*row = Row();

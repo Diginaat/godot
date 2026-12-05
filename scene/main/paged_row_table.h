@@ -32,19 +32,22 @@
 
 #include "core/error/error_macros.h"
 #include "core/os/memory.h"
+#include "core/os/spin_lock.h"
 #include "core/templates/local_vector.h"
 
 // Storage of a backend ECS table (kb/project/data-driven-core-plan.md):
 // rows of T in fixed pages, handed out by pointer. The node that owns a
-// row keeps the pointer as its handle.
+// row keeps the pointer as its handle, from its constructor to its
+// destructor.
 //
 // - Rows are handed out in the order they are asked for, so a scene
 //   instanced in one go lies contiguous, parents next to their children.
 //   A freed row is reused first (still in cache).
-// - Pages never move or shrink while rows are live: threads may keep
-//   writing their rows while the main thread allocates or frees others.
-//   Allocation and freeing are main-thread only (the callers do it on
-//   tree entry and exit, which already require the main thread).
+// - Pages never move or shrink while rows are live: threads keep reading
+//   and writing their rows while others are allocated or freed.
+// - Allocation and freeing take a spin lock: nodes are created and deleted
+//   on loader and worker threads too. It is held for a few instructions
+//   and is almost never contended.
 // - Rows are constructed once with their page and destroyed with it; a
 //   reused row keeps its old contents, so the owner must reset what it
 //   relies on when it takes one.
@@ -59,6 +62,7 @@ class PagedRowTable {
 	// in reverse so they are handed out in address order.
 	LocalVector<T *> free_rows;
 	uint32_t live_rows = 0;
+	SpinLock lock;
 
 	void _add_page() {
 		Page *page = memnew(Page);
@@ -78,25 +82,32 @@ class PagedRowTable {
 
 public:
 	T *allocate() {
+		lock.lock();
 		if (free_rows.is_empty()) {
 			_add_page();
 		}
 		T *row = free_rows[free_rows.size() - 1];
 		free_rows.resize(free_rows.size() - 1);
 		live_rows++;
+		lock.unlock();
 		return row;
 	}
 
 	void free(T *p_row) {
 		ERR_FAIL_NULL(p_row);
-		ERR_FAIL_COND(live_rows == 0);
+		lock.lock();
+		if (unlikely(live_rows == 0)) {
+			lock.unlock();
+			ERR_FAIL_MSG("Row freed twice or not from this table.");
+		}
 		free_rows.push_back(p_row);
 		live_rows--;
 		if (live_rows == 0) {
-			// The last tree emptied (the editor or game closes): give the
+			// The last owner is gone (the editor or game closes): give the
 			// memory back, so nothing is left for the leak report at exit.
 			_release_pages();
 		}
+		lock.unlock();
 	}
 
 	uint32_t get_live_rows() const { return live_rows; }

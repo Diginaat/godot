@@ -149,18 +149,24 @@ private:
 	mutable HashMap<StringName, StringName> instance_shader_parameter_property_remap;
 
 	// Transform state (global transform, invalid flag, top_level, tree
-	// links) lives in a row of the CanvasItem transform table while in a
-	// tree, and in own_xform otherwise; xform points at the one in use
+	// links) lives in this node's row of the CanvasItem transform table, taken
+	// in the constructor and given back in the destructor
 	// (canvas_item_transform_table.h).
-	mutable CanvasItemTransformTable::Row own_xform;
-	CanvasItemTransformTable::Row *xform = &own_xform;
+	CanvasItemTransformTable::Row *xform = nullptr;
 
 	_FORCE_INLINE_ static bool _is_row_invalid(const CanvasItemTransformTable::Row *p_row) { return is_group_processing() ? p_row->invalid.mt.is_set() : p_row->invalid.st; }
 	_FORCE_INLINE_ bool _is_global_invalid() const { return _is_row_invalid(xform); }
 	static void _set_row_invalid(CanvasItemTransformTable::Row *p_row, bool p_invalid);
 	void _set_global_invalid(bool p_invalid) const;
 
-	static uint32_t _propagate_transform_rows(CanvasItemTransformTable::Row *p_row, bool p_accessible);
+	// Parallel propagation (D5): a change whose row has at least this many
+	// child rows walks them on worker threads, PARALLEL_PROPAGATION_CHUNK per
+	// task. Below it, waking the workers costs more than the walk.
+	static constexpr uint32_t PARALLEL_PROPAGATION_MIN_CHILDREN = 4096;
+	static constexpr uint32_t PARALLEL_PROPAGATION_CHUNK = 1024;
+	static uint32_t _propagate_transform_rows(CanvasItemTransformTable::Row *p_row, bool p_accessible, LocalVector<CanvasItemTransformTable::Row *> *r_notify = nullptr);
+	static uint32_t _propagate_transform_rows_parallel(CanvasItemTransformTable::Row *p_row);
+	static void _propagate_transform_rows_chunk(void *p_userdata, uint32_t p_chunk);
 	static const Transform2D &_evaluate_global_row(CanvasItemTransformTable::Row *p_row);
 	static const Transform2D &_evaluate_global_row_const(CanvasItemTransformTable::Row *p_row);
 	void _queue_transform_notification(bool p_accessible);
@@ -199,7 +205,7 @@ protected:
 	// The local transform kept in the transform row, for subclasses that
 	// cache it (Node2D): the global evaluation reads it without a call.
 	_FORCE_INLINE_ Transform2D &_row_local_transform() const { return xform->local; }
-	void _set_local_transform_in_row() { own_xform.local_in_row = true; } // Constructor only.
+	void _set_local_transform_in_row() { xform->local_in_row = true; } // Constructor only.
 
 	bool _set(const StringName &p_name, const Variant &p_value);
 	bool _get(const StringName &p_name, Variant &r_ret) const;

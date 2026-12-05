@@ -63,6 +63,7 @@ STATIC_ASSERT_INCOMPLETE_TYPE(class, RenderingServer);
 
 #ifndef _3D_DISABLED
 #include "scene/3d/node_3d.h"
+#include "scene/3d/visual_instance_3d.h"
 #include "scene/resources/3d/world_3d.h"
 #endif // _3D_DISABLED
 
@@ -265,7 +266,7 @@ void SceneTree::flush_transform_notifications() {
 	_THREAD_SAFE_METHOD_
 
 	SelfList<Node> *n = xform_change_list.first();
-	if (!n) {
+	if (!n && xform_render_rows.is_empty()) {
 		xform_change_prefetch.clear();
 		return;
 	}
@@ -281,24 +282,31 @@ void SceneTree::flush_transform_notifications() {
 	// (the item, for the walk, and the node's first lines, for the dispatch).
 	constexpr uint32_t PREFETCH_AHEAD = 8;
 	uint32_t visited = 0;
-	while (n) {
-		const uint32_t ahead = visited + PREFETCH_AHEAD;
-		if (ahead < xform_change_prefetch.size()) {
-			const XformChangeEntry &e = xform_change_prefetch[ahead];
-			prefetch_read(e.item);
-			prefetch_read(e.node);
-			prefetch_read(static_cast<const char *>(e.node) + 64);
-			if (e.data) {
-				prefetch_read_range(e.data, e.data_bytes);
+	// Notifications first, then the render links. Render links that have a
+	// listener go to the notification list, and handlers may queue nodes
+	// again: repeat until both are empty.
+	do {
+		while (n) {
+			const uint32_t ahead = visited + PREFETCH_AHEAD;
+			if (ahead < xform_change_prefetch.size()) {
+				const XformChangeEntry &e = xform_change_prefetch[ahead];
+				prefetch_read(e.item);
+				prefetch_read(e.node);
+				prefetch_read(static_cast<const char *>(e.node) + 64);
+				if (e.data) {
+					prefetch_read_range(e.data, e.data_bytes);
+				}
 			}
+			visited++;
+			Node *node = n->self();
+			SelfList<Node> *nx = n->next();
+			xform_change_list.remove(n);
+			n = nx;
+			node->notification(NOTIFICATION_TRANSFORM_CHANGED);
 		}
-		visited++;
-		Node *node = n->self();
-		SelfList<Node> *nx = n->next();
-		xform_change_list.remove(n);
-		n = nx;
-		node->notification(NOTIFICATION_TRANSFORM_CHANGED);
-	}
+		_flush_render_links();
+		n = xform_change_list.first();
+	} while (n);
 	xform_change_prefetch.clear();
 	if (--xform_render_batch_depth == 0) {
 		xform_render_batch_thread = Thread::UNASSIGNED_ID;
@@ -307,6 +315,113 @@ void SceneTree::flush_transform_notifications() {
 	// After the loop: handlers may move nodes, which queues them again in this
 	// flush.
 	_xform_change_epoch_bump();
+}
+
+namespace {
+// One render-link flush: the queued rows cut into ranges of CHUNK, each
+// prepared by one task into its own part of the render batch.
+struct RenderLinkFlush {
+	static constexpr uint32_t CHUNK = 128;
+	void *const *rows = nullptr;
+	uint32_t count = 0;
+	bool send = true;
+	Node *thread_group_marker = nullptr;
+	RID *instances = nullptr;
+	Transform3D *transforms = nullptr;
+	uint32_t *sent = nullptr; // Per chunk.
+#ifndef _3D_DISABLED
+	LocalVector<VisualInstance3D *> *notify = nullptr; // Per chunk.
+#endif
+};
+} // namespace
+
+// A task of _flush_render_links(). Shared parent rows can be evaluated by
+// several tasks at once: as in thread-group processing, the dirty bits are
+// atomic and a global transform is written before its dirty bit is cleared
+// (Node3D::_evaluate_global_row()), so this worker marks itself as group
+// processing while it runs.
+void SceneTree::_flush_render_links_chunk(void *p_userdata, uint32_t p_chunk) {
+#ifndef _3D_DISABLED
+	RenderLinkFlush &job = *static_cast<RenderLinkFlush *>(p_userdata);
+	const uint32_t begin = p_chunk * RenderLinkFlush::CHUNK;
+	const uint32_t count = MIN(RenderLinkFlush::CHUNK, job.count - begin);
+	Node *previous_group = Node::current_process_thread_group;
+	Node::current_process_thread_group = job.thread_group_marker;
+	job.sent[p_chunk] = VisualInstance3D::_prepare_render_links(job.rows + begin, count, job.send, job.instances + begin, job.transforms + begin, job.notify[p_chunk]);
+	Node::current_process_thread_group = previous_group;
+#endif // _3D_DISABLED
+}
+
+// Render links (D6): the queued rows of visual instances that nothing else
+// listens to are turned into render batch entries (global transform and
+// instance) without a notification, on the worker threads when there are
+// many. The main thread then joins the parts of the batch and puts the nodes
+// that gained a listener since they were queued on the notification list.
+// No user code runs until then, so every node pointer is still valid.
+void SceneTree::_flush_render_links() {
+#ifndef _3D_DISABLED
+	if (xform_render_rows.is_empty()) {
+		return;
+	}
+	// Rows queued while this runs (by the notifications it leads to) go to
+	// the next round of the flush.
+	SWAP(xform_render_rows, xform_render_rows_flushing);
+	const uint32_t count = xform_render_rows_flushing.size();
+	const uint32_t chunk_count = (count + RenderLinkFlush::CHUNK - 1) / RenderLinkFlush::CHUNK;
+
+	// Kept between flushes for their capacity (main thread only).
+	static LocalVector<uint32_t> sent_counts;
+	static LocalVector<LocalVector<VisualInstance3D *>> notify_lists;
+	if (notify_lists.size() < chunk_count) {
+		notify_lists.resize(chunk_count);
+		sent_counts.resize(chunk_count);
+	}
+
+	// Each chunk writes its entries at the start of its own range of the
+	// batch; the ranges are closed up below.
+	const uint32_t base = xform_render_instances.size();
+	xform_render_instances.resize(base + count);
+	xform_render_transforms.resize(base + count);
+
+	RenderLinkFlush job;
+	job.rows = xform_render_rows_flushing.ptr();
+	job.count = count;
+	job.send = !is_physics_interpolation_enabled();
+	job.thread_group_marker = root;
+	job.instances = xform_render_instances.ptr() + base;
+	job.transforms = xform_render_transforms.ptr() + base;
+	job.sent = sent_counts.ptr();
+	job.notify = notify_lists.ptr();
+
+	if (chunk_count >= RENDER_LINK_PARALLEL_MIN_CHUNKS) {
+		WorkerThreadPool::GroupID group = WorkerThreadPool::get_singleton()->add_native_group_task(&SceneTree::_flush_render_links_chunk, &job, chunk_count, -1, true);
+		WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group);
+	} else {
+		// Small flush: all on this thread, plain dirty bits.
+		sent_counts[0] = VisualInstance3D::_prepare_render_links(job.rows, count, job.send, job.instances, job.transforms, notify_lists[0]);
+		for (uint32_t c = 1; c < chunk_count; c++) {
+			sent_counts[c] = 0;
+		}
+	}
+
+	uint32_t write = base;
+	for (uint32_t c = 0; c < chunk_count; c++) {
+		const uint32_t read = base + c * RenderLinkFlush::CHUNK;
+		const uint32_t sent = sent_counts[c];
+		if (sent && write != read) {
+			memmove(xform_render_instances.ptr() + write, xform_render_instances.ptr() + read, sent * sizeof(RID));
+			memmove(xform_render_transforms.ptr() + write, xform_render_transforms.ptr() + read, sent * sizeof(Transform3D));
+		}
+		write += sent;
+		for (VisualInstance3D *vi : notify_lists[c]) {
+			vi->_queue_on_notification_list();
+		}
+		notify_lists[c].clear();
+	}
+	xform_render_instances.resize(write);
+	xform_render_transforms.resize(write);
+	xform_render_rows_flushing.clear();
+#endif // _3D_DISABLED
 }
 
 void SceneTree::_send_render_instance_transforms() {

@@ -50,12 +50,14 @@ class Node3D;
 // - the global evaluation (Node3D::_evaluate_global_row()) goes up the
 //   parent rows to the first clean one.
 //
-// A node takes a row when it enters the tree and gives it back (its
-// values copied into the node) when it exits. Node3D's own ENTER_TREE
-// does it, so every subclass is in the table without registering:
-// engine, editor, plugin, script and GDExtension classes alike. Outside the tree the handle
-// points at a row inside the node, so the accessors never branch. Storage
-// and its threading rules: paged_row_table.h.
+// A node takes its row in Node3D's constructor and gives it back in the
+// destructor, so every subclass is in the table without registering:
+// engine, editor, plugin, script and GDExtension classes alike. Tree entry
+// and exit only link and unlink it under the parent's row. (An earlier
+// layout kept a copy of the row inside every node for when it was outside a
+// tree: nodes 144 bytes larger made scripts that touch every node 7-8%
+// slower in release builds.) Storage and its threading rules:
+// paged_row_table.h.
 class Node3DTransformTable {
 public:
 	struct Row {
@@ -79,6 +81,15 @@ public:
 		// gizmos, and not ignore_notification): kept by
 		// Node3D::_update_transform_notify_flag().
 		bool wants_notify : 1;
+		// The owner is a visual instance whose transform changes only move
+		// its render instance (VisualInstance3D::_update_transform_render_link()):
+		// it is queued by row (no node access) and the flush sends its
+		// transform without a notification while it has no script, extension
+		// instance or gizmo (SceneTree::_flush_render_links()).
+		bool render_link : 1;
+		// The row's index in SceneTree::xform_render_rows while it is queued
+		// there, UINT32_MAX otherwise. In the padding before the pointers.
+		uint32_t render_slot = UINT32_MAX;
 
 		// The parent Node3D's row (whether or not top_level), null when the
 		// parent isn't a Node3D or outside a tree.
@@ -91,22 +102,30 @@ public:
 		Transform3D global;
 		Transform3D local;
 
+		// Puts a row taken from the table (which keeps old contents) back to
+		// the defaults: nothing dirty, not top-level, no links, identity
+		// transforms. The children vector keeps its capacity. The row has
+		// atomics, so it can't be assigned.
+		void reset(Node3D *p_owner) {
+			dirty.st = 0;
+			propagated_epoch = 0;
+			top_level = false;
+			disable_scale = false;
+			wants_notify = false;
+			render_link = false;
+			render_slot = UINT32_MAX;
+			parent = nullptr;
+			owner = p_owner;
+			children.clear();
+			global = Transform3D();
+			local = Transform3D();
+		}
+
 		Row() {
 			top_level = false;
 			disable_scale = false;
 			wants_notify = false;
-		}
-
-		// Copies the node's state (not the tree links: parent, children,
-		// owner) between the node's own row and a table row.
-		void copy_state_from(const Row &p_from) {
-			dirty.st = p_from.dirty.st;
-			propagated_epoch = p_from.propagated_epoch;
-			top_level = p_from.top_level;
-			disable_scale = p_from.disable_scale;
-			wants_notify = p_from.wants_notify;
-			global = p_from.global;
-			local = p_from.local;
+			render_link = false;
 		}
 	};
 
@@ -119,6 +138,6 @@ public:
 	void free(Row *p_row) { rows.free(p_row); }
 	uint32_t get_live_rows() const { return rows.get_live_rows(); }
 
-	// The one table, shared by every SceneTree (all are on the main thread).
+	// The one table, shared by every SceneTree and every node.
 	static Node3DTransformTable &get_singleton();
 };

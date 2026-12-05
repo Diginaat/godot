@@ -290,6 +290,29 @@ private:
 		uint32_t data_bytes;
 	};
 	LocalVector<XformChangeEntry> xform_change_prefetch;
+	// Render links (D6): the transform table rows (Node3DTransformTable::Row,
+	// opaque here) of visual instances queued for the next flush, which
+	// prepares them on the worker threads (_flush_render_links()). A row's
+	// render_slot is its index; a row unqueued early leaves a null.
+	LocalVector<void *> xform_render_rows;
+	LocalVector<void *> xform_render_rows_flushing; // Swapped in by the flush.
+	_FORCE_INLINE_ void _xform_render_queue(void *p_row, uint32_t &r_slot) {
+		if (r_slot == UINT32_MAX) {
+			r_slot = xform_render_rows.size();
+			xform_render_rows.push_back(p_row);
+		}
+	}
+	_FORCE_INLINE_ void _xform_render_unqueue(uint32_t &r_slot) {
+		if (r_slot != UINT32_MAX) {
+			xform_render_rows[r_slot] = nullptr;
+			r_slot = UINT32_MAX;
+		}
+	}
+	// Below this many chunks of RenderLinkFlush::CHUNK rows the flush prepares
+	// the render links on the main thread: waking the workers costs more.
+	static constexpr uint32_t RENDER_LINK_PARALLEL_MIN_CHUNKS = 4;
+	void _flush_render_links();
+	static void _flush_render_links_chunk(void *p_userdata, uint32_t p_chunk);
 	_FORCE_INLINE_ void _xform_change_add(SelfList<Node> *p_item, const void *p_data = nullptr, uint32_t p_data_bytes = 0) {
 		xform_change_list.add(p_item);
 		xform_change_prefetch.push_back({ p_item, p_item->self(), p_data, p_data_bytes });

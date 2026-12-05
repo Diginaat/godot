@@ -34,6 +34,8 @@
 #include "core/math/transform_interpolator.h"
 #include "core/object/callable_mp.h"
 #include "core/object/class_db.h"
+#include "core/object/worker_thread_pool.h"
+#include "core/os/spin_lock.h"
 #include "scene/3d/visual_instance_3d.h"
 #include "scene/main/scene_tree.h"
 #include "scene/main/viewport.h"
@@ -85,34 +87,63 @@ void Node3D::_notify_dirty() {
 	if (data.notify_transform && !data.ignore_notification && !xform_change.in_list()) {
 
 #endif
+		_queue_xform_change();
+	}
+}
+
+// Whether the next transform flush may send this node's transform to its
+// render instance without NOTIFICATION_TRANSFORM_CHANGED: its row is render
+// linked and nothing else would receive the notification.
+bool Node3D::_is_transform_render_linked() const {
+	if (!data.xform->render_link || get_script_instance() || _get_extension()) {
+		return false;
+	}
+#ifdef TOOLS_ENABLED
+	if (!data.gizmos.is_empty()) {
+		return false;
+	}
+#endif
+	return true;
+}
+
+// Queues this node for the next transform flush: a render-linked row on the
+// tree's render-link queue (whether it has a listener is checked by the
+// flush), the others on the notification list. Main thread.
+void Node3D::_queue_xform_change() {
+	SceneTree *tree = get_tree();
+	if (data.xform->render_link) {
+		tree->_xform_render_queue(data.xform, data.xform->render_slot);
+	} else if (!xform_change.in_list()) {
+		tree->_xform_change_add(&xform_change, data.xform, sizeof(Node3DTransformTable::Row));
+	}
+}
+
+void Node3D::_queue_row_notification(Node3DTransformTable::Row *p_row) {
+	if (p_row->render_link && !is_group_processing()) {
+		// Render links are only set on nodes of the main SceneTree
+		// (VisualInstance3D::_update_transform_render_link()).
+		SceneTree::get_singleton()->_xform_render_queue(p_row, p_row->render_slot);
+	} else {
+		p_row->owner->_queue_transform_notification();
+	}
+}
+
+void Node3D::_queue_on_notification_list() {
+	if (is_inside_tree() && !xform_change.in_list()) {
 		get_tree()->_xform_change_add(&xform_change, data.xform, sizeof(Node3DTransformTable::Row));
 	}
 }
 
+// Links this node's row under its parent's row on tree entry (the row
+// itself lives as long as the node).
 void Node3D::_attach_transform_row() {
-	if (data.xform != &data.own_xform) {
-		return; // Already attached (ENTER_TREE without EXIT_TREE).
-	}
-	Node3DTransformTable::Row *row = Node3DTransformTable::get_singleton().allocate();
-	row->copy_state_from(data.own_xform);
-	row->owner = this;
-	row->parent = data.parent ? data.parent->data.xform : nullptr;
-	row->children.clear(); // Kept capacity from a previous owner is fine; old links are not.
-	data.xform = row;
+	data.xform->parent = data.parent ? data.parent->data.xform : nullptr;
 }
 
+// Unlinks it on tree exit; children leave the tree before their parent.
 void Node3D::_detach_transform_row() {
-	if (data.xform == &data.own_xform) {
-		return;
-	}
-	Node3DTransformTable::Row *row = data.xform;
-	// Children leave the tree (and this row) before their parent.
-	ERR_FAIL_COND_MSG(!row->children.is_empty(), "Node3D left the tree before its children.");
-	data.own_xform.copy_state_from(*row);
-	row->parent = nullptr;
-	row->owner = nullptr;
-	Node3DTransformTable::get_singleton().free(row);
-	data.xform = &data.own_xform;
+	ERR_FAIL_COND_MSG(!data.xform->children.is_empty(), "Node3D left the tree before its children.");
+	data.xform->parent = nullptr;
 }
 
 void Node3D::_update_local_transform() const {
@@ -131,7 +162,7 @@ void Node3D::_update_rotation_and_scale() const {
 
 void Node3D::_propagate_transform_changed_deferred() {
 	if (is_inside_tree() && !xform_change.in_list()) {
-		get_tree()->_xform_change_add(&xform_change, data.xform, sizeof(Node3DTransformTable::Row));
+		_queue_xform_change();
 	}
 }
 
@@ -148,8 +179,8 @@ void Node3D::_propagate_transform_changed(Node3D *p_origin) {
 	//   subtrees.
 	// - Every node in it that wants NOTIFICATION_TRANSFORM_CHANGED is queued
 	//   (or its deferred queueing is pending): that walk queued them, nodes
-	//   leave the queue only notified (which bumps
-	//   SceneTree::xform_change_epoch) or with the tree, nodes that enter are
+	//   leave the queue only notified or sent by a render link (the flush
+	//   then bumps SceneTree::xform_change_epoch) or with the tree, nodes that enter are
 	//   queued, and a dirty node that starts to want notifications bumps the
 	//   epoch too (_transform_notification_wanted()).
 	// Not with physics interpolation, which clears
@@ -158,13 +189,23 @@ void Node3D::_propagate_transform_changed(Node3D *p_origin) {
 	SceneTree *tree = get_tree();
 	const uint32_t epoch = tree->xform_change_epoch.load(std::memory_order_relaxed);
 	const bool stop_at_dirty = !SceneTree::is_fti_enabled() && !tree->xform_change_epoch_wrapped.load(std::memory_order_relaxed);
-	_propagate_transform_rows(data.xform, epoch, stop_at_dirty);
+	// One move that fans out to many child rows (a root with thousands of
+	// children) is split over the worker threads (D5). Only from the main
+	// thread outside thread-group processing, where no other thread writes
+	// these rows.
+	if (data.xform->children.size() >= PARALLEL_PROPAGATION_MIN_CHILDREN && !is_group_processing() && Thread::is_main_thread()) {
+		_propagate_transform_rows_parallel(data.xform, epoch, stop_at_dirty);
+	} else {
+		_propagate_transform_rows(data.xform, epoch, stop_at_dirty);
+	}
 }
 
 // Marks p_row's subtree (down to top-level rows) dirty and queues the
 // owners that want NOTIFICATION_TRANSFORM_CHANGED. It walks child rows, so a
-// node object is touched only when it is queued.
-void Node3D::_propagate_transform_rows(Node3DTransformTable::Row *p_row, uint32_t p_epoch, bool p_stop_at_dirty) {
+// node object is touched only when it is queued. With r_notify, the rows to
+// queue are appended to it instead, in the same order (children before their
+// parent), for a worker thread that may not touch the SceneTree's queue.
+void Node3D::_propagate_transform_rows(Node3DTransformTable::Row *p_row, uint32_t p_epoch, bool p_stop_at_dirty, LocalVector<Node3DTransformTable::Row *> *r_notify) {
 	const uint32_t propagated_bits = DIRTY_GLOBAL_TRANSFORM | DIRTY_GLOBAL_INTERPOLATED_TRANSFORM;
 	for (Node3DTransformTable::Row *child : p_row->children) {
 		// Don't propagate to a toplevel.
@@ -174,13 +215,86 @@ void Node3D::_propagate_transform_rows(Node3DTransformTable::Row *p_row, uint32_
 		if (p_stop_at_dirty && child->propagated_epoch == p_epoch && (_read_row_dirty(child) & propagated_bits) == propagated_bits) {
 			continue;
 		}
-		_propagate_transform_rows(child, p_epoch, p_stop_at_dirty);
+		_propagate_transform_rows(child, p_epoch, p_stop_at_dirty, r_notify);
 	}
 
 	if (p_row->wants_notify) {
-		p_row->owner->_queue_transform_notification();
+		if (r_notify) {
+			r_notify->push_back(p_row);
+		} else {
+			_queue_row_notification(p_row);
+		}
 	}
 	_set_row_dirty_bits(p_row, propagated_bits);
+	p_row->propagated_epoch = p_epoch;
+}
+
+namespace {
+// One parallel propagation: the children of root, cut into ranges of
+// PARALLEL_PROPAGATION_CHUNK, each walked by one task into its own list of
+// rows to notify.
+struct ParallelPropagation {
+	Node3DTransformTable::Row *root = nullptr;
+	uint32_t epoch = 0;
+	bool stop_at_dirty = false;
+	uint32_t chunk_size = 0;
+	LocalVector<Node3DTransformTable::Row *> *notify = nullptr;
+};
+} // namespace
+
+// A task: the same walk as _propagate_transform_rows() over one range of
+// the root's children. Each child's subtree is written by this task only,
+// and the dirty bits are written plain: no thread group is processing.
+void Node3D::_propagate_transform_rows_chunk(void *p_userdata, uint32_t p_chunk) {
+	const ParallelPropagation &job = *static_cast<const ParallelPropagation *>(p_userdata);
+	const uint32_t propagated_bits = DIRTY_GLOBAL_TRANSFORM | DIRTY_GLOBAL_INTERPOLATED_TRANSFORM;
+	LocalVector<Node3DTransformTable::Row *> &notify = job.notify[p_chunk];
+	const LocalVector<Node3DTransformTable::Row *> &children = job.root->children;
+	const uint32_t end = MIN((p_chunk + 1) * job.chunk_size, children.size());
+	for (uint32_t i = p_chunk * job.chunk_size; i < end; i++) {
+		Node3DTransformTable::Row *child = children[i];
+		if (child->top_level) {
+			continue;
+		}
+		if (job.stop_at_dirty && child->propagated_epoch == job.epoch && (child->dirty.st & propagated_bits) == propagated_bits) {
+			continue;
+		}
+		_propagate_transform_rows(child, job.epoch, job.stop_at_dirty, &notify);
+	}
+}
+
+// _propagate_transform_rows() for a root with many children: the children's
+// subtrees are walked on worker threads, then the main thread queues the
+// collected rows range by range and the root last, the order the serial walk
+// queues them in.
+void Node3D::_propagate_transform_rows_parallel(Node3DTransformTable::Row *p_row, uint32_t p_epoch, bool p_stop_at_dirty) {
+	// Main thread only: one set of lists, kept between calls for its capacity.
+	static LocalVector<LocalVector<Node3DTransformTable::Row *>> notify_lists;
+
+	const uint32_t chunk_count = (p_row->children.size() + PARALLEL_PROPAGATION_CHUNK - 1) / PARALLEL_PROPAGATION_CHUNK;
+	if (notify_lists.size() < chunk_count) {
+		notify_lists.resize(chunk_count);
+	}
+	ParallelPropagation job;
+	job.root = p_row;
+	job.epoch = p_epoch;
+	job.stop_at_dirty = p_stop_at_dirty;
+	job.chunk_size = PARALLEL_PROPAGATION_CHUNK;
+	job.notify = notify_lists.ptr();
+
+	WorkerThreadPool::GroupID group = WorkerThreadPool::get_singleton()->add_native_group_task(&Node3D::_propagate_transform_rows_chunk, &job, chunk_count, -1, true);
+	WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group);
+
+	for (uint32_t c = 0; c < chunk_count; c++) {
+		for (Node3DTransformTable::Row *row : notify_lists[c]) {
+			_queue_row_notification(row);
+		}
+		notify_lists[c].clear();
+	}
+	if (p_row->wants_notify) {
+		_queue_row_notification(p_row);
+	}
+	_set_row_dirty_bits(p_row, DIRTY_GLOBAL_TRANSFORM | DIRTY_GLOBAL_INTERPOLATED_TRANSFORM);
 	p_row->propagated_epoch = p_epoch;
 }
 
@@ -190,7 +304,7 @@ void Node3D::_queue_transform_notification() {
 	}
 	// SceneTree::xform_change_list is not thread safe to modify, and is read by the main thread when processings are done.
 	if (Thread::is_main_thread()) {
-		get_tree()->_xform_change_add(&xform_change, data.xform, sizeof(Node3DTransformTable::Row));
+		_queue_xform_change();
 	} else {
 		// For any threaded-processed node, add it to xform_change_list on the main thread in a deferred manner.
 		callable_mp(this, &Node3D::_propagate_transform_changed_deferred).call_deferred();
@@ -219,7 +333,12 @@ void Node3D::_set_row_dirty_bits(Node3DTransformTable::Row *p_row, uint32_t p_bi
 // node object is touched only for a dirty local transform (set from Euler
 // rotation and scale).
 const Transform3D &Node3D::_evaluate_global_row(Node3DTransformTable::Row *p_row) {
-	const uint32_t dirty = _read_row_dirty(p_row);
+	if (is_group_processing()) {
+		// Threads of other groups (or render-link flush workers) may evaluate
+		// shared parent rows at the same time.
+		return _evaluate_global_row_concurrent(p_row);
+	}
+	const uint32_t dirty = p_row->dirty.st;
 	if (dirty & DIRTY_GLOBAL_TRANSFORM) {
 		if (dirty & DIRTY_LOCAL_TRANSFORM) {
 			p_row->owner->_update_local_transform(); // Update local transform atomically.
@@ -237,12 +356,54 @@ const Transform3D &Node3D::_evaluate_global_row(Node3DTransformTable::Row *p_row
 		}
 
 		p_row->global = new_global;
-		if (is_group_processing()) {
-			p_row->dirty.mt.bit_and(~uint32_t(DIRTY_GLOBAL_TRANSFORM));
-		} else {
-			p_row->dirty.st &= ~uint32_t(DIRTY_GLOBAL_TRANSFORM);
-		}
+		p_row->dirty.st &= ~uint32_t(DIRTY_GLOBAL_TRANSFORM);
 	}
+	return p_row->global;
+}
+
+// _evaluate_global_row() for threads that evaluate rows at the same time
+// (SceneTree::_flush_render_links()): rows they share, such as a parent of
+// many moved children, have one writer. The first thread to see a row dirty
+// claims it (DIRTY_EVALUATING_GLOBAL), brings its local and global
+// transforms up to date and then clears the bits; the others wait for that
+// and read the result, so nobody reads a transform while it is written.
+// Claims are taken from a row up to its ancestors only, so threads can't wait
+// on each other in a cycle. The dirty bits are atomic here (the caller marks
+// its thread as group processing).
+const Transform3D &Node3D::_evaluate_global_row_concurrent(Node3DTransformTable::Row *p_row) {
+	if (!(p_row->dirty.mt.get() & DIRTY_GLOBAL_TRANSFORM)) {
+		return p_row->global; // Written before the bit was cleared (acquire).
+	}
+	const uint32_t before_claim = p_row->dirty.mt.bit_or(DIRTY_EVALUATING_GLOBAL);
+	if (before_claim & DIRTY_EVALUATING_GLOBAL) {
+		// Another thread is writing it: a few dozen nanoseconds.
+		while (p_row->dirty.mt.get() & DIRTY_GLOBAL_TRANSFORM) {
+			_cpu_pause();
+		}
+		return p_row->global;
+	}
+	if (!(before_claim & DIRTY_GLOBAL_TRANSFORM)) {
+		// Cleaned between the check and the claim.
+		p_row->dirty.mt.bit_and(~uint32_t(DIRTY_EVALUATING_GLOBAL));
+		return p_row->global;
+	}
+	if (before_claim & DIRTY_LOCAL_TRANSFORM) {
+		// As _update_local_transform(), by the row's one writer.
+		const Node3D *owner = p_row->owner;
+		p_row->local.basis.set_euler_scale(owner->data.euler_rotation, owner->data.scale, owner->data.euler_rotation_order);
+		p_row->dirty.mt.bit_and(~uint32_t(DIRTY_LOCAL_TRANSFORM));
+	}
+	Transform3D new_global;
+	if (p_row->parent && !p_row->top_level) {
+		new_global = _evaluate_global_row_concurrent(p_row->parent) * p_row->local;
+	} else {
+		new_global = p_row->local;
+	}
+	if (p_row->disable_scale) {
+		new_global.basis.orthonormalize();
+	}
+	p_row->global = new_global;
+	p_row->dirty.mt.bit_and(~uint32_t(DIRTY_GLOBAL_TRANSFORM | DIRTY_EVALUATING_GLOBAL)); // Release.
 	return p_row->global;
 }
 
@@ -323,9 +484,8 @@ void Node3D::_notification(int p_what) {
 			}
 
 			notification(NOTIFICATION_EXIT_WORLD, true);
-			if (xform_change.in_list()) {
-				get_tree()->xform_change_list.remove(&xform_change);
-			}
+			xform_change.remove_from_list();
+			get_tree()->_xform_render_unqueue(data.xform->render_slot);
 
 			if (data.parent) {
 				if (data.index_in_parent != UINT32_MAX) {
@@ -1420,10 +1580,11 @@ bool Node3D::is_local_transform_notification_enabled() const {
 void Node3D::force_update_transform() {
 	ERR_THREAD_GUARD;
 	ERR_FAIL_COND(!is_inside_tree());
-	if (!xform_change.in_list()) {
+	if (!xform_change.in_list() && data.xform->render_slot == UINT32_MAX) {
 		return; //nothing to update
 	}
-	get_tree()->xform_change_list.remove(&xform_change);
+	xform_change.remove_from_list();
+	get_tree()->_xform_render_unqueue(data.xform->render_slot);
 
 	SceneTree *tree = get_tree();
 	notification(NOTIFICATION_TRANSFORM_CHANGED);
@@ -1675,7 +1836,10 @@ Node3D::Node3D() :
 
 	// Default member initializer for bitfield is a C++20 extension, so:
 
-	data.own_xform.owner = this; // top_level and disable_scale start false (Row()).
+	// The row starts from defaults: top_level and disable_scale false, nothing
+	// dirty, identity transforms.
+	data.xform = Node3DTransformTable::get_singleton().allocate();
+	data.xform->reset(this);
 	data.inside_world = false;
 
 	data.ignore_notification = false;
@@ -1704,8 +1868,16 @@ Node3D::Node3D() :
 
 Node3D::~Node3D() {
 	_disable_client_physics_interpolation();
-	// Not reached normally (a node leaves the tree before it is deleted).
-	_detach_transform_row();
+	// Given back last thing below: the FTI cleanup reads it.
+	struct RowRelease {
+		Node3DTransformTable::Row *row;
+		~RowRelease() {
+			row->parent = nullptr;
+			row->owner = nullptr;
+			row->children.reset();
+			Node3DTransformTable::get_singleton().free(row);
+		}
+	} row_release{ data.xform };
 
 	if (is_inside_tree()) {
 		get_tree()->get_scene_tree_fti().node_3d_notify_delete(this);

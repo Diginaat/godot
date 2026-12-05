@@ -35,6 +35,7 @@ STATIC_ASSERT_INCOMPLETE_TYPE(class, RenderingServer);
 
 #include "core/object/callable_mp.h"
 #include "core/object/class_db.h"
+#include "core/object/worker_thread_pool.h"
 #ifndef _2D_DISABLED
 #include "scene/2d/canvas_group.h"
 #endif // _2D_DISABLED
@@ -258,30 +259,16 @@ void CanvasItem::_set_global_invalid(bool p_invalid) const {
 	_set_row_invalid(xform, p_invalid);
 }
 
+// Links this node's row under its parent's row on tree entry (the row
+// itself lives as long as the node).
 void CanvasItem::_attach_transform_row(CanvasItem *p_parent) {
-	if (xform != &own_xform) {
-		return; // Already attached (ENTER_TREE without EXIT_TREE).
-	}
-	CanvasItemTransformTable::Row *row = CanvasItemTransformTable::get_singleton().allocate();
-	row->copy_state_from(own_xform);
-	row->owner = this;
-	row->parent = p_parent ? p_parent->xform : nullptr;
-	row->children.clear(); // Kept capacity from a previous owner is fine; old links are not.
-	xform = row;
+	xform->parent = p_parent ? p_parent->xform : nullptr;
 }
 
+// Unlinks it on tree exit; children leave the tree before their parent.
 void CanvasItem::_detach_transform_row() {
-	if (xform == &own_xform) {
-		return;
-	}
-	CanvasItemTransformTable::Row *row = xform;
-	// Children leave the tree (and this row) before their parent.
-	ERR_FAIL_COND_MSG(!row->children.is_empty(), "CanvasItem left the tree before its children.");
-	own_xform.copy_state_from(*row);
-	row->parent = nullptr;
-	row->owner = nullptr;
-	CanvasItemTransformTable::get_singleton().free(row);
-	xform = &own_xform;
+	ERR_FAIL_COND_MSG(!xform->children.is_empty(), "CanvasItem left the tree before its children.");
+	xform->parent = nullptr;
 }
 
 // The row flag the propagation tests instead of the node's settings.
@@ -1228,7 +1215,12 @@ void CanvasItem::_notify_transform(CanvasItem *p_node) {
 	// notification. The per-node version called _update_oversampling(false)
 	// on this node again for every child it visited; once more afterwards
 	// leaves the same state (it only re-validates this node's global).
-	if (_propagate_transform_rows(p_node->xform, is_accessible_from_caller_thread()) > 0) {
+	// A change that fans out to many child rows is split over the worker
+	// threads (D5); only from the main thread outside thread-group processing,
+	// where no other thread writes these rows.
+	const bool parallel = p_node->xform->children.size() >= PARALLEL_PROPAGATION_MIN_CHILDREN && !is_group_processing() && Thread::is_main_thread();
+	const uint32_t visited = parallel ? _propagate_transform_rows_parallel(p_node->xform) : _propagate_transform_rows(p_node->xform, is_accessible_from_caller_thread());
+	if (visited > 0) {
 		_update_oversampling(false);
 	}
 }
@@ -1236,12 +1228,18 @@ void CanvasItem::_notify_transform(CanvasItem *p_node) {
 // Invalidates p_row's subtree (down to top-level rows and rows already
 // invalid) and queues the owners that want NOTIFICATION_TRANSFORM_CHANGED.
 // p_accessible: whether the thread running the walk may queue directly.
-// Returns how many child rows it visited.
-uint32_t CanvasItem::_propagate_transform_rows(CanvasItemTransformTable::Row *p_row, bool p_accessible) {
+// Returns how many child rows it visited. With r_notify, the rows to queue
+// are appended to it instead, in the same order (a parent before its
+// children), for a worker thread that may not touch the SceneTree's queue.
+uint32_t CanvasItem::_propagate_transform_rows(CanvasItemTransformTable::Row *p_row, bool p_accessible, LocalVector<CanvasItemTransformTable::Row *> *r_notify) {
 	_set_row_invalid(p_row, true);
 
 	if (p_row->wants_notify) {
-		p_row->owner->_queue_transform_notification(p_accessible);
+		if (r_notify) {
+			r_notify->push_back(p_row);
+		} else {
+			p_row->owner->_queue_transform_notification(p_accessible);
+		}
 	}
 
 	uint32_t visited = 0;
@@ -1253,7 +1251,81 @@ uint32_t CanvasItem::_propagate_transform_rows(CanvasItemTransformTable::Row *p_
 		if (_is_row_invalid(child)) {
 			continue;
 		}
-		visited += _propagate_transform_rows(child, p_accessible);
+		visited += _propagate_transform_rows(child, p_accessible, r_notify);
+	}
+	return visited;
+}
+
+namespace {
+// One parallel propagation: the children of root, cut into ranges of
+// PARALLEL_PROPAGATION_CHUNK, each walked by one task into its own list of
+// rows to notify and its own visit count.
+struct CanvasParallelPropagation {
+	CanvasItemTransformTable::Row *root = nullptr;
+	uint32_t chunk_size = 0;
+	LocalVector<CanvasItemTransformTable::Row *> *notify = nullptr;
+	uint32_t *visited = nullptr;
+};
+} // namespace
+
+// A task: the same walk as _propagate_transform_rows() over one range of the
+// root's children. Each child's subtree is written by this task only, and
+// the flags are written plain: no thread group is processing.
+void CanvasItem::_propagate_transform_rows_chunk(void *p_userdata, uint32_t p_chunk) {
+	const CanvasParallelPropagation &job = *static_cast<const CanvasParallelPropagation *>(p_userdata);
+	LocalVector<CanvasItemTransformTable::Row *> &notify = job.notify[p_chunk];
+	const LocalVector<CanvasItemTransformTable::Row *> &children = job.root->children;
+	const uint32_t end = MIN((p_chunk + 1) * job.chunk_size, children.size());
+	uint32_t visited = 0;
+	for (uint32_t i = p_chunk * job.chunk_size; i < end; i++) {
+		CanvasItemTransformTable::Row *child = children[i];
+		if (child->top_level) {
+			continue;
+		}
+		visited++;
+		if (child->invalid.st) {
+			continue;
+		}
+		visited += _propagate_transform_rows(child, false, &notify);
+	}
+	job.visited[p_chunk] = visited;
+}
+
+// _propagate_transform_rows() for a root with many children: the root is
+// queued first, the children's subtrees are walked on worker threads, then
+// the main thread queues the collected rows range by range, the order the
+// serial walk queues them in.
+uint32_t CanvasItem::_propagate_transform_rows_parallel(CanvasItemTransformTable::Row *p_row) {
+	// Main thread only: one set of lists, kept between calls for its capacity.
+	static LocalVector<LocalVector<CanvasItemTransformTable::Row *>> notify_lists;
+	static LocalVector<uint32_t> visited_counts;
+
+	_set_row_invalid(p_row, true);
+	if (p_row->wants_notify) {
+		p_row->owner->_queue_transform_notification(true);
+	}
+
+	const uint32_t chunk_count = (p_row->children.size() + PARALLEL_PROPAGATION_CHUNK - 1) / PARALLEL_PROPAGATION_CHUNK;
+	if (notify_lists.size() < chunk_count) {
+		notify_lists.resize(chunk_count);
+		visited_counts.resize(chunk_count);
+	}
+	CanvasParallelPropagation job;
+	job.root = p_row;
+	job.chunk_size = PARALLEL_PROPAGATION_CHUNK;
+	job.notify = notify_lists.ptr();
+	job.visited = visited_counts.ptr();
+
+	WorkerThreadPool::GroupID group = WorkerThreadPool::get_singleton()->add_native_group_task(&CanvasItem::_propagate_transform_rows_chunk, &job, chunk_count, -1, true);
+	WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group);
+
+	uint32_t visited = 0;
+	for (uint32_t c = 0; c < chunk_count; c++) {
+		for (CanvasItemTransformTable::Row *row : notify_lists[c]) {
+			row->owner->_queue_transform_notification(true);
+		}
+		notify_lists[c].clear();
+		visited += visited_counts[c];
 	}
 	return visited;
 }
@@ -1973,14 +2045,19 @@ CanvasItem::TextureRepeat CanvasItem::get_texture_repeat_in_tree() const {
 CanvasItem::CanvasItem() :
 		xform_change(this) {
 	_define_ancestry(AncestralClass::CANVAS_ITEM);
-	own_xform.owner = this;
+	// The row starts from defaults: valid, not top-level, identity transforms.
+	xform = CanvasItemTransformTable::get_singleton().allocate();
+	xform->reset(this);
 
 	canvas_item = RenderingServer::get_singleton()->canvas_item_create();
 }
 
 CanvasItem::~CanvasItem() {
-	// Not reached normally (a node leaves the tree before it is deleted).
-	_detach_transform_row();
+	xform->parent = nullptr;
+	xform->owner = nullptr;
+	xform->children.reset();
+	CanvasItemTransformTable::get_singleton().free(xform);
+	xform = nullptr;
 	ERR_FAIL_NULL(RenderingServer::get_singleton());
 	RenderingServer::get_singleton()->free_rid(canvas_item);
 }

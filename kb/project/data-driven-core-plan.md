@@ -216,6 +216,70 @@ about 20% malloc and free.
   copy-back for nodes about to be freed is unsafe, as a script's
   `_exit_tree()` can move a child out of the subtree being freed.
 
+# D5, D6 and lifetime rows (2026-12-05, `dev-perf`): using the other cores
+
+Research (sources below): engines keep callbacks where they are and move
+the work around them to worker threads in batches. Unity writes transforms
+from jobs with one worker per hierarchy and reads them from all workers;
+Bevy propagates transforms in parallel per subtree and uses atomic bitsets
+so no node is visited twice; Unreal runs ticks of the same tick group in
+parallel on its task graph; Naughty Dog runs the whole engine as jobs.
+Batches of 32-128 items and work stealing keep the cores balanced.
+
+- **Rows for the node's lifetime**: Node3D and CanvasItem take their row in
+  the constructor and give it back in the destructor (as the process
+  table); tree entry and exit only link the row. The copy kept inside every
+  node for outside the tree is gone (Node3D 1112 to 968 bytes, Node2D 1120
+  to 1032). Page storage locks its allocation (spin lock): nodes are made
+  on loader threads too. Release: heavy 100k -9%, instance 2k -11%,
+  native -4%, script -2% against the previous commit.
+- **D5, parallel propagation**: a move whose row has 4096 or more children
+  walks them on `WorkerThreadPool` (1024 per task); each task collects its
+  rows to notify, and the main thread queues them in the serial walk's
+  order (same notification order and transforms as the serial build, 6000
+  children with top-level nodes and grandchildren, 3D and 2D). Only from
+  the main thread outside thread-group processing. wide 100k -60%
+  (release 0.72 to 0.29 ms). Deep trees don't gain: their walks are chains
+  of parent before child.
+- **D6, render links**: MeshInstance3D, MultiMeshInstance3D, Sprite3D,
+  AnimatedSprite3D and Label3D (exact classes; no class between them and
+  VisualInstance3D handles NOTIFICATION_TRANSFORM_CHANGED) mark their row.
+  A marked row is queued by row (`SceneTree::xform_render_rows`, no node
+  access), and the flush turns it into a render batch entry without a
+  notification, on the workers in 128-row chunks from 512 rows. A node
+  with a script, an extension instance or a gizmo at flush time goes to the
+  notification list instead. Editor build: heavy 20k visual -7% for the
+  serial version; the parallel version is not faster yet (5.99-6.28 ms
+  against 5.83-5.90 serial), to be measured and tuned in release.
+- **One writer per shared row**: threads that evaluate global transforms
+  at the same time (render-link workers, thread groups) claim a dirty row
+  (`DIRTY_EVALUATING_GLOBAL`) and the others wait for its result
+  (`Node3D::_evaluate_global_row_concurrent()`). Without it, two threads
+  wrote a parent's local basis while a third read it: wrong transforms in
+  the pixel test. Upstream Godot has the same race for thread groups:
+  [finding](/project/thread-group-shared-parent-race.md).
+- Open: heavy2d is 10% slower in release than the previous commit (both
+  render thread modes). The time moved to the RID check in
+  `RendererCanvasCull::canvas_item_set_transform()` (3% to 28% of the
+  main thread); padding Node2D back to its old size didn't change it, and
+  the canvas item RIDs are in the same order. Not explained yet.
+- Next: the RenderingServer side of the batch and the dirty instance update
+  (`update_dirty_instances()`: AABB per instance can be parallel, the BVH
+  update not).
+
+Sources: [Unity IJobParallelForTransform](https://docs.unity3d.com/ScriptReference/Jobs.IJobParallelForTransform.html),
+[Bevy transform systems](https://docs.rs/crate/bevy_transform/latest/source/src/systems.rs),
+[Unreal actor ticking](https://dev.epicgames.com/documentation/en-us/unreal-engine/actor-ticking-in-unreal-engine),
+[Unreal Tasks System](https://dev.epicgames.com/documentation/en-us/unreal-engine/tasks-systems-in-unreal-engine),
+[Naughty Dog fibers (GDC 2015)](https://gdcvault.com/play/1022187/Parallelizing-the-Naughty-Dog-Engin),
+[Intel Games Task Scheduler](https://www.intel.com/content/www/us/en/developer/articles/technical/games-task-scheduler.html),
+[batch sizes (Unity forum)](https://discussions.unity.com/t/how-do-i-determine-the-batch-size-to-assign-to-a-job-to-take-advantage-of-parallel-processing/934481).
+
+- **Rows in depth order: not done.** A table fragmented by freeing
+  temporaries in random order (`deep_frag` in `scene_bench.gd`) walks as
+  fast as a fresh one (20k 0.87 ms both): the walks wait on the parent
+  before the child, not on where rows lie.
+
 D0 comes first: the 2026-11 profiles are of 10k-100k node workloads, and
 small scenes may spend their time elsewhere (scripts, physics, rendering).
 Steps whose share in the D0 profile is too small are skipped and noted.

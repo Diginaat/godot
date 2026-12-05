@@ -40,10 +40,10 @@ class CanvasItem;
 // The backend ECS table for 2D and UI (kb/project/data-driven-core-plan.md,
 // D4): the transform state of every CanvasItem (Node2D, Control and the
 // rest) inside a tree, as rows in pages instead of fields in the node.
-// Every CanvasItem subclass gets a row on tree entry from the base class
-// (engine, editor, plugin, script and extension classes alike). The node
-// is the handle (CanvasItem::xform); outside a tree it points at a row
-// inside the node, so the accessors never branch.
+// Every CanvasItem subclass gets its row in the base class's constructor and
+// gives it back in its destructor (engine, editor, plugin, script and
+// extension classes alike); tree entry and exit only link and unlink it.
+// The node is the handle (CanvasItem::xform).
 //
 // A row holds what the two transform hot paths read, so they walk rows:
 // - propagation (CanvasItem::_propagate_transform_rows()) goes down the
@@ -83,21 +83,26 @@ public:
 		Transform2D global;
 		Transform2D local;
 
+		// Puts a row taken from the table (which keeps old contents) back to
+		// the defaults: valid, not top-level, no links, identity transforms.
+		// The children vector keeps its capacity. The row has atomics, so it
+		// can't be assigned.
+		void reset(CanvasItem *p_owner) {
+			invalid.st = false;
+			top_level = false;
+			wants_notify = false;
+			local_in_row = false;
+			parent = nullptr;
+			owner = p_owner;
+			children.clear();
+			global = Transform2D();
+			local = Transform2D();
+		}
+
 		Row() {
 			top_level = false;
 			wants_notify = false;
 			local_in_row = false;
-		}
-
-		// Copies the node's state (not the tree links: parent, children,
-		// owner) between the node's own row and a table row.
-		void copy_state_from(const Row &p_from) {
-			invalid.st = p_from.invalid.st;
-			top_level = p_from.top_level;
-			wants_notify = p_from.wants_notify;
-			local_in_row = p_from.local_in_row;
-			global = p_from.global;
-			local = p_from.local;
 		}
 	};
 
@@ -110,6 +115,6 @@ public:
 	void free(Row *p_row) { rows.free(p_row); }
 	uint32_t get_live_rows() const { return rows.get_live_rows(); }
 
-	// The one table, shared by every SceneTree (all are on the main thread).
+	// The one table, shared by every SceneTree and every node.
 	static CanvasItemTransformTable &get_singleton();
 };

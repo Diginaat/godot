@@ -51,10 +51,11 @@ class Node;
 //   handed out in creation order, so an instanced scene's rows lie together.
 // - The row is the only copy of the process flags and priorities; Node's
 //   getters and setters read and write it.
-// - Nodes are created on loader threads too, so allocation and freeing take
-//   a lock: a spin lock, as it is held for a few instructions and almost
-//   never contended (a recursive mutex cost scene instancing 5%). Pages never
-//   move, so rows are read and written without one.
+// - Nodes are created on loader threads too: the page storage locks its
+//   allocation (paged_row_table.h); this table's own spin lock guards the
+//   pass state and the rows waiting to be freed. (A recursive mutex here cost
+//   scene instancing 5%.) Pages never move, so rows are read and written
+//   without a lock.
 // - A process pass iterates a copy of a list. A row freed during a pass (a
 //   callback freed its node) is given back only when the pass ends, so the
 //   copy never sees it handed to another node (begin_pass(), end_pass()).

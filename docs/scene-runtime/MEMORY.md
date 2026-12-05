@@ -45,6 +45,13 @@ short; details go in the linked files.
   priorities, resolved mode, owner; every node has one from constructor to
   destructor). The loop touches a node only to notify it; prefetch the
   script instance or script nodes lose what the old reads hid.
+- 2026-12-05 (D5, D6): transform rows live from constructor to destructor
+  (no copy in the node); a move with 4096+ child rows propagates on the
+  worker threads; MeshInstance3D and friends are render links, queued by
+  row and turned into render batch entries on the workers; concurrent
+  global evaluation has one writer per row (`DIRTY_EVALUATING_GLOBAL`),
+  which also fixes an upstream thread-group race. Open: heavy2d +10% in
+  release. Details in kb/project/data-driven-core-plan.md.
 
 - 2026-12-05 (`dev-perf`): moved VisualInstance3D nodes send their render
   transforms in one batch per flush (`SceneTree::queue_render_instance_transform()`,

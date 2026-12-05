@@ -6,7 +6,7 @@ extends SceneTree
 ## setup time and static memory. --visual uses MeshInstance3D instead of
 ## Node3D, so transform changes reach the RenderingServer (needs a window).
 
-const SCENARIOS := ["idle", "deep", "wide", "parents", "sparse", "heavy", "script", "native", "churn", "churn_read", "reparent", "instance", "mixed", "heavy2d", "parents2d"]
+const SCENARIOS := ["idle", "deep", "wide", "parents", "sparse", "heavy", "script", "native", "churn", "churn_read", "reparent", "instance", "mixed", "heavy2d", "parents2d", "deep_frag"]
 
 var _scenario := "sparse"
 var _count := 10000
@@ -111,6 +111,30 @@ func _setup_deep() -> void:
 				_roots.append(n)
 			parent = n
 		_leaves.append(parent)
+
+
+func _setup_deep_frag() -> void:
+	# As deep, but built into a fragmented transform table: the chains are made
+	# after as many short-lived nodes, created between long-lived ones and
+	# freed in random order, so the chains' rows land in the freed slots in
+	# that random order (a long-running game's churn; D4 depth-order rows).
+	var keep := Node3D.new()
+	_container.add_child(keep)
+	var temporary: Array[Node3D] = []
+	for i in _count:
+		var t := Node3D.new()
+		_container.add_child(t)
+		temporary.append(t)
+		if i % 2 == 0:
+			keep.add_child(Node3D.new()) # Long-lived, keeps pages from being freed.
+	for i in range(temporary.size() - 1, 0, -1):
+		var j := _rng.randi() % (i + 1)
+		var swap := temporary[i]
+		temporary[i] = temporary[j]
+		temporary[j] = swap
+	for t in temporary:
+		t.free()
+	_setup_deep()
 
 
 func _setup_wide() -> void:
@@ -266,7 +290,7 @@ func _step() -> void:
 	match _scenario:
 		"idle", "script", "native":
 			pass
-		"deep":
+		"deep", "deep_frag":
 			for r in _roots:
 				r.position.x = sin(t)
 			for leaf in _leaves:

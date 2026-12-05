@@ -1,5 +1,18 @@
 # Update log
 
+## 2026-12-05 (D5, D6, lifetime rows, threading)
+
+* **Implemented**: in the [data-driven core plan](/project/data-driven-core-plan.md):
+  transform rows for the node's lifetime (heavy 100k -9%, instance -11%
+  in release), parallel propagation for wide fan-outs (wide 100k -60%),
+  render links queued by row and prepared on the worker threads, and one
+  writer per shared row for concurrent global evaluation. Research
+  sources (Unity, Bevy, Unreal, Naughty Dog, Intel GTS) recorded there.
+* **Finding**: [thread groups read wrong global transforms under a shared dirty parent](/project/thread-group-shared-parent-race.md)
+  (upstream too; fixed by the claim bit).
+* **Open**: heavy2d +10% in release, parallel render links not faster yet.
+* **Not done**: rows in depth order (fragmented rows walk as fast).
+
 ## 2026-12-05 (D3, intrusive owned list)
 
 * **Implemented**: [D3](/project/data-driven-core-plan.md) first step,
