@@ -463,7 +463,6 @@ public:
 	};
 
 	struct Instance {
-		RSE::InstanceType base_type;
 		RID base;
 
 		RID skeleton;
@@ -471,9 +470,6 @@ public:
 		RID material_overlay;
 
 		RID mesh_instance; //only used for meshes and when skeleton/blendshapes exist
-
-		Transform3D transform;
-		bool teleported = false;
 
 		float lod_bias;
 
@@ -494,15 +490,10 @@ public:
 		bool dynamic_gi : 1; // Same as above for dynamic objects.
 		bool redraw_if_visible : 1;
 
-		Instance *lightmap = nullptr;
 		Rect2 lightmap_uv_scale;
 		int lightmap_slice_index;
 		uint32_t lightmap_cull_index;
 		Vector<Color> lightmap_sh; //spherical harmonic
-
-		AABB aabb;
-		AABB transformed_aabb;
-		AABB prev_transformed_aabb;
 
 		InstanceUniforms instance_uniforms;
 
@@ -510,9 +501,6 @@ public:
 
 		RID self;
 		//scenario stuff
-		DynamicBVH::ID indexer_id;
-		int32_t array_index = -1;
-		int32_t visibility_index = -1;
 		float visibility_range_begin = 0.0f;
 		float visibility_range_end = 0.0f;
 		float visibility_range_begin_margin = 0.0f;
@@ -522,14 +510,7 @@ public:
 		HashSet<Instance *> visibility_dependencies;
 		uint32_t visibility_dependencies_depth = 0;
 		float transparency = 0.0f;
-		Scenario *scenario = nullptr;
 		SelfList<Instance> scenario_item;
-
-		//aabb stuff
-		bool update_aabb;
-		bool update_dependencies;
-
-		SelfList<Instance> update_item;
 
 		AABB *custom_aabb = nullptr; // <Zylann> would using aabb directly with a bool be better?
 		float extra_margin;
@@ -542,10 +523,6 @@ public:
 		Vector<Color> lightmap_target_sh; //target is used for incrementally changing the SH over time, this avoids pops in some corner cases and when going interior <-> exterior
 
 		uint64_t last_frame_pass;
-
-		uint64_t version; // changes to this, and changes to base increase version
-
-		InstanceBaseData *base_data = nullptr;
 
 		SelfList<InstancePair>::List pairs;
 		uint64_t pair_check;
@@ -622,6 +599,27 @@ public:
 				singleton->_instance_queue_update(instance, false, true);
 			}
 		}
+
+		// Hot block: what moving an instance reads and writes
+		// (instance_set_transform(), _update_dirty_instance()), together at
+		// the end, next to the RID validator that RID_Alloc stores after each
+		// element, so one moved instance touches few cache lines.
+		RSE::InstanceType base_type;
+		bool update_aabb;
+		bool update_dependencies;
+		bool teleported = false;
+		SelfList<Instance> update_item;
+		Transform3D transform;
+		AABB aabb;
+		AABB transformed_aabb;
+		AABB prev_transformed_aabb;
+		InstanceBaseData *base_data = nullptr;
+		Scenario *scenario = nullptr;
+		Instance *lightmap = nullptr;
+		uint64_t version; // changes to this, and changes to base increase version
+		DynamicBVH::ID indexer_id;
+		int32_t array_index = -1;
+		int32_t visibility_index = -1;
 
 		Instance() :
 				scenario_item(this),

@@ -13,6 +13,7 @@ var _count := 10000
 var _frames := 120
 var _warmup := 30
 var _visual := false
+var _hidden := false # --hidden: visual instances hidden (notifications without RenderingServer updates).
 var _rng := RandomNumberGenerator.new()
 var _mesh: Mesh
 
@@ -46,6 +47,8 @@ func _initialize() -> void:
 			_warmup = arg.get_slice("=", 1).to_int()
 		elif arg == "--visual":
 			_visual = true
+		elif arg == "--hidden":
+			_hidden = true
 	if not SCENARIOS.has(_scenario):
 		printerr("SCENE_BENCH_FAIL: unknown scenario ", _scenario)
 		quit(1)
@@ -67,6 +70,7 @@ func _new_3d() -> Node3D:
 	if _visual:
 		var mesh_instance := MeshInstance3D.new()
 		mesh_instance.mesh = _mesh
+		mesh_instance.visible = not _hidden
 		return mesh_instance
 	return Node3D.new()
 
