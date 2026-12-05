@@ -1,5 +1,13 @@
 # Update log
 
+## 2026-12-05 (D4b, node process table)
+
+* **Implemented**: [D4b](/project/data-driven-core-plan.md), process
+  flags, priorities and the resolved process mode in rows; process lists
+  hold rows. Timers -22 to -33%, scripts 2k -6%; instancing +2-3%.
+  Research sources (Unity, Unreal, Flecs) recorded there.
+* **Mistake**: [removed reads that were hidden prefetches](/mistakes/removed-reads-were-hidden-prefetches.md).
+
 ## 2026-12-05 (D4, CanvasItem transform table)
 
 * **Implemented**: the [D4](/project/data-driven-core-plan.md) table for

@@ -38,6 +38,7 @@
 #include "core/templates/local_vector.h"
 #include "core/templates/paged_allocator.h"
 #include "core/templates/self_list.h"
+#include "scene/main/node_process_table.h"
 #include "scene/main/scene_tree_fti.h"
 
 #include <atomic>
@@ -116,8 +117,11 @@ private:
 
 	struct ProcessGroup {
 		CallQueue call_queue;
-		Vector<Node *> nodes;
-		Vector<Node *> physics_nodes;
+		// Process rows (node_process_table.h) of the nodes that process, in
+		// priority order once sorted. Copy-on-write, so a pass iterates a
+		// cheap copy while callbacks add and remove nodes.
+		Vector<NodeProcessTable::Row *> nodes;
+		Vector<NodeProcessTable::Row *> physics_nodes;
 		bool node_order_dirty = true;
 		bool physics_node_order_dirty = true;
 		bool removed = false;

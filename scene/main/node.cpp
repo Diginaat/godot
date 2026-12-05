@@ -130,6 +130,8 @@ void Node::_notification(int p_notification) {
 			} else {
 				data.process_owner = this;
 			}
+			// Before the node joins a process list below.
+			_update_process_row_mode();
 
 			{ // Update threaded process mode.
 				if (data.process_thread_group == PROCESS_THREAD_GROUP_INHERIT) {
@@ -617,12 +619,12 @@ void Node::_physics_interpolated_changed() {}
 
 void Node::set_physics_process(bool p_process) {
 	ERR_THREAD_GUARD
-	if (data.physics_process == p_process) {
+	if (data.process_row->physics_process == p_process) {
 		return;
 	}
 
 	if (!is_inside_tree()) {
-		data.physics_process = p_process;
+		data.process_row->physics_process = p_process;
 		return;
 	}
 
@@ -630,7 +632,7 @@ void Node::set_physics_process(bool p_process) {
 		_remove_from_process_thread_group();
 	}
 
-	data.physics_process = p_process;
+	data.process_row->physics_process = p_process;
 
 	if (_is_any_processing()) {
 		_add_to_process_thread_group();
@@ -638,17 +640,17 @@ void Node::set_physics_process(bool p_process) {
 }
 
 bool Node::is_physics_processing() const {
-	return data.physics_process;
+	return data.process_row->physics_process;
 }
 
 void Node::set_physics_process_internal(bool p_process_internal) {
 	ERR_THREAD_GUARD
-	if (data.physics_process_internal == p_process_internal) {
+	if (data.process_row->physics_process_internal == p_process_internal) {
 		return;
 	}
 
 	if (!is_inside_tree()) {
-		data.physics_process_internal = p_process_internal;
+		data.process_row->physics_process_internal = p_process_internal;
 		return;
 	}
 
@@ -656,7 +658,7 @@ void Node::set_physics_process_internal(bool p_process_internal) {
 		_remove_from_process_thread_group();
 	}
 
-	data.physics_process_internal = p_process_internal;
+	data.process_row->physics_process_internal = p_process_internal;
 
 	if (_is_any_processing()) {
 		_add_to_process_thread_group();
@@ -664,7 +666,7 @@ void Node::set_physics_process_internal(bool p_process_internal) {
 }
 
 bool Node::is_physics_processing_internal() const {
-	return data.physics_process_internal;
+	return data.process_row->physics_process_internal;
 }
 
 void Node::set_process_mode(ProcessMode p_mode) {
@@ -756,8 +758,22 @@ Node::ProcessMode Node::get_process_mode() const {
 	return data.process_mode;
 }
 
+// Stores the process mode that applies to this node in its process row, as
+// _can_process() resolves it (its own, its process owner's when it inherits,
+// pausable without an owner), so the process loop needs neither node.
+void Node::_update_process_row_mode() {
+	ProcessMode mode = data.process_mode;
+	if (mode == PROCESS_MODE_INHERIT) {
+		mode = data.process_owner ? data.process_owner->data.process_mode : PROCESS_MODE_PAUSABLE;
+	}
+	data.process_row->mode = mode;
+}
+
+// Runs for the node whose mode changed and every descendant inheriting it,
+// which are exactly the nodes whose resolved mode can change.
 void Node::_propagate_process_owner(Node *p_owner, int p_pause_notification, int p_enabled_notification) {
 	data.process_owner = p_owner;
+	_update_process_row_mode();
 
 	if (p_pause_notification != 0) {
 		notification(p_pause_notification);
@@ -893,13 +909,13 @@ Ref<MultiplayerAPI> Node::get_multiplayer() const {
 bool Node::can_process_notification(int p_what) const {
 	switch (p_what) {
 		case NOTIFICATION_PHYSICS_PROCESS:
-			return data.physics_process;
+			return data.process_row->physics_process;
 		case NOTIFICATION_PROCESS:
-			return data.process;
+			return data.process_row->process;
 		case NOTIFICATION_INTERNAL_PROCESS:
-			return data.process_internal;
+			return data.process_row->process_internal;
 		case NOTIFICATION_INTERNAL_PHYSICS_PROCESS:
-			return data.physics_process_internal;
+			return data.process_row->physics_process_internal;
 	}
 
 	return true;
@@ -1025,12 +1041,12 @@ double Node::get_process_delta_time() const {
 
 void Node::set_process(bool p_process) {
 	ERR_THREAD_GUARD
-	if (data.process == p_process) {
+	if (data.process_row->process == p_process) {
 		return;
 	}
 
 	if (!is_inside_tree()) {
-		data.process = p_process;
+		data.process_row->process = p_process;
 		return;
 	}
 
@@ -1038,7 +1054,7 @@ void Node::set_process(bool p_process) {
 		_remove_from_process_thread_group();
 	}
 
-	data.process = p_process;
+	data.process_row->process = p_process;
 
 	if (_is_any_processing()) {
 		_add_to_process_thread_group();
@@ -1046,17 +1062,17 @@ void Node::set_process(bool p_process) {
 }
 
 bool Node::is_processing() const {
-	return data.process;
+	return data.process_row->process;
 }
 
 void Node::set_process_internal(bool p_process_internal) {
 	ERR_THREAD_GUARD
-	if (data.process_internal == p_process_internal) {
+	if (data.process_row->process_internal == p_process_internal) {
 		return;
 	}
 
 	if (!is_inside_tree()) {
-		data.process_internal = p_process_internal;
+		data.process_row->process_internal = p_process_internal;
 		return;
 	}
 
@@ -1064,7 +1080,7 @@ void Node::set_process_internal(bool p_process_internal) {
 		_remove_from_process_thread_group();
 	}
 
-	data.process_internal = p_process_internal;
+	data.process_row->process_internal = p_process_internal;
 
 	if (_is_any_processing()) {
 		_add_to_process_thread_group();
@@ -1126,7 +1142,7 @@ void Node::_add_tree_to_process_thread_group(Node *p_owner) {
 	}
 }
 bool Node::is_processing_internal() const {
-	return data.process_internal;
+	return data.process_row->process_internal;
 }
 
 void Node::set_process_thread_group_order(int p_order) {
@@ -1151,12 +1167,12 @@ int Node::get_process_thread_group_order() const {
 
 void Node::set_process_priority(int p_priority) {
 	ERR_THREAD_GUARD
-	if (data.process_priority == p_priority) {
+	if (data.process_row->priority == p_priority) {
 		return;
 	}
 	if (!is_inside_tree()) {
 		// Not yet in the tree; trivial update.
-		data.process_priority = p_priority;
+		data.process_row->priority = p_priority;
 		return;
 	}
 
@@ -1164,7 +1180,7 @@ void Node::set_process_priority(int p_priority) {
 		_remove_from_process_thread_group();
 	}
 
-	data.process_priority = p_priority;
+	data.process_row->priority = p_priority;
 
 	if (_is_any_processing()) {
 		_add_to_process_thread_group();
@@ -1172,17 +1188,17 @@ void Node::set_process_priority(int p_priority) {
 }
 
 int Node::get_process_priority() const {
-	return data.process_priority;
+	return data.process_row->priority;
 }
 
 void Node::set_physics_process_priority(int p_priority) {
 	ERR_THREAD_GUARD
-	if (data.physics_process_priority == p_priority) {
+	if (data.process_row->physics_priority == p_priority) {
 		return;
 	}
 	if (!is_inside_tree()) {
 		// Not yet in the tree; trivial update.
-		data.physics_process_priority = p_priority;
+		data.process_row->physics_priority = p_priority;
 		return;
 	}
 
@@ -1190,7 +1206,7 @@ void Node::set_physics_process_priority(int p_priority) {
 		_remove_from_process_thread_group();
 	}
 
-	data.physics_process_priority = p_priority;
+	data.process_row->physics_priority = p_priority;
 
 	if (_is_any_processing()) {
 		_add_to_process_thread_group();
@@ -1198,7 +1214,7 @@ void Node::set_physics_process_priority(int p_priority) {
 }
 
 int Node::get_physics_process_priority() const {
-	return data.physics_process_priority;
+	return data.process_row->physics_priority;
 }
 
 void Node::set_process_thread_group(ProcessThreadGroup p_mode) {
@@ -4199,11 +4215,8 @@ Node::Node() {
 	data.process_mode = PROCESS_MODE_INHERIT;
 	data.physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_INHERIT;
 
-	data.physics_process = false;
-	data.process = false;
-
-	data.physics_process_internal = false;
-	data.process_internal = false;
+	// The process flags and priorities start cleared in the new row.
+	data.process_row = NodeProcessTable::get_singleton().allocate(this);
 
 	data.input = false;
 	data.shortcut_input = false;
@@ -4232,6 +4245,10 @@ Node::Node() {
 }
 
 Node::~Node() {
+	// First, before any early return below: the row must not outlive the node.
+	NodeProcessTable::get_singleton().free(data.process_row);
+	data.process_row = nullptr;
+
 	data.grouped.clear();
 	data.owned.clear();
 	data.children.clear();

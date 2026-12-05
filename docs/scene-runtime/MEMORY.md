@@ -41,6 +41,10 @@ short; details go in the linked files.
   (`CanvasItemTransformTable`); Node2D's local transform is in the row.
   Rows are taken in the base class's ENTER_TREE, so every subclass
   (editor, plugin, script, GDExtension) is in the table automatically.
+- 2026-12-05 (D4b): process lists hold `NodeProcessTable` rows (flags,
+  priorities, resolved mode, owner; every node has one from constructor to
+  destructor). The loop touches a node only to notify it; prefetch the
+  script instance or script nodes lose what the old reads hid.
 
 - 2026-12-05 (`dev-perf`): moved VisualInstance3D nodes send their render
   transforms in one batch per flush (`SceneTree::queue_render_instance_transform()`,

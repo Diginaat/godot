@@ -147,6 +147,57 @@ notification counts) prints the same as the previous build; the 3D
 script and render are unchanged; the editor opens projects and a 3D
 scene without errors or leaks.
 
+# D4b done: the node process table (2026-12-05, `dev-perf`)
+
+Profile of 100k running Timers (internal process, `eu-stack` sampling):
+30% `Node::can_process()` (the node's tree pointer, process mode and
+process owner, each a cache line of a scattered 1 KB object), 21% the
+notification forward, 8% the loop, and only 34% Timer's own work. 100k
+script nodes spend about 2% in the loop; GDScript is the rest.
+
+Research: Unity's [10000 Update() calls](https://unity.com/blog/engine-platform/10000-update-calls)
+and its [custom update manager](https://docs.unity.com/en-us/engine/6000.5/manual/scripting/managing-update-order/events-per-frame-optimization)
+docs (one dense array instead of per-object native callbacks, worth it
+from hundreds of objects); Unreal's [tick groups](https://dev.epicgames.com/documentation/en-us/unreal-engine/actor-ticking-in-unreal-engine)
+and [batched ticks](https://forums.unrealengine.com/t/batch-tick-support/2616595)
+(batched by tick group and prerequisite, not by type, to cut per-tick
+overhead; after Rare's [aggregated ticks](https://www.unrealengine.com/events/unreal-fest-europe-2019/aggregating-ticks-to-manage-scale-in-sea-of-thieves));
+Flecs [queries](https://github.com/NrdyBhu1/flecs/blob/master/docs/Queries.md)
+(iterate cached matches, skip what has nothing to do). Common rule: a
+dense list, each object touched once, for its own work.
+
+`NodeProcessTable` (`scene/main/node_process_table.h`): every node has a
+24-byte row for its whole life (constructor to destructor, so every class
+is in it; creation order, so an instanced scene's rows are together) with
+the four process flags, both priorities, the resolved process mode and the
+owner. Process lists hold row pointers; sorting and the can-process check
+read rows; the node is touched only for its notification. The resolved
+mode is refreshed in `ENTER_TREE` and `_propagate_process_owner()` (the
+node whose mode changed and every descendant inheriting it). A row freed
+during a pass is given back when the pass ends, as the pass iterates a
+copy of the list. Rows prefetched 16 ahead, the node's start and tree
+pointer 8 ahead, the script instance 4 ahead (see the
+[mistake](/mistakes/removed-reads-were-hidden-prefetches.md)).
+
+| Scenario (frame ms, headless) | Before | Process table |
+| --- | --- | --- |
+| native (timers) 2k | 0.044-0.050 | 0.033 |
+| native 100k | 5.01-5.19 | 3.90-3.97 |
+| script 2k | 0.416-0.431 | 0.389-0.403 |
+| script 100k | 24.4-31.5 (bimodal) | 26.2-26.6 |
+| instance 2k (op) | 1.93-1.98 | 1.99-2.02 (+2-3%, a row per node) |
+| churn 2k (op) | 0.075-0.082 | 0.078-0.090 |
+
+A behaviour script (priority ties, every process mode with pause on and
+off, a parent disabled mid-frame, a callback that disables, frees and
+adds later nodes, pausing mid-frame, reparenting between modes, physics
+and internal processing, a sub-thread group) prints the same as the
+previous build; the 2D and 3D scripts and the render are unchanged; the
+editor runs without errors.
+
+Groups were not moved: M1 and M3 already removed the group scans, and no
+profile here shows group cost. A group table waits for one that does.
+
 D0 comes first: the 2026-11 profiles are of 10k-100k node workloads, and
 small scenes may spend their time elsewhere (scripts, physics, rendering).
 Steps whose share in the D0 profile is too small are skipped and noted.

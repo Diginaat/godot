@@ -229,6 +229,11 @@ straight.
     CanvasItem has the same table (`scene/main/canvas_item_transform_table.h`):
     its global transform, invalid flag and `top_level` are in `xform`, and
     Node2D's local transform is `_row_local_transform()`.
+  - The node process table (`scene/main/node_process_table.h`, D4b): Node's
+    process flags and priorities are in `data.process_row`, and SceneTree's
+    process lists hold rows. Upstream changes to process flags, priorities,
+    process modes or `SceneTree::_process_group()` must keep the row's
+    resolved mode current (`Node::_update_process_row_mode()`).
   - The weather module (`modules/weather/`: wind, `Weather`, profiles, effects),
     the wind in `GrassField3D`'s default material and
     `PhysXCloth3D.use_global_wind`. See [WEATHER.md](WEATHER.md).

@@ -1306,7 +1306,7 @@ void SceneTree::_process_group(ProcessGroup *p_group, bool p_physics) {
 
 	p_group->call_queue.flush(); // Flush messages before processing.
 
-	Vector<Node *> &nodes = p_physics ? p_group->physics_nodes : p_group->nodes;
+	Vector<NodeProcessTable::Row *> &nodes = p_physics ? p_group->physics_nodes : p_group->nodes;
 	if (nodes.is_empty()) {
 		return;
 	}
@@ -1324,50 +1324,82 @@ void SceneTree::_process_group(ProcessGroup *p_group, bool p_physics) {
 	}
 
 	// Make a copy, so if nodes are added/removed from process, this does not break
-	Vector<Node *> nodes_copy = nodes;
+	Vector<NodeProcessTable::Row *> nodes_copy = nodes;
 
 	uint32_t node_count = nodes_copy.size();
-	Node **nodes_ptr = (Node **)nodes_copy.ptr(); // Force cast, pointer will not change.
+	NodeProcessTable::Row *const *rows_ptr = nodes_copy.ptr();
 
-	// In a large list every node is a cache miss on each of the lines the
-	// checks and the dispatch below read (the object's start, the tree, the
-	// process owner, the process mode and flags): asking for those of a node
-	// some places ahead overlaps the misses (docs/implementation/scene-runtime-roadmap.md, M6).
-	// Only addresses are computed; a node freed by an earlier callback is not
-	// read.
-	constexpr uint32_t PREFETCH_AHEAD = 8;
+	// The loop reads process rows, not nodes: the flags, the resolved process
+	// mode and the owner are in the row, so a node is touched only when it is
+	// sent a notification (D4b in kb/project/data-driven-core-plan.md; the
+	// same idea as Unity's update managers and Unreal's batched ticks: one
+	// dense list, each object touched once, for its work). Rows are prefetched
+	// further ahead than the nodes, because a node's address is read from its
+	// row. Only addresses are computed: a node freed by an earlier callback is
+	// not read (its row stays valid until the pass ends, NodeProcessTable).
+	constexpr uint32_t ROW_PREFETCH_AHEAD = 16;
+	constexpr uint32_t NODE_PREFETCH_AHEAD = 8;
+	constexpr uint32_t SCRIPT_PREFETCH_AHEAD = 4;
 
 	for (uint32_t i = 0; i < node_count; i++) {
-		if (i + PREFETCH_AHEAD < node_count) {
-			const Node *ahead = nodes_ptr[i + PREFETCH_AHEAD];
+		if (i + ROW_PREFETCH_AHEAD < node_count) {
+			prefetch_read(rows_ptr[i + ROW_PREFETCH_AHEAD]);
+		}
+		if (i + NODE_PREFETCH_AHEAD < node_count) {
+			const Node *ahead = rows_ptr[i + NODE_PREFETCH_AHEAD]->owner;
+			// The lines the dispatch reads: the object's start (vtable, script
+			// instance, extension) and the tree pointer (the delta time that
+			// _process() and _physics_process() are given).
 			prefetch_read(ahead);
 			prefetch_read(&ahead->data.tree);
-			prefetch_read(&ahead->data.process_owner);
-			prefetch_read(&ahead->data.process_priority); // Next to the process mode and flags (bit-fields).
 		}
-		Node *n = nodes_ptr[i];
+		if (i + SCRIPT_PREFETCH_AHEAD < node_count) {
+			// A script's _process() starts in the script instance, a separate
+			// allocation; its pointer is in the node prefetched four nodes ago.
+			// Read only while the node is still in this tree: one freed by an
+			// earlier callback this pass must not be read.
+			Node *ahead = rows_ptr[i + SCRIPT_PREFETCH_AHEAD]->owner;
+			if (!nodes_removed_on_group_call.has(ahead)) {
+				prefetch_read(ahead->get_script_instance());
+			}
+		}
+		const NodeProcessTable::Row *row = rows_ptr[i];
+		Node *n = row->owner;
 		if (nodes_removed_on_group_call.has(n)) {
 			// Node may have been removed during process, skip it.
 			// Keep in mind removals can only happen on the main thread.
+			// A node in a list is in this tree, and one that left it during the
+			// pass is in this set, so no other tree check is needed.
 			continue;
 		}
 
-		if (!n->can_process() || !n->is_inside_tree()) {
+		// Node::can_process(), from the row: every node here is in this tree.
+		// The members, read per node: a callback may pause or suspend the tree.
+		if (suspended) {
+			continue;
+		}
+		const Node::ProcessMode mode = Node::ProcessMode(row->mode);
+		if (mode == Node::PROCESS_MODE_DISABLED || mode == Node::PROCESS_MODE_INHERIT) {
+			continue; // INHERIT would be an owner bug (_can_process() fails on it too).
+		}
+		if (mode != Node::PROCESS_MODE_ALWAYS && (paused ? mode != Node::PROCESS_MODE_WHEN_PAUSED : mode != Node::PROCESS_MODE_PAUSABLE)) {
 			continue;
 		}
 
+		// The flags are read from the row each time, as an earlier callback may
+		// have changed them.
 		if (p_physics) {
-			if (n->is_physics_processing_internal()) {
+			if (row->physics_process_internal) {
 				n->notification(Node::NOTIFICATION_INTERNAL_PHYSICS_PROCESS);
 			}
-			if (n->is_physics_processing()) {
+			if (row->physics_process) {
 				n->notification(Node::NOTIFICATION_PHYSICS_PROCESS);
 			}
 		} else {
-			if (n->is_processing_internal()) {
+			if (row->process_internal) {
 				n->notification(Node::NOTIFICATION_INTERNAL_PROCESS);
 			}
-			if (n->is_processing()) {
+			if (row->process) {
 				n->notification(Node::NOTIFICATION_PROCESS);
 			}
 		}
@@ -1424,6 +1456,8 @@ void SceneTree::_process(bool p_physics) {
 	uint32_t from = 0;
 	uint32_t process_count = 0;
 	nodes_removed_on_group_call_lock++;
+	// Rows freed during the pass stay valid until it ends (list copies point at them).
+	NodeProcessTable::get_singleton().begin_pass();
 
 	int current_order = process_groups[0]->owner ? process_groups[0]->owner->data.process_thread_group_order : 0;
 	bool current_threaded = process_groups[0]->owner ? process_groups[0]->owner->data.process_thread_group == Node::PROCESS_THREAD_GROUP_SUB_THREAD : false;
@@ -1494,6 +1528,7 @@ void SceneTree::_process(bool p_physics) {
 		}
 	}
 
+	NodeProcessTable::get_singleton().end_pass();
 	nodes_removed_on_group_call_lock--;
 	if (nodes_removed_on_group_call_lock == 0) {
 		nodes_removed_on_group_call.clear();
@@ -1543,12 +1578,12 @@ void SceneTree::_remove_node_from_process_group(Node *p_node, Node *p_owner) {
 	ProcessGroup *pg = p_owner ? (ProcessGroup *)p_owner->data.process_group : &default_process_group;
 
 	if (p_node->is_processing() || p_node->is_processing_internal()) {
-		bool found = pg->nodes.erase(p_node);
+		bool found = pg->nodes.erase(p_node->data.process_row);
 		ERR_FAIL_COND(!found);
 	}
 
 	if (p_node->is_physics_processing() || p_node->is_physics_processing_internal()) {
-		bool found = pg->physics_nodes.erase(p_node);
+		bool found = pg->physics_nodes.erase(p_node->data.process_row);
 		ERR_FAIL_COND(!found);
 	}
 }
@@ -1558,12 +1593,12 @@ void SceneTree::_add_node_to_process_group(Node *p_node, Node *p_owner) {
 	ProcessGroup *pg = p_owner ? (ProcessGroup *)p_owner->data.process_group : &default_process_group;
 
 	if (p_node->is_processing() || p_node->is_processing_internal()) {
-		pg->nodes.push_back(p_node);
+		pg->nodes.push_back(p_node->data.process_row);
 		pg->node_order_dirty = true;
 	}
 
 	if (p_node->is_physics_processing() || p_node->is_physics_processing_internal()) {
-		pg->physics_nodes.push_back(p_node);
+		pg->physics_nodes.push_back(p_node->data.process_row);
 		pg->physics_node_order_dirty = true;
 	}
 }
