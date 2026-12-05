@@ -1,5 +1,14 @@
 # Update log
 
+## 2026-12-05 (dynamic GI research)
+
+* **Added**: research notes on [ADGI](/research/adaptive-ddgi.md),
+  [GI-1.0](/research/amd-gi-1-0.md), [idTech 8 GI](/research/idtech8-gi.md)
+  and [AC Shadows RTGI](/research/ac-shadows-rtgi.md), read in full.
+* **Proposal**: [faster probe updates near moving emitters](/ddgi/improvements/moving-emitter-updates.md);
+  the trailing finding predates the emissive lights, so its baseline is
+  measured first.
+
 ## 2026-11-29 (DDGI flicker at Low quality, stability research part 2)
 
 * **Added**: [Low preset flicker](/ddgi/findings/low-quality-ray-noise.md):

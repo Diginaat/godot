@@ -37,6 +37,13 @@ ideas; check the license before taking any code.
 
 * [Cheap good-looking glass](/research/cheap-glass-shading.md) - blur-pyramid frosted glass (Doom), thin-walled panes, parallel-slab refraction (Cyberpunk), Beer-Lambert tint, depth test against foreground leaks
 
+# Dynamic GI, shipped and recent (read 2026-12-05)
+
+* [Adaptive Dynamic Global Illumination](/research/adaptive-ddgi.md) - pilot rays detect change, a short history and texel-center rays in changing regions, log encoding
+* [AMD GI-1.0](/research/amd-gi-1-0.md) - screen probes over a hash-grid world cache, shadow-preserving biased hysteresis, world light grid with reservoirs
+* [idTech 8 GI](/research/idtech8-gi.md) - visibility-only probe rays shaded in a world radiance cache, quarter-resolution final gather into SH, cascaded light grid
+* [AC Shadows ray traced GI](/research/ac-shadows-rtgi.md) - per-pixel rays over DDGI cascades, cached probe G-buffers re-lit, per-probe lighting scale, interior planes, probe AO
+
 # What they mean for DDGI
 
 * [DDGI improvement proposals, ranked](/ddgi/improvements/index.md)
