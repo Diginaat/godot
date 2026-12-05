@@ -98,6 +98,14 @@ straight.
 
 ## Update procedure
 
+This procedure is called **"sync upstream with diginaat"**. When asked to
+do that (or to merge, clone or update from upstream Godot, uno1982's PhysX
+fork or NVIDIA), follow the steps below. Upstream is added on top of this
+fork; it never replaces it. Every change this fork makes to the engine must
+survive the sync and still work afterwards: a sync that loses or breaks one
+of them (see "Fork-specific code to preserve" below) has failed, even if it
+builds.
+
 1. **Start clean.** `git status` must be empty. Commit or stash first, and save a patch:
    `git diff --binary HEAD > <scratch>/wip.patch`.
 2. **Fetch:** `git fetch upstream master; git fetch origin; git fetch physx feature/physx5-module`.

@@ -1,5 +1,12 @@
 # Update log
 
+## 2026-12-06 (sync name)
+
+* **Process**: the upstream update procedure in `CUSTOM_BUILD.md` is now
+  named "sync upstream with diginaat": upstream Godot, the PhysX module and
+  NVIDIA are added on top of the fork, and every fork change must still
+  work afterwards.
+
 ## 2026-12-05 (heavy2d modes, row prefetch)
 
 * **Finding**: [heavy2d bimodal layout](/project/heavy2d-bimodal-layout.md):
