@@ -1,5 +1,11 @@
 # Update log
 
+## 2026-12-05 (moving emitter boost, first variant)
+
+* **Measured**: [moving emitter updates](/ddgi/improvements/moving-emitter-updates.md),
+  first variant: no clear gain over the spread; the baseline responds slower
+  than at step 22. Code on branch `ddgi-moving-emitters`, not merged.
+
 ## 2026-12-05 (dynamic GI research)
 
 * **Added**: research notes on [ADGI](/research/adaptive-ddgi.md),

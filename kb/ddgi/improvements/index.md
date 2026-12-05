@@ -27,7 +27,7 @@ Status per proposal in the last column.
 | 10 | [Specular occlusion for the DDGI reflection output](/ddgi/improvements/specular-occlusion.md) | Bright reflections in shadowed corners and interiors | Small to medium | FF7 Rebirth analysis, Enlisted | Proposed |
 | 11 | [Least-squares baking with a smoothness regularizer](/ddgi/improvements/least-squares-bake.md) | Interpolation error, seams and noise in baked data | Medium | CoD: Infinite Warfare | Done (`dev-ddgi-quality`) |
 | 12 | [Near-field rays for the apply pass](/ddgi/improvements/near-field-rays.md) | Bounce light from nearby objects as a lagging blob at the probes | Medium | Hybrid probe + per-pixel ray GI | Removed 2026-10-31 (camera-dependent spots) |
-| 13 | [Faster probe updates near moving emitters](/ddgi/improvements/moving-emitter-updates.md) | Bounce light of a moving emitter trailing behind it | Small | ADGI, AC Shadows | Proposed (measure baseline first) |
+| 13 | [Faster probe updates near moving emitters](/ddgi/improvements/moving-emitter-updates.md) | Bounce light of a moving emitter trailing behind it | Small | ADGI, AC Shadows | First variant inconclusive (branch `ddgi-moving-emitters`) |
 
 Stability research of 2026-11-27, checked against the shaders:
 [stability research](/ddgi/improvements/stability-research.md) (perceptual
