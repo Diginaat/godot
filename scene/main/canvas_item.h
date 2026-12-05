@@ -169,6 +169,7 @@ private:
 	static void _propagate_transform_rows_chunk(void *p_userdata, uint32_t p_chunk);
 	static const Transform2D &_evaluate_global_row(CanvasItemTransformTable::Row *p_row);
 	static const Transform2D &_evaluate_global_row_const(CanvasItemTransformTable::Row *p_row);
+	Transform2D _get_global_transform_outside_tree() const;
 	void _queue_transform_notification(bool p_accessible);
 	void _update_transform_notify_flag();
 	void _attach_transform_row(CanvasItem *p_parent);

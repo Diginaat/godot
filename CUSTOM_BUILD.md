@@ -326,7 +326,11 @@ straight.
     row, and new notify conditions must update `_update_transform_notify_flag()`.
     CanvasItem has the same table (`scene/main/canvas_item_transform_table.h`):
     its global transform, invalid flag and `top_level` are in `xform`, and
-    Node2D's local transform is `_row_local_transform()`.
+    Node2D's local transform is `_row_local_transform()`. Rows are linked
+    to the parent's row only inside the tree; outside it
+    `get_global_transform()` composes from the parent items
+    (`_get_global_transform_outside_tree()`, upstream tests GH-79453 and
+    GH-86841).
   - Transform rows live as long as their node (taken in the Node3D and
     CanvasItem constructors); a move with many child rows propagates on
     `WorkerThreadPool` (`_propagate_transform_rows_parallel()`, D5).
@@ -339,6 +343,21 @@ straight.
     processing threads goes through `_evaluate_global_row_concurrent()`
     (one writer per row); upstream changes to `get_global_transform()` or
     the dirty bits must keep it.
+  - Batched BVH refit (`core/math/dynamic_bvh.*`: `refit_leaf()`,
+    `refit_end()`, `Node::refit_pass`). `RendererSceneCull::_update_instance()`
+    refits the geometry tree instead of `update()`, finishes it before a
+    pair query on it and at the end of `update_dirty_instances()`. Nothing
+    may query the geometry tree in between; upstream code that queries it
+    from inside the dirty instance loop must call `refit_end()` first.
+  - Parallel dirty instance update (`RendererSceneCull::_update_dirty_instances_parallel()`,
+    `_update_moved_instance_concurrent()`, `Instance::update_queued` in
+    place of the `update_item` list). It mirrors `_update_instance()` for a
+    moved mesh or multimesh: upstream changes to that path (new per-instance
+    writes, new shared state) must go into the concurrent copy too, or make
+    it return `MOVED_SERIAL` for the affected case. Renderers opt in with
+    `RendererSceneRender::geometry_instances_begin_concurrent_transforms()`
+    and `RenderGeometryInstance::set_transform_concurrent()` (Forward+ only);
+    upstream changes to Forward+ `set_transform()` must be repeated there.
   - The node process table (`scene/main/node_process_table.h`, D4b): Node's
     process flags and priorities are in `data.process_row`, and SceneTree's
     process lists hold rows. Upstream changes to process flags, priorities,

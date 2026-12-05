@@ -34,6 +34,7 @@ TEST_FORCE_LINK(test_dynamic_bvh)
 
 #include "core/math/dynamic_bvh.h"
 #include "core/math/random_pcg.h"
+#include "core/object/worker_thread_pool.h"
 #include "core/templates/hash_set.h"
 
 namespace TestDynamicBVH {
@@ -175,6 +176,106 @@ TEST_CASE("[DynamicBVH] Queries against brute force through inserts, updates, re
 	check_queries(bvh, boxes, rng);
 	bvh.clear();
 	CHECK(bvh.is_empty());
+}
+
+TEST_CASE("[DynamicBVH] Batched refit with inserts and removes in between") {
+	RandomPCG rng(4321);
+	DynamicBVH bvh;
+	LocalVector<Box> boxes;
+	boxes.resize(800);
+	for (uint32_t i = 0; i < 600; i++) {
+		boxes[i].aabb = random_box(rng, 50.0, 6.0);
+		boxes[i].id = bvh.insert(boxes[i].aabb, reinterpret_cast<void *>(uintptr_t(i + 1)));
+		boxes[i].alive = true;
+	}
+	for (int round = 0; round < 6; round++) {
+		// Small moves (what a refit is for) and far jumps (the worst case).
+		for (uint32_t i = 0; i < boxes.size(); i++) {
+			if (!boxes[i].alive || rng.rand() % 3 == 0) {
+				continue;
+			}
+			if (rng.rand() % 4 == 0) {
+				boxes[i].aabb = random_box(rng, 50.0, 6.0);
+			} else {
+				boxes[i].aabb.position += Vector3(rng.random(-2.0, 2.0), rng.random(-2.0, 2.0), rng.random(-2.0, 2.0));
+			}
+			bvh.refit_leaf(boxes[i].id, boxes[i].aabb);
+			// Inserts and removes may run while the refit is open.
+			if (i % 37 == 0) {
+				const uint32_t other = rng.rand() % boxes.size();
+				if (boxes[other].alive) {
+					bvh.remove(boxes[other].id);
+					boxes[other].alive = false;
+				} else {
+					boxes[other].aabb = random_box(rng, 50.0, 6.0);
+					boxes[other].id = bvh.insert(boxes[other].aabb, reinterpret_cast<void *>(uintptr_t(other + 1)));
+					boxes[other].alive = true;
+				}
+			}
+		}
+		bvh.refit_end();
+		check_queries(bvh, boxes, rng);
+		// The tree is repaired incrementally between refits, as the scene cull does.
+		bvh.optimize_incremental(16);
+		check_queries(bvh, boxes, rng);
+	}
+	// refit_end() without a refit, and a refit of an unchanged box, change nothing.
+	bvh.refit_end();
+	for (uint32_t i = 0; i < boxes.size(); i++) {
+		if (boxes[i].alive) {
+			CHECK_FALSE(bvh.refit_leaf(boxes[i].id, boxes[i].aabb));
+		}
+	}
+	bvh.refit_end();
+	check_queries(bvh, boxes, rng);
+}
+
+// Moves for the concurrent refit test: each task refits its own slice of the
+// boxes, as the scene cull's dirty instance update does per chunk.
+struct ConcurrentRefit {
+	DynamicBVH *bvh = nullptr;
+	LocalVector<Box> *boxes = nullptr;
+	uint32_t slice = 0;
+
+	static void refit_slice(void *p_job, uint32_t p_task) {
+		ConcurrentRefit &job = *static_cast<ConcurrentRefit *>(p_job);
+		const uint32_t end = MIN((p_task + 1) * job.slice, job.boxes->size());
+		for (uint32_t i = p_task * job.slice; i < end; i++) {
+			job.bvh->refit_leaf_concurrent((*job.boxes)[i].id, (*job.boxes)[i].aabb);
+		}
+	}
+};
+
+TEST_CASE("[DynamicBVH] Concurrent refit on worker threads") {
+	RandomPCG rng(98765);
+	DynamicBVH bvh;
+	LocalVector<Box> boxes;
+	boxes.resize(20000);
+	for (uint32_t i = 0; i < boxes.size(); i++) {
+		boxes[i].aabb = random_box(rng, 200.0, 4.0);
+		boxes[i].id = bvh.insert(boxes[i].aabb, reinterpret_cast<void *>(uintptr_t(i + 1)));
+		boxes[i].alive = true;
+	}
+	ConcurrentRefit job;
+	job.bvh = &bvh;
+	job.boxes = &boxes;
+	job.slice = 256;
+	const uint32_t tasks = (boxes.size() + job.slice - 1) / job.slice;
+	for (int round = 0; round < 4; round++) {
+		for (uint32_t i = 0; i < boxes.size(); i++) {
+			if (rng.rand() % 8 == 0) {
+				boxes[i].aabb = random_box(rng, 200.0, 4.0);
+			} else {
+				boxes[i].aabb.position += Vector3(rng.random(-1.0, 1.0), rng.random(-1.0, 1.0), rng.random(-1.0, 1.0));
+			}
+		}
+		bvh.refit_begin();
+		WorkerThreadPool::GroupID group = WorkerThreadPool::get_singleton()->add_native_group_task(&ConcurrentRefit::refit_slice, &job, tasks, -1, true);
+		WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group);
+		bvh.refit_end();
+		check_queries(bvh, boxes, rng);
+		bvh.optimize_incremental(16);
+	}
 }
 
 } // namespace TestDynamicBVH

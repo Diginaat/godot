@@ -267,6 +267,94 @@ Batches of 32-128 items and work stealing keep the cores balanced.
   (`update_dirty_instances()`: AABB per instance can be parallel, the BVH
   update not).
 
+## Render-link chunks and BVH refit (2026-12-05, release build)
+
+- **Render-link chunks**: measured in a release build (headless, Ryzen 5
+  3600, 6 cores / 12 threads). Chunk sizes 256 to 1024 are equally fast
+  (parents 100k: serial 14.5 ms, parallel 10.0 ms; 20k: 2.37 to 1.13);
+  128 and 4096 lose at 20k. Parallel loses below ~4000 rows (2000: serial
+  0.072, parallel 0.092 ms), is equal at 4000 and wins at 8000 (0.35 to
+  0.26). Now 512 rows per task, parallel from 8 tasks (4096 rows). Intel's
+  TBB guidance asks the same: tasks of at least ~100k cycles (~1 us in
+  Pro TBB) and more tasks than threads.
+- **BVH refit**: the profile of the real renderer (windowed release,
+  parents 100k) had `DynamicBVH::update()` at 63% of the main thread: every
+  moved instance removed and reinserted its leaf (a walk down the tree).
+  `DynamicBVH::refit_leaf()` now gives the leaf its new volume and marks
+  its ancestors; `refit_end()` recomputes the marked nodes once, children
+  before parents, keeping the tree's shape. The scene cull uses it for the
+  geometry tree; the refit is finished at the end of
+  `update_dirty_instances()` and before a light, probe or other volume
+  queries the geometry tree to pair. The tree's quality is kept by the
+  existing `optimize_incremental()` per frame. Windowed release: parents
+  100k 76.8 to 40.5 ms per frame, 20k 10.9 to 7.5. Over 1500 frames the
+  reinserting tree got slower (20k: 25.0 ms) and the refit one not (9.2).
+  Worst case for a refit tree (5% of 50000 meshes teleported anywhere each
+  frame, narrow and wide frustum): 7.6 to 6.6 ms, culling not visible in
+  the profile. Pixels identical with moving meshes and moving shadowed
+  omni and spot lights.
+- Not done, measured as not needed yet: reinserting leaves that leave
+  their parent's volume (Box2D's fat AABBs, tree rotations); the sources
+  say refit alone can degrade, which the teleport test did not show here.
+- Next (done, below): the main thread was then 73%
+  `RendererSceneCull::update()`: `refit_leaf()` 23% (cache misses on the
+  leaf and its parents), `update_dirty_instances()` 19%, Forward+
+  `set_transform()` 14%, `refit_end()` 8%.
+
+### Parallel dirty instance update (2026-12-05, release build)
+
+- **What**: from 2048 queued instances, `update_dirty_instances()` hands
+  the queue to the worker threads in chunks of 256
+  (`_update_dirty_instances_parallel()`). A worker claims each instance
+  (an atomic exchange on `Instance::update_queued`, which replaced the
+  `SelfList` update list, so an instance queued twice is updated once) and,
+  for a moved mesh or multimesh with nothing else to update, does the
+  per-instance work: AABB, quantized BVH box, `refit_leaf_concurrent()`
+  (relaxed atomic marks on shared ancestors, all writing the same value),
+  its own entries in `instance_aabbs` and `instance_visibility`, the
+  renderer's `set_transform_concurrent()`, and a read-only check whether
+  pairing again would change its pairs (the volumes it overlaps against
+  its pair list, with `PairInstances`' own test). The main thread then
+  does, in queue order, what touches shared state: shadows of paired
+  lights made dirty, pairing for the few whose pairs changed,
+  `set_transform_concurrent_finish()`, and the full serial update for
+  everything else (lights, probes, teleports, AABB or dependency changes,
+  lightmap captures, first insert into the BVH).
+- **Renderer API**: `RendererSceneRender::geometry_instances_begin_concurrent_transforms()`
+  (false by default, so other renderers get `set_transform()` on the main
+  thread afterwards) and `RenderGeometryInstance::set_transform_concurrent()`.
+  Forward+ grows its motion list and the GPU instance table's dirty list
+  by the most instances beforehand and takes entries with atomic counters
+  (`GPUInstanceTable::begin_concurrent_marks()`); a mirror flip or a slot
+  the table was not grown for goes to the finish on the main thread.
+- **Tuning** (temporary environment knobs, removed): chunks of 128 to 256
+  are fastest at 4000 instances (512 +5%, 2048 +45%), all sizes equal from
+  20k; with 256, parallel loses below ~1500 instances (0.40 against 0.42
+  ms per frame) and wins from ~2000 (2500: 0.57 against 0.51). The same
+  "8 tasks" break-even as the render links.
+- **Measured** (windowed release, frame median, refit build against this):
+  parents 100k 41.1 to 22.8 ms, 20k 7.5 to 4.15, 8000 2.23 to 1.31, 5000
+  1.15 to 0.86; heavy 20k 13.0 to 10.1; wide 20k 6.1 to 3.4; mixed,
+  sparse, churn and the 2500-teleport scatter test unchanged (they queue
+  fewer than 2048 instances or take the serial path). Images identical to
+  the serial build with moving meshes, moving shadowed lights, the
+  `xform_check` edge cases and TAA (motion vectors); `DynamicBVH`
+  concurrent refit unit test (20000 leaves on the worker pool against
+  brute force queries).
+- **Main thread after it** (parents 100k): `RendererSceneCull::update()`
+  19% (was 73%); the script's `rotate_y()` and the serial dirty marking in
+  `Node3D::_propagate_transform_rows()` 40%; 22% waiting for worker groups.
+- Not done: the main thread joining the group it waits for. The pool
+  already has a worker per hardware thread (12), so a 13th thread on 12
+  would gain little.
+
+Sources: [Erin Catto, Dynamic BVH (GDC 2019)](https://box2d.org/files/ErinCatto_DynamicBVH_GDC2019.pdf),
+[Box2D b2DynamicTree](https://box2d.org/documentation/classb2_dynamic_tree.html),
+[Ize, Wald, Parker: asynchronous BVH build and refit](https://www.sci.utah.edu/~thiago/papers/async_bvh_build.pdf),
+[tree rotations for refit BVHs](https://hwrt.cs.utah.edu/papers/hwrt_rotations.pdf),
+[Utah UUCS-11-002 (post-order refit)](https://users.cs.utah.edu/docs/techreports/2011/pdf/UUCS-11-002.pdf),
+[Intel TBB grain size](https://www.intel.com/content/www/us/en/docs/onetbb/developer-guide-api-reference/2021-6/controlling-chunking.html).
+
 Sources: [Unity IJobParallelForTransform](https://docs.unity3d.com/ScriptReference/Jobs.IJobParallelForTransform.html),
 [Bevy transform systems](https://docs.rs/crate/bevy_transform/latest/source/src/systems.rs),
 [Unreal actor ticking](https://dev.epicgames.com/documentation/en-us/unreal-engine/actor-ticking-in-unreal-engine),

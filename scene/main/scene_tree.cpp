@@ -321,7 +321,12 @@ namespace {
 // One render-link flush: the queued rows cut into ranges of CHUNK, each
 // prepared by one task into its own part of the render batch.
 struct RenderLinkFlush {
-	static constexpr uint32_t CHUNK = 128;
+	// Rows per task. Measured in a release build (6 cores, 12 threads):
+	// 256 to 1024 are equally fast and 512 is never slower; 128 and 4096
+	// lose at 20k rows (too many tasks, too few to balance). Intel's TBB
+	// guidance asks the same, at least ~100k cycles per task and more tasks
+	// than threads: 512 rows take ~30-60 us here.
+	static constexpr uint32_t CHUNK = 512;
 	void *const *rows = nullptr;
 	uint32_t count = 0;
 	bool send = true;

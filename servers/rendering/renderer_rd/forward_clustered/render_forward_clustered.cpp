@@ -6126,6 +6126,68 @@ void RenderForwardClustered::GeometryInstanceForwardClustered::set_transform(con
 	}
 }
 
+bool RenderForwardClustered::GeometryInstanceForwardClustered::set_transform_concurrent(const Transform3D &p_transform, const AABB &p_aabb, const AABB &p_transformed_aabb) {
+	// set_transform() with the shared writes made safe for several threads:
+	// the motion list and the GPU table take entries with atomic counters;
+	// what can't (a mirror change, a slot the table wasn't grown for) is left
+	// to set_transform_concurrent_finish().
+	RenderForwardClustered *singleton = RenderForwardClustered::get_singleton();
+	const uint64_t frame = singleton->concurrent_transform_frame;
+	if (frame != prev_transform_change_frame) {
+		prev_transform = transform;
+		prev_transform_change_frame = frame;
+		transform_status = TransformStatus::MOVED;
+		singleton->concurrent_moved.store(true, std::memory_order_relaxed);
+		if (motion_index == UINT32_MAX) {
+			motion_index = singleton->concurrent_motion_count.fetch_add(1, std::memory_order_relaxed);
+			singleton->motion_instances[motion_index] = this;
+		}
+	} else if (unlikely(transform_status == TransformStatus::TELEPORTED)) {
+		prev_transform = transform;
+	}
+
+	const bool was_mirror = mirror;
+	RenderGeometryInstanceBase::set_transform(p_transform, p_aabb, p_transformed_aabb);
+	bool finish = false;
+	if (singleton->gpu_instance_table_active && !singleton->gpu_instance_table.mark_dirty_concurrent(gpu_slot)) {
+		finish = true;
+	}
+	if (mirror != was_mirror && gpu_scenario != 0) {
+		finish = true;
+	}
+	return finish;
+}
+
+void RenderForwardClustered::GeometryInstanceForwardClustered::set_transform_concurrent_finish() {
+	// Both are harmless when not needed: a slot already dirty stays so, and a
+	// re-bucket of an instance whose mirror did not change finds the same bucket.
+	RenderForwardClustered::get_singleton()->_gpu_instance_table_mark(gpu_slot);
+	if (gpu_scenario != 0) {
+		_mark_dirty();
+	}
+}
+
+bool RenderForwardClustered::geometry_instances_begin_concurrent_transforms(uint32_t p_max_count) {
+	concurrent_transform_frame = RSG::rasterizer->get_frame_number();
+	concurrent_moved.store(false, std::memory_order_relaxed);
+	concurrent_motion_count.store(motion_instances.size(), std::memory_order_relaxed);
+	motion_instances.resize(motion_instances.size() + p_max_count);
+	if (gpu_instance_table_active) {
+		gpu_instance_table.begin_concurrent_marks(gpu_instance_slots.get_capacity(), p_max_count);
+	}
+	return true;
+}
+
+void RenderForwardClustered::geometry_instances_end_concurrent_transforms() {
+	motion_instances.resize(concurrent_motion_count.load(std::memory_order_relaxed));
+	if (gpu_instance_table_active) {
+		gpu_instance_table.end_concurrent_marks();
+	}
+	if (concurrent_moved.load(std::memory_order_relaxed)) {
+		gpu_instances_moved_frame = concurrent_transform_frame;
+	}
+}
+
 void RenderForwardClustered::GeometryInstanceForwardClustered::set_layer_mask(uint32_t p_layer_mask) {
 	RenderGeometryInstanceBase::set_layer_mask(p_layer_mask);
 	RenderForwardClustered::get_singleton()->_gpu_instance_table_mark(gpu_slot);

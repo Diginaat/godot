@@ -286,6 +286,9 @@ private:
 			Node *children[2];
 			void *data;
 		};
+		// The refit pass that marked this internal node as having a moved leaf
+		// below it (refit_leaf()). In the padding of the SSE layout.
+		uint32_t refit_pass = 0;
 
 		_FORCE_INLINE_ bool is_leaf() const { return children[1] == nullptr; }
 		_FORCE_INLINE_ bool is_internal() const { return (!is_leaf()); }
@@ -326,6 +329,10 @@ private:
 	// Fields
 	Node *bvh_root = nullptr;
 	int lkhd = -1;
+	// Batched refit (refit_leaf(), refit_end()).
+	uint32_t refit_pass = 0;
+	bool refit_open = false;
+	LocalVector<Node *> refit_order;
 	int total_leaves = 0;
 	uint32_t opath = 0;
 	uint32_t index = 0;
@@ -395,6 +402,24 @@ public:
 	void optimize_incremental(int p_passes);
 	ID insert(const AABB &p_box, void *p_userdata);
 	bool update(const ID &p_id, const AABB &p_box);
+	// Batched moves: for many leaves moving at once, refit_leaf() gives each
+	// its new volume and marks its ancestors, and refit_end() recomputes the
+	// marked nodes once, children before parents, keeping the tree's shape.
+	// update() removes and reinserts every leaf instead (a walk down the tree
+	// each), which keeps the tree tighter but cost 63% of the main thread
+	// with 100k moving instances. Refitting is what physics broadphases and
+	// ray tracing BVHs do for dynamic scenes; the tree's quality is restored
+	// a little each frame with optimize_incremental(). Nothing may query the
+	// tree between the first refit_leaf() and refit_end(); insert() and
+	// remove() may run in between.
+	bool refit_leaf(const ID &p_id, const AABB &p_box);
+	// For refits on several threads at once: refit_begin() on one thread,
+	// then refit_leaf_concurrent() on any number of threads (each leaf on one
+	// thread; nothing else may change the tree meanwhile), then the threads
+	// are joined and refit_end() runs on one thread as usual.
+	void refit_begin();
+	bool refit_leaf_concurrent(const ID &p_id, const AABB &p_box);
+	void refit_end();
 	void remove(const ID &p_id);
 	void get_elements(List<ID> *r_elements);
 

@@ -32,7 +32,6 @@
 
 #include "core/templates/paged_allocator.h"
 #include "servers/rendering/multi_uma_buffer.h"
-#include "servers/rendering/renderer_rd/render_gi_provider_rd.h"
 #include "servers/rendering/renderer_rd/cluster_builder_rd.h"
 #include "servers/rendering/renderer_rd/effects/dlss.h"
 #include "servers/rendering/renderer_rd/effects/fsr2.h"
@@ -44,17 +43,18 @@
 #include "servers/rendering/renderer_rd/forward_clustered/gpu_instance_table.h"
 #include "servers/rendering/renderer_rd/forward_clustered/render_raytracing.h"
 #include "servers/rendering/renderer_rd/forward_clustered/scene_shader_forward_clustered.h"
+#include "servers/rendering/renderer_rd/render_gi_provider_rd.h"
 #include "servers/rendering/renderer_rd/renderer_scene_render_rd.h"
-#include "servers/rendering/renderer_rd/storage_rd/mesh_storage.h"
 #include "servers/rendering/renderer_rd/shaders/forward_clustered/best_fit_normal.glsl.gen.h"
+#include "servers/rendering/renderer_rd/shaders/forward_clustered/gpu_instance_cull.glsl.gen.h"
 #include "servers/rendering/renderer_rd/shaders/forward_clustered/integrate_dfg.glsl.gen.h"
 #include "servers/rendering/renderer_rd/shaders/forward_clustered/mesh_clod_select.glsl.gen.h"
 #include "servers/rendering/renderer_rd/shaders/forward_clustered/mesh_hiz_occlude.glsl.gen.h"
 #include "servers/rendering/renderer_rd/shaders/forward_clustered/mesh_hiz_reduce.glsl.gen.h"
-#include "servers/rendering/renderer_rd/shaders/forward_clustered/shadow_receivers.glsl.gen.h"
 #include "servers/rendering/renderer_rd/shaders/forward_clustered/mesh_occlusion.glsl.gen.h"
-#include "servers/rendering/renderer_rd/shaders/forward_clustered/gpu_instance_cull.glsl.gen.h"
 #include "servers/rendering/renderer_rd/shaders/forward_clustered/multimesh_cull.glsl.gen.h"
+#include "servers/rendering/renderer_rd/shaders/forward_clustered/shadow_receivers.glsl.gen.h"
+#include "servers/rendering/renderer_rd/storage_rd/mesh_storage.h"
 
 #ifdef METAL_ENABLED
 #include "servers/rendering/renderer_rd/effects/metal_fx.h"
@@ -1072,6 +1072,8 @@ protected:
 		virtual void _mark_dirty() override;
 
 		virtual void set_transform(const Transform3D &p_transform, const AABB &p_aabb, const AABB &p_transformed_aabb) override;
+		virtual bool set_transform_concurrent(const Transform3D &p_transform, const AABB &p_aabb, const AABB &p_transformed_aabb) override;
+		virtual void set_transform_concurrent_finish() override;
 		virtual void set_layer_mask(uint32_t p_layer_mask) override;
 		virtual void set_lod_bias(float p_lod_bias) override;
 		virtual void reset_motion_vectors() override;
@@ -1113,6 +1115,12 @@ protected:
 	// Instances that moved or teleported and have not aged out yet: the
 	// motion age-out visits these, not every instance the GPU path draws.
 	LocalVector<GeometryInstanceForwardClustered *> motion_instances;
+	// Concurrent transforms (geometry_instances_begin_concurrent_transforms()):
+	// motion_instances is grown by the most instances beforehand and the
+	// threads take its entries with this counter.
+	uint64_t concurrent_transform_frame = 0;
+	std::atomic<uint32_t> concurrent_motion_count = { 0 };
+	std::atomic<bool> concurrent_moved = { false };
 	_FORCE_INLINE_ void _motion_instance_add(GeometryInstanceForwardClustered *p_instance) {
 		if (p_instance->motion_index == UINT32_MAX) {
 			p_instance->motion_index = motion_instances.size();
@@ -1747,6 +1755,8 @@ public:
 
 	virtual RenderGeometryInstance *geometry_instance_create(RID p_base) override;
 	virtual void geometry_instance_free(RenderGeometryInstance *p_geometry_instance) override;
+	virtual bool geometry_instances_begin_concurrent_transforms(uint32_t p_max_count) override;
+	virtual void geometry_instances_end_concurrent_transforms() override;
 
 	virtual bool gpu_instances_begin_cull() override;
 

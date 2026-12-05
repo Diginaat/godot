@@ -30,12 +30,13 @@
 
 #pragma once
 
+#include "core/templates/local_vector.h"
 #include "servers/rendering/renderer_rd/forward_clustered/gpu_buffer_capacity.h"
 #include "servers/rendering/renderer_rd/forward_clustered/gpu_instance_slots.h"
-
-#include "core/templates/local_vector.h"
 #include "servers/rendering/renderer_rd/shaders/forward_clustered/gpu_instance_scatter.glsl.gen.h"
 #include "servers/rendering/rendering_device.h"
+
+#include <atomic>
 
 // Persistent per-instance GPU data for Forward+ (docs/renderer/roadmap.md,
 // Phase 1, decision D026). One record per GPUInstanceSlots slot, kept in a
@@ -81,6 +82,10 @@ private:
 	LocalVector<Record> records; // CPU mirror, indexed by slot.
 	LocalVector<uint8_t> dirty_flags;
 	LocalVector<uint32_t> dirty_slots;
+	// Concurrent marks: dirty_slots is grown by the most marks beforehand and
+	// the threads take its entries with this counter.
+	uint32_t concurrent_slot_count = 0;
+	std::atomic<uint32_t> concurrent_dirty_count = { 0 };
 	RID buffer;
 	uint32_t buffer_capacity = 0; // Records the GPU buffer holds.
 
@@ -121,6 +126,14 @@ public:
 	// Drops the records from p_slot_count on (slots no longer in use).
 	void truncate(uint32_t p_slot_count);
 	void mark_dirty(uint32_t p_slot);
+	// Marks from several threads at once: between begin_concurrent_marks()
+	// and end_concurrent_marks(), mark_dirty_concurrent() may mark up to
+	// p_max_marks slots below p_slot_count (it returns false for a slot out
+	// of that range: mark it with mark_dirty() after the end). Nothing else
+	// may use the table meanwhile.
+	void begin_concurrent_marks(uint32_t p_slot_count, uint32_t p_max_marks);
+	bool mark_dirty_concurrent(uint32_t p_slot);
+	void end_concurrent_marks();
 	bool has_dirty() const { return !dirty_slots.is_empty(); }
 	bool is_dirty(uint32_t p_slot) const { return p_slot < dirty_flags.size() && dirty_flags[p_slot]; }
 	const LocalVector<uint32_t> &get_dirty_slots() const { return dirty_slots; }

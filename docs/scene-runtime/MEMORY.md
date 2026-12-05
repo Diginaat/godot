@@ -52,6 +52,14 @@ short; details go in the linked files.
   global evaluation has one writer per row (`DIRTY_EVALUATING_GLOBAL`),
   which also fixes an upstream thread-group race. Open: heavy2d +10% in
   release. Details in kb/project/data-driven-core-plan.md.
+- 2026-12-05: render links in 512-row tasks from 4096 rows (release
+  sweep); the scene cull refits the geometry BVH (`DynamicBVH::refit_leaf()`,
+  `refit_end()`) instead of reinserting each moved leaf: windowed release
+  parents 100k 76.8 to 40.5 ms. Then the dirty instance update runs on the
+  worker threads from 2048 instances (moved meshes; the rest and the
+  shared-state follow-ups stay serial): 100k 41.1 to 22.8 ms, 20k 7.5 to
+  4.15. Next on the main thread: the script's `rotate_y()` and the serial
+  dirty marking in `_propagate_transform_rows()`.
 
 - 2026-12-05 (`dev-perf`): moved VisualInstance3D nodes send their render
   transforms in one batch per flush (`SceneTree::queue_render_instance_transform()`,

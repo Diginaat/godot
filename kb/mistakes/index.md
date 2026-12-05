@@ -1,5 +1,7 @@
 # Mistakes
 
+* [Unit suite not run after the row tables](/mistakes/unit-suite-not-run-after-row-tables.md) - off-tree CanvasItem global transforms broke in D4; run the whole suite (network tests excluded) after storage changes
+
 * [Removed reads that were hidden prefetches](/mistakes/removed-reads-were-hidden-prefetches.md) - after moving reads off objects into rows, prefetch what the callback reads (script instance)
 
 * [Ruled out scrolling with a jump smaller than the probe grid](/mistakes/jump-smaller-than-the-grid.md) - a short teleport scrolls the volume; move farther than the grid to reset it

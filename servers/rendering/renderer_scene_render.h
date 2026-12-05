@@ -54,6 +54,12 @@ public:
 
 	virtual RenderGeometryInstance *geometry_instance_create(RID p_base) = 0;
 	virtual void geometry_instance_free(RenderGeometryInstance *p_geometry_instance) = 0;
+	// Whether up to p_max_count instances may call
+	// RenderGeometryInstance::set_transform_concurrent() on worker threads
+	// until geometry_instances_end_concurrent_transforms(). A renderer that
+	// returns false gets set_transform() on one thread instead.
+	virtual bool geometry_instances_begin_concurrent_transforms(uint32_t p_max_count) { return false; }
+	virtual void geometry_instances_end_concurrent_transforms() {}
 	virtual uint32_t geometry_instance_get_pair_mask() = 0;
 
 	/* Lights matched up to Geometry Instances */

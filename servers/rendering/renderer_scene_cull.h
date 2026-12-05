@@ -608,7 +608,10 @@ public:
 		bool update_aabb;
 		bool update_dependencies;
 		bool teleported = false;
-		SelfList<Instance> update_item;
+		// Queued in _instance_update_rids and not updated yet. The parallel
+		// dirty instance update claims it with an atomic exchange, so an
+		// instance listed twice is updated once.
+		bool update_queued = false;
 		Transform3D transform;
 		AABB aabb;
 		AABB transformed_aabb;
@@ -622,8 +625,7 @@ public:
 		int32_t visibility_index = -1;
 
 		Instance() :
-				scenario_item(this),
-				update_item(this) {
+				scenario_item(this) {
 			base_type = RSE::INSTANCE_NONE;
 			cast_shadows = RSE::SHADOW_CASTING_SETTING_ON;
 			receive_shadows = true;
@@ -675,15 +677,58 @@ public:
 		}
 	};
 
-	mutable SelfList<Instance>::List _instance_update_list;
-	// The RIDs of the instances added to _instance_update_list, in order: a
-	// dense array the update loop walks with prefetching, instead of chasing
-	// the list's pointers through each instance. Stale entries (freed, or
-	// already updated) are skipped.
+	// The RIDs of the instances queued for update (Instance::update_queued),
+	// in order: the update queue, a dense array the update loop walks with
+	// prefetching. Stale entries (freed, or already updated) are skipped.
 	mutable LocalVector<RID> _instance_update_rids;
+	// A geometry tree has refit leaves whose ancestors are not recomputed yet
+	// (DynamicBVH::refit_leaf()); update_dirty_instances() finishes them.
+	mutable bool _geometry_refit_pending = false;
 	// The bytes of the hot block at the end of Instance (from base_type to
 	// visibility_index, plus padding): what a move and its update read.
-	static constexpr uint32_t INSTANCE_HOT_BYTES = 224;
+	static constexpr uint32_t INSTANCE_HOT_BYTES = 184;
+
+	// Parallel update of dirty instances: from DIRTY_INSTANCE_PARALLEL_MIN
+	// queued instances, worker threads update moved meshes and multimeshes
+	// (the per-instance work: AABB, BVH leaf, renderer transform, a check of
+	// their pairs) in chunks of DIRTY_INSTANCE_CHUNK, and the main thread
+	// does what touches shared state afterwards, in queue order. Other
+	// instances and other changes take the serial update. Measured in a
+	// release build (6 cores, 12 threads, moving meshes): chunks of 128 to
+	// 256 are fastest at 4000 instances (512: +5%, 2048: +45%) and all sizes
+	// are equal from 20k; with 256, parallel loses below ~1500 instances
+	// (0.40 against 0.42 ms) and wins from ~2000 (2500: 0.57 against 0.51).
+	static constexpr uint32_t DIRTY_INSTANCE_CHUNK = 256;
+	static constexpr uint32_t DIRTY_INSTANCE_PARALLEL_MIN = 2048;
+	enum MovedInstanceFlags : uint32_t {
+		MOVED_SET_TRANSFORM = 1, // The renderer has no concurrent transforms: set_transform() on the main thread.
+		MOVED_FINISH_TRANSFORM = 2, // set_transform_concurrent() asked for set_transform_concurrent_finish().
+		MOVED_SHADOW_DIRTY = 4, // Casts shadows: the lights it is paired with need their shadows redrawn.
+		MOVED_PAIR = 8, // The lights, probes or volumes it overlaps changed: pair again.
+		MOVED_SERIAL = 0x80000000, // Not for the parallel update: the serial update does all of it.
+	};
+	struct MovedInstance {
+		Instance *instance = nullptr;
+		uint32_t flags = 0;
+	};
+	struct DirtyInstanceChunk {
+		LocalVector<MovedInstance> follow_up; // Updated, with main-thread work left.
+		LocalVector<Instance *> serial; // Claimed but left to the serial update.
+	};
+	struct DirtyInstanceJob {
+		const RendererSceneCull *cull = nullptr;
+		const RID *rids = nullptr;
+		uint32_t count = 0;
+		bool concurrent_transforms = false;
+		DirtyInstanceChunk *chunks = nullptr;
+	};
+	mutable LocalVector<DirtyInstanceChunk> _dirty_instance_chunks;
+	static void _update_dirty_instances_chunk(void *p_job, uint32_t p_chunk);
+	void _update_dirty_instances_parallel(uint32_t p_count) const;
+	uint32_t _update_moved_instance_concurrent(Instance *p_instance, bool p_concurrent_transforms) const;
+	bool _instance_pairs_unchanged(const Instance *p_instance) const;
+	_FORCE_INLINE_ AABB _instance_bvh_aabb(const Instance *p_instance) const;
+	void _update_instance_pairs(Instance *p_instance) const;
 	void _instance_queue_update(Instance *p_instance, bool p_update_aabb, bool p_update_dependencies = false) const;
 
 	struct InstanceGeometryData : public InstanceBaseData {

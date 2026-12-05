@@ -44,6 +44,14 @@ render CPU 22.0 to 5.5 ms, `shared_20k` about 4 ms lower, images identical
 to the CPU path; the rest is mostly CPU shadow passes. Details:
 [benchmarks.md](benchmarks.md).
 
+## Moved instances in one line
+
+2026-12-05 (branch `dev`): the scene cull refits the geometry BVH and updates
+moved meshes on the worker threads from 2048 instances; Forward+ takes
+`set_transform_concurrent()` (motion list and GPU table dirty list by atomic
+counters). Windowed release parents 100k 76.8 to 22.8 ms. Details:
+kb/project/data-driven-core-plan.md.
+
 ## Baseline in one line
 
 Render-thread CPU bound in every case above 1k nodes: `massive_100k` 20.4 ms

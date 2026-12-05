@@ -308,9 +308,11 @@ private:
 			r_slot = UINT32_MAX;
 		}
 	}
-	// Below this many chunks of RenderLinkFlush::CHUNK rows the flush prepares
-	// the render links on the main thread: waking the workers costs more.
-	static constexpr uint32_t RENDER_LINK_PARALLEL_MIN_CHUNKS = 4;
+	// Below this many chunks of RenderLinkFlush::CHUNK (512) rows the flush
+	// prepares the render links on the main thread: waking the workers costs
+	// more. Measured: 2000 rows serial 0.072 ms, parallel 0.092; 4000 equal;
+	// 8000 serial 0.35, parallel 0.26.
+	static constexpr uint32_t RENDER_LINK_PARALLEL_MIN_CHUNKS = 8;
 	void _flush_render_links();
 	static void _flush_render_links_chunk(void *p_userdata, uint32_t p_chunk);
 	_FORCE_INLINE_ void _xform_change_add(SelfList<Node> *p_item, const void *p_data = nullptr, uint32_t p_data_bytes = 0) {

@@ -71,6 +71,32 @@ void GPUInstanceTable::mark_dirty(uint32_t p_slot) {
 	}
 }
 
+void GPUInstanceTable::begin_concurrent_marks(uint32_t p_slot_count, uint32_t p_max_marks) {
+	if (p_slot_count > 0) {
+		ensure_slot(p_slot_count - 1);
+	}
+	concurrent_slot_count = p_slot_count;
+	concurrent_dirty_count.store(dirty_slots.size(), std::memory_order_relaxed);
+	dirty_slots.resize(dirty_slots.size() + p_max_marks);
+}
+
+bool GPUInstanceTable::mark_dirty_concurrent(uint32_t p_slot) {
+	if (p_slot >= concurrent_slot_count) {
+		return false;
+	}
+	// The flag decides which thread lists the slot (each slot once).
+	std::atomic<uint8_t> *flag = reinterpret_cast<std::atomic<uint8_t> *>(&dirty_flags[p_slot]);
+	if (flag->load(std::memory_order_relaxed) == 0 && flag->exchange(1, std::memory_order_relaxed) == 0) {
+		dirty_slots[concurrent_dirty_count.fetch_add(1, std::memory_order_relaxed)] = p_slot;
+	}
+	return true;
+}
+
+void GPUInstanceTable::end_concurrent_marks() {
+	dirty_slots.resize(concurrent_dirty_count.load(std::memory_order_relaxed));
+	concurrent_slot_count = 0;
+}
+
 void GPUInstanceTable::set_record(uint32_t p_slot, const Record &p_record) {
 	ensure_slot(p_slot);
 	records[p_slot] = p_record;

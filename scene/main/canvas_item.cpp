@@ -202,7 +202,19 @@ Transform2D CanvasItem::get_screen_transform() const {
 Transform2D CanvasItem::get_global_transform() const {
 	ERR_READ_THREAD_GUARD_V(Transform2D());
 
+	if (unlikely(!is_inside_tree())) {
+		return _get_global_transform_outside_tree();
+	}
 	return _evaluate_global_row(xform);
+}
+
+// Rows are linked to their parent's row only inside the tree, so a node
+// outside it composes its global transform from its parents, as upstream
+// does (GH-79453, GH-86841). Not cached: nothing tells a detached row that
+// a detached parent moved.
+Transform2D CanvasItem::_get_global_transform_outside_tree() const {
+	const CanvasItem *parent_item = get_parent_item();
+	return parent_item ? parent_item->get_global_transform() * get_transform() : get_transform();
 }
 
 // Brings p_row's global transform up to date: up the parent rows to the
@@ -240,6 +252,9 @@ const Transform2D &CanvasItem::_evaluate_global_row_const(CanvasItemTransformTab
 
 // Same as get_global_transform() but no reset for `global_invalid`.
 Transform2D CanvasItem::get_global_transform_const() const {
+	if (unlikely(!is_inside_tree())) {
+		return _get_global_transform_outside_tree();
+	}
 	return _evaluate_global_row_const(xform);
 }
 

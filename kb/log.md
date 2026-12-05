@@ -1,5 +1,21 @@
 # Update log
 
+## 2026-12-05 (render-link chunks, BVH refit)
+
+* **Measured**: render-link chunk size and threshold in release (512 rows,
+  parallel from 4096) in the [data-driven core plan](/project/data-driven-core-plan.md).
+* **Implemented**: `DynamicBVH::refit_leaf()` / `refit_end()`, used for the
+  geometry tree by the scene cull: windowed release parents 100k 76.8 to
+  40.5 ms, 20k 10.9 to 7.5; no slowdown over 1500 frames or with
+  teleporting meshes.
+* **Implemented**: parallel dirty instance update in the scene cull (worker
+  phase for moved meshes, serial follow-up), with concurrent transforms in
+  Forward+: windowed release parents 100k 41.1 to 22.8 ms, 20k 7.5 to
+  4.15, heavy 13.0 to 10.1; chunk and threshold measured (256, from 2048).
+* **Fixed**: CanvasItem global transform outside the tree (broken since D4,
+  caught by two upstream unit tests); [mistake](/mistakes/unit-suite-not-run-after-row-tables.md)
+  and [success](/successes/parallel-phase-serial-followup.md) added.
+
 ## 2026-12-05 (D5, D6, lifetime rows, threading)
 
 * **Implemented**: in the [data-driven core plan](/project/data-driven-core-plan.md):

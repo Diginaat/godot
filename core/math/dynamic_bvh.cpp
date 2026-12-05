@@ -30,6 +30,8 @@
 
 #include "dynamic_bvh.h"
 
+#include <atomic>
+
 void DynamicBVH::_delete_node(Node *p_node) {
 	node_allocator.free(p_node);
 }
@@ -385,6 +387,95 @@ bool DynamicBVH::update(const ID &p_id, const AABB &p_box) {
 	leaf->volume = volume;
 	_insert_leaf(base, leaf);
 	return true;
+}
+
+bool DynamicBVH::refit_leaf(const ID &p_id, const AABB &p_box) {
+	ERR_FAIL_COND_V(!p_id.is_valid(), false);
+	Node *leaf = p_id.node;
+
+	Volume volume;
+	volume.min = p_box.position;
+	volume.max = p_box.position + p_box.size;
+	if (leaf->volume.min.is_equal_approx(volume.min) && leaf->volume.max.is_equal_approx(volume.max)) {
+		return false;
+	}
+	leaf->volume = volume;
+
+	refit_begin();
+	// Mark the path up to the first node already marked in this pass: its
+	// ancestors are marked too.
+	for (Node *node = leaf->parent; node && node->refit_pass != refit_pass; node = node->parent) {
+		node->refit_pass = refit_pass;
+	}
+	return true;
+}
+
+void DynamicBVH::refit_begin() {
+	if (!refit_open) {
+		refit_open = true;
+		refit_pass++;
+		if (refit_pass == 0) {
+			refit_pass = 1; // 0 is what new nodes have.
+		}
+	}
+}
+
+bool DynamicBVH::refit_leaf_concurrent(const ID &p_id, const AABB &p_box) {
+	ERR_FAIL_COND_V(!p_id.is_valid(), false);
+	DEV_ASSERT(refit_open);
+	Node *leaf = p_id.node;
+
+	Volume volume;
+	volume.min = p_box.position;
+	volume.max = p_box.position + p_box.size;
+	if (leaf->volume.min.is_equal_approx(volume.min) && leaf->volume.max.is_equal_approx(volume.max)) {
+		return false;
+	}
+	leaf->volume = volume; // Only this thread has this leaf.
+
+	// Siblings on other threads mark the same ancestors. Every thread writes
+	// the same value, so relaxed atomics are enough: a thread that sees a node
+	// marked stops there, and the thread that marked it marks the rest of the
+	// path before the threads are joined.
+	const uint32_t pass = refit_pass;
+	for (Node *node = leaf->parent; node; node = node->parent) {
+		std::atomic<uint32_t> *mark = reinterpret_cast<std::atomic<uint32_t> *>(&node->refit_pass);
+		if (mark->load(std::memory_order_relaxed) == pass) {
+			break;
+		}
+		mark->store(pass, std::memory_order_relaxed);
+	}
+	return true;
+}
+
+void DynamicBVH::refit_end() {
+	if (!refit_open) {
+		return;
+	}
+	refit_open = false;
+	// A node insert() makes in between is over two leaves and takes its volume
+	// from their current ones, and remove() keeps the path to a marked node
+	// marked, so every node under a moved leaf is reached from the root
+	// through marked nodes.
+	if (!bvh_root || bvh_root->is_leaf()) {
+		return;
+	}
+	// Marked nodes in pre-order (parents before children), then recomputed in
+	// reverse order (children before parents).
+	refit_order.clear();
+	refit_order.push_back(bvh_root);
+	for (uint32_t i = 0; i < refit_order.size(); i++) {
+		Node *node = refit_order[i];
+		for (Node *child : node->children) {
+			if (child->is_internal() && child->refit_pass == refit_pass) {
+				refit_order.push_back(child);
+			}
+		}
+	}
+	for (uint32_t i = refit_order.size(); i-- > 0;) {
+		Node *node = refit_order[i];
+		node->volume = node->children[0]->volume.merge(node->children[1]->volume);
+	}
 }
 
 void DynamicBVH::remove(const ID &p_id) {

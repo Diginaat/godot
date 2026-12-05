@@ -1,5 +1,6 @@
 # Successes
 
+* [Parallel phase with a serial follow-up](/successes/parallel-phase-serial-followup.md) - worker threads for what each item owns, the main thread for shared state; scene cull 100k 41.1 to 22.8 ms
 * [Control build for code-layout effects](/successes/control-build-for-layout-effects.md) - build the same source with the change switched off; compare against that, not only the old build
 * [Actual-container A/B without checkout switches](/successes/actual-container-ab-bench.md) - isolated HEAD snapshots, correctness and allocation checks, alternating samples; caught numeric-container regressions before publication
 
