@@ -44,6 +44,15 @@ render CPU 22.0 to 5.5 ms, `shared_20k` about 4 ms lower, images identical
 to the CPU path; the rest is mostly CPU shadow passes. Details:
 [benchmarks.md](benchmarks.md).
 
+## Threaded render lists in one line
+
+2026-12-06 (branch `dev-render-mt`, Phase 4.2/4.3): fill and instance data
+of every pass in 1024-entry chunks on the WorkerThreadPool from 4096
+entries, ordered serial merge, debug validation against an inline rerun;
+CPU path `massive_100k` render-list stages 52.1 to 43.3 ms, same lists.
+Next in Phase 4: the sort (2.8 ms at 100k), then the serial scan. Details:
+kb/project/parallel-render-lists.md.
+
 ## Moved instances in one line
 
 2026-12-05 (branch `dev`): the scene cull refits the geometry BVH and updates

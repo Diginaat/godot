@@ -188,6 +188,12 @@ candidate before threading.
   vectors, convex points).
 - Acceptance: render CPU down with `lights_20k` and 4 cascades; identical
   render lists (debug hash) single vs multi-threaded.
+- Status 2026-12-06: 4.2 and 4.3 done (branch `dev-render-mt`): fill and
+  instance data of every pass in chunks on the WorkerThreadPool with an
+  ordered serial merge; `rendering/limits/forward_renderer/threaded_render_lists`
+  (on) and `..._validate` (debug: compares with an inline rerun). Acceptance
+  met: `lights_20k` 16.7 to 14.1 ms, lists identical. See
+  kb/project/parallel-render-lists.md. 4.4 and 4.5 open; the sort is next.
 
 ## Phase 5 - HZB and GPU LOD for table instances (P1)
 

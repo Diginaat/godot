@@ -371,6 +371,16 @@ builds.
     process lists hold rows. Upstream changes to process flags, priorities,
     process modes or `SceneTree::_process_group()` must keep the row's
     resolved mode current (`Node::_update_process_row_mode()`).
+  - Threaded Forward+ render lists (`_fill_render_list_run()`,
+    `_fill_render_list_instance()`, `_fill_instance_data_run()`,
+    `_fill_instance_data_element()` in `render_forward_clustered.cpp`;
+    `rendering/limits/forward_renderer/threaded_render_lists` and
+    `..._validate`). The per-instance and per-element bodies mirror
+    upstream's loop bodies: upstream changes to `_fill_render_list()` or
+    `_fill_instance_data()` must be ported into them, with any new shared
+    write (counter, flag, buffer slot) moved to the serial merge or scan.
+    Run the validation setting after porting. See
+    [kb/project/parallel-render-lists.md](kb/project/parallel-render-lists.md).
   - The weather module (`modules/weather/`: wind, `Weather`, profiles, effects),
     the wind in `GrassField3D`'s default material and
     `PhysXCloth3D.use_global_wind`. See [WEATHER.md](WEATHER.md).

@@ -1,5 +1,9 @@
 # Project
 
+* [Forward+ render lists filled on worker threads](/project/parallel-render-lists.md) - chunked fill and instance data on the WorkerThreadPool, ordered serial merge, validation mode; massive_100k render-list CPU 52.1 to 43.3 ms, same output
+
+* [Vulkan device lost with --gpu-profile on the GPU path](/project/gpu-profile-device-lost.md) - known issue in the instance bench case sequence; run GPU-path cases one per process
+
 * [Forward+ shader variants and pipelines compiled only where used](/project/shader-permutations.md) - feature groups, per-shader skipped variants, pruned transparent precompiles, full-key pipeline maps: variants per material 28 to ~4, cold stall 146 to 95 s, warm 2.4 to 0.65 s, memory 353 to 84 MB
 
 * [Data-driven core beneath the Node API](/project/data-driven-core-plan.md) - plan: small-scene benchmarks, no-op setters, batched render transforms, fewer allocations, then a depth-ordered transform store and parallel propagation; Node API unchanged

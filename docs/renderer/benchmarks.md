@@ -8,6 +8,15 @@ and are not repeated here.
 
 ## Many-instance bench (`instance_bench`)
 
+### Threaded render lists (Phase 4.2/4.3), 2026-12-06
+
+`--stages`, CPU path, Vulkan, 640x360, RTX 3060, 12 threads, medians of
+three alternating runs, sum of all stage markers, before / after:
+`massive_100k` 52.10 / 43.33 ms (Fill Instance Data 8.51 / 4.27, Fill
+Render List 7.10 / 3.35), `lights_20k` 16.73 / 14.11, `shared_20k`
+15.31 / 13.77, `unique_lod_2k` 1.94 / 1.86 (inline, below 4096). A/A
+spread 0.2-1.1 ms. Details: kb/project/parallel-render-lists.md.
+
 Scene: separate `MeshInstance3D` nodes on a 2 m grid, one shadowed
 directional light (4 splits, 200 m), plain colour background, linear tone
 mapping, 1280x720, VSync off. Static view: from one edge across the grid.

@@ -1,5 +1,17 @@
 # Update log
 
+## 2026-12-06 (threaded render lists)
+
+* **Implemented**: [Forward+ render lists filled on worker threads](/project/parallel-render-lists.md)
+  (roadmap Phase 4.2/4.3, branch `dev-render-mt`): `massive_100k`
+  render-list CPU 52.1 to 43.3 ms, `lights_20k` 16.7 to 14.1,
+  `shared_20k` 15.3 to 13.8; validation mode clean on the CPU and GPU
+  paths. Padding the chunks and writing to CPU memory were measured and
+  dropped.
+* **Mistake**: [validated through write-combined memory](/mistakes/validated-through-write-combined-memory.md).
+* **Finding**: [device lost with --gpu-profile on the GPU path](/project/gpu-profile-device-lost.md)
+  (known issue, not fixed).
+
 ## 2026-12-06 (sync name)
 
 * **Process**: the upstream update procedure in `CUSTOM_BUILD.md` is now

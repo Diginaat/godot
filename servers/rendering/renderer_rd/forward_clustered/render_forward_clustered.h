@@ -561,6 +561,7 @@ protected:
 
 	struct RenderListParameters;
 	struct GeometryInstanceSurfaceDataCache;
+	class GeometryInstanceForwardClustered;
 
 	struct BestFitNormal {
 		BestFitNormalShaderRD shader;
@@ -933,6 +934,107 @@ protected:
 	bool _mesh_clod_surface_eligible(const GeometryInstanceSurfaceDataCache *p_surface) const;
 	void _fill_instance_data(RenderListType p_render_list, int *p_render_info = nullptr, uint32_t p_offset = 0, int32_t p_max_elements = -1, bool p_update_buffer = true, bool p_unbatch_clod = false, bool p_local_batches = false);
 	void _fill_render_list(RenderListType p_render_list, const RenderDataRD *p_render_data, PassMode p_pass_mode, bool p_using_sdfgi = false, bool p_using_opaque_gi = false, bool p_using_motion_pass = false, bool p_append = false, bool p_alpha_only = false);
+
+	/* Threaded render list preparation (renderer roadmap phase 4) */
+
+	// Both fills split their work into chunks that worker threads run in any
+	// order. Each chunk writes only its own instances, surfaces and elements,
+	// plus outputs of its own; a serial merge on the render thread then
+	// combines those in chunk order. The result is the same as one chunk run
+	// on the render thread, so lists, sort order and draw batches do not
+	// depend on the thread count. The inline (unthreaded) path runs the same
+	// code as one chunk, so the two cannot drift apart.
+
+	// Instances or elements per chunk: one chunk is about 0.05-0.1 ms of work,
+	// far longer than handing it to a worker, and short enough to balance.
+	static constexpr uint32_t RENDER_LIST_CHUNK_SIZE = 1024;
+	// Calls with fewer instances or elements stay on the render thread: waking
+	// the workers and waiting for the last one costs more than it saves.
+	static constexpr uint32_t RENDER_LIST_THREADED_MINIMUM = 4096;
+
+	// scene_state.used_* flags a chunk sets, merged with OR.
+	enum RenderListUsedFlags : uint32_t {
+		RENDER_LIST_USED_SSS = 1 << 0,
+		RENDER_LIST_USED_SCREEN_TEXTURE = 1 << 1,
+		RENDER_LIST_USED_NORMAL_TEXTURE = 1 << 2,
+		RENDER_LIST_USED_DEPTH_TEXTURE = 1 << 3,
+		RENDER_LIST_USED_LIGHTMAP = 1 << 4,
+		RENDER_LIST_USED_OPAQUE_STENCIL = 1 << 5,
+	};
+
+	// One chunk of _fill_render_list: a range of instances and what it adds.
+	struct FillRenderListChunk {
+		// Where added surfaces go: [0] the filled list, [1] alpha, [2] motion.
+		// The inline path points these at the render lists themselves; worker
+		// chunks point them at own_lists, appended in chunk order afterwards.
+		LocalVector<GeometryInstanceSurfaceDataCache *> *lists[3] = {};
+		LocalVector<GeometryInstanceSurfaceDataCache *> own_lists[3];
+		// Instances asking for a lightmap capture, in list order. Capture
+		// slots are numbered across the whole list, so the merge hands them
+		// out (and takes the request back from those past the last slot).
+		LocalVector<GeometryInstanceForwardClustered *> captures;
+		uint64_t primitives = 0; // For the render info, when counted.
+		uint32_t used_flags = 0; // RenderListUsedFlags.
+		uint32_t from = 0;
+		uint32_t to = 0;
+	};
+
+	// The inputs every chunk of one _fill_render_list call shares.
+	struct FillRenderListParams {
+		RenderListType render_list = RENDER_LIST_OPAQUE;
+		const RenderDataRD *render_data = nullptr;
+		PassMode pass_mode = PASS_MODE_COLOR;
+		bool using_sdfgi = false;
+		bool using_opaque_gi = false;
+		bool using_motion_pass = false;
+		bool alpha_only = false;
+		bool count_primitives = false;
+		Plane near_plane;
+		float z_max = 0.0;
+		// The culled instances, then either the GPU path's listed instances or
+		// those that left it during this render.
+		uint32_t listed_count = 0;
+		const PagedArray<RenderGeometryInstance *> *gpu_listed = nullptr;
+		const LocalVector<GeometryInstanceForwardClustered *> *gpu_left = nullptr;
+		FillRenderListChunk *chunks = nullptr;
+		// Outputs of the merge: surfaces each target list gained, and the
+		// lightmap capture slots filled.
+		uint32_t added[3] = {};
+		uint32_t lightmap_captures_used = 0;
+	};
+	LocalVector<FillRenderListChunk> fill_render_list_chunks;
+
+	_FORCE_INLINE_ void _fill_render_list_instance(const FillRenderListParams &p_params, GeometryInstanceForwardClustered *p_instance, FillRenderListChunk &r_chunk);
+	void _fill_render_list_chunk_task(uint32_t p_chunk, FillRenderListParams *p_params);
+	// Fills the lists from all instances, threaded or inline, and merges the
+	// chunks. Returns the primitives to add to the render info.
+	uint64_t _fill_render_list_run(FillRenderListParams &p_params, uint32_t p_total_count, bool p_threaded);
+
+	// Per element of _fill_instance_data: what the serial batching scan needs.
+	enum InstanceBatchFlags : uint8_t {
+		INSTANCE_BATCH_GPU_BREAK = 1 << 0, // An earlier pass's GPU path draw: ends a run, has no instance data.
+		INSTANCE_BATCH_CANT_REPEAT = 1 << 1, // Never shares a draw with a neighbor.
+		INSTANCE_BATCH_KEY_MATCH = 1 << 2, // Same sort keys, lightmap specular and mirror as the element before it.
+		INSTANCE_BATCH_FEEDBACK = 1 << 3, // Its material feedback index is looked up serially (texture streaming).
+	};
+
+	// The inputs every chunk of one _fill_instance_data call shares.
+	struct FillInstanceDataParams {
+		RenderListType render_list = RENDER_LIST_OPAQUE;
+		uint32_t offset = 0;
+		uint32_t element_total = 0;
+		uint32_t earlier_elements = 0;
+		bool unbatch_clod = false;
+		bool local_batches = false;
+	};
+	LocalVector<uint8_t> instance_batch_flags; // InstanceBatchFlags per element.
+	LocalVector<AABB> instance_batch_boxes; // Per element, for local batches only.
+
+	_FORCE_INLINE_ void _fill_instance_data_element(const FillInstanceDataParams &p_params, uint32_t p_index);
+	void _fill_instance_data_chunk_task(uint32_t p_chunk, FillInstanceDataParams *p_params);
+	// Writes every element's instance data and draw batches, threaded or
+	// inline. Returns the draw calls to add to the render info.
+	uint32_t _fill_instance_data_run(const FillInstanceDataParams &p_params, bool p_threaded);
 
 	HashMap<Size2i, RID> sdfgi_framebuffer_size_cache;
 
