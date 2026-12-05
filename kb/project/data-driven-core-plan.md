@@ -29,6 +29,49 @@ only with exact behaviour (rules from the [scene runtime work](/project/scene-ru
 | D5 | Big | Parallel propagation per root subtree on `WorkerThreadPool` once D4 lands; small workloads stay inline | Same, plus thread scaling |
 | D6 | Huge | Opt-in entity layer for populations (chunk storage, queries, command buffers, baking from PackedScene, bound nodes), per the separate ECS plan; uses D2's render channel | The ECS plan's four-way benchmark |
 
+# Done (2026-12-05, `dev-perf`)
+
+Short benchmark (Linux, mono editor build, 3 runs; `scene_bench.gd`):
+moving MeshInstance3D nodes were the outlier, about 420 ns per node in
+the scene op against 125 ns for plain Node3D, and 12 ms more per frame at
+20k. An `eu-stack` sample profile (400 samples of an unstripped relink)
+put 25% of the frame in `update_dirty_instances`, 14% in
+`instance_set_transform` (the first read of `Instance::transform`, a cache
+miss) and 26% in the transform flush's notification dispatch.
+
+- **Instance hot block**: the fields a move reads and writes are gathered
+  at the end of `RendererSceneCull::Instance`, next to the RID validator
+  `RID_Alloc` stores after each element.
+- **D1, `set_position` only**: an unchanged origin returns before the
+  propagation and notifications (the origin is never recomputed from the
+  rotation or scale). `set_transform` and the rotation and scale setters
+  are left as they are: an equal matrix still resets the cached Euler
+  angles, which scripts can observe.
+- **D2, batched render transforms**: during a transform flush,
+  VisualInstance3D queues its move in two dense arrays on the SceneTree
+  (`queue_render_instance_transform()`); the outermost flush sends them in
+  one `RenderingServer::instances_set_transforms()` call (engine-internal,
+  not bound). Order is kept and a node moved again in the same flush
+  queues again, so its last move is its latest transform. Moves outside a
+  flush, from another thread or with physics interpolation go as before.
+  The cull resolves the RIDs with `RID_Alloc::prefetch()` 8 ahead, and
+  `update_dirty_instances()` walks a dense RID array (the hot block 8
+  ahead, base data 4, the geometry instance 2) instead of the list.
+- **Flush prefetch**: every add to `xform_change_list` also goes into a
+  dense array the flush prefetches 8 entries ahead from (never
+  dereferenced, so stale entries are harmless).
+
+| Scenario (frame ms) | Base | After |
+| --- | --- | --- |
+| heavy 20k, visual | 20.6-20.8 | 17.1-17.4 |
+| heavy 2k, visual | 0.88-0.89 | 0.88-0.89 |
+| heavy / sparse / instance / churn 2k, headless | 0.253 / 0.009 / 1.87 / 0.078 | 0.255 / 0.009 / 1.89 / 0.076 |
+
+Big scenes gain (-16%); 2k fits in cache and shows no change. A render
+of moved, hidden-and-shown, reparented and handler-moved instances is
+pixel-identical to the base build. Unit tests were not run (the build has
+no `tests=yes`).
+
 D0 comes first: the 2026-11 profiles are of 10k-100k node workloads, and
 small scenes may spend their time elsewhere (scripts, physics, rendering).
 Steps whose share in the D0 profile is too small are skipped and noted.

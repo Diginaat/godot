@@ -676,6 +676,14 @@ public:
 	};
 
 	mutable SelfList<Instance>::List _instance_update_list;
+	// The RIDs of the instances added to _instance_update_list, in order: a
+	// dense array the update loop walks with prefetching, instead of chasing
+	// the list's pointers through each instance. Stale entries (freed, or
+	// already updated) are skipped.
+	mutable LocalVector<RID> _instance_update_rids;
+	// The bytes of the hot block at the end of Instance (from base_type to
+	// visibility_index, plus padding): what a move and its update read.
+	static constexpr uint32_t INSTANCE_HOT_BYTES = 224;
 	void _instance_queue_update(Instance *p_instance, bool p_update_aabb, bool p_update_dependencies = false) const;
 
 	struct InstanceGeometryData : public InstanceBaseData {
@@ -1172,6 +1180,8 @@ public:
 	virtual void instance_set_layer_mask(RID p_instance, uint32_t p_mask);
 	virtual void instance_set_pivot_data(RID p_instance, float p_sorting_offset, bool p_use_aabb_center);
 	virtual void instance_set_transform(RID p_instance, const Transform3D &p_transform);
+	virtual void instances_set_transforms(const RID *p_instances, const Transform3D *p_transforms, uint32_t p_count);
+	void _instance_set_transform(Instance *p_instance, const Transform3D &p_transform);
 	virtual void instance_attach_object_instance_id(RID p_instance, ObjectID p_id);
 	virtual void instance_set_blend_shape_weight(RID p_instance, int p_shape, float p_weight);
 	virtual void instance_set_surface_override_material(RID p_instance, int p_surface, RID p_material);

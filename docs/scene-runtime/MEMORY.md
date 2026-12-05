@@ -32,6 +32,12 @@ short; details go in the linked files.
 
 ## Benchmark findings
 
+- 2026-12-05 (`dev-perf`): moved VisualInstance3D nodes send their render
+  transforms in one batch per flush (`SceneTree::queue_render_instance_transform()`,
+  `RenderingServer::instances_set_transforms()`), with prefetched cull
+  loops and flush: `heavy` 20k visual 20.7 to 17.3 ms. Details in
+  [kb/project/data-driven-core-plan.md](../../kb/project/data-driven-core-plan.md).
+
 - Profiles (core branch): children cache rebuilds 5.8% and group add
   scans 2.0% of a node-churn main thread; allocations 14.6% of scene
   instancing (signals, renderer tracking, ClassDB creation).

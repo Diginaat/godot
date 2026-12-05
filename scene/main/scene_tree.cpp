@@ -41,6 +41,7 @@ STATIC_ASSERT_INCOMPLETE_TYPE(class, RenderingServer);
 #include "core/object/class_db.h"
 #include "core/object/worker_thread_pool.h"
 #include "core/os/os.h"
+#include "core/os/prefetch.h"
 #include "core/profiling/profiling.h"
 #include "scene/animation/tween.h"
 #include "scene/audio/audio_stream_player.h"
@@ -265,18 +266,55 @@ void SceneTree::flush_transform_notifications() {
 
 	SelfList<Node> *n = xform_change_list.first();
 	if (!n) {
+		xform_change_prefetch.clear();
 		return;
 	}
+	// Visual instances queue their render moves (queue_render_instance_transform())
+	// and the outermost flush sends them in one call at the end. The order is
+	// kept, and a node moved again later in the flush queues again after its
+	// first move, so the last move sent is its latest transform.
+	if (xform_render_batch_depth++ == 0) {
+		xform_render_batch_thread = Thread::get_caller_id();
+	}
+	// Each list item and node is a cache miss in a large flush, and the list
+	// is walked one pointer after another: prefetch the entries 8 adds ahead
+	// (the item, for the walk, and the node's first lines, for the dispatch).
+	constexpr uint32_t PREFETCH_AHEAD = 8;
+	uint32_t visited = 0;
 	while (n) {
+		const uint32_t ahead = visited + PREFETCH_AHEAD;
+		if (ahead < xform_change_prefetch.size()) {
+			const XformChangeEntry &e = xform_change_prefetch[ahead];
+			prefetch_read(e.item);
+			prefetch_read(e.node);
+			prefetch_read(static_cast<const char *>(e.node) + 64);
+		}
+		visited++;
 		Node *node = n->self();
 		SelfList<Node> *nx = n->next();
 		xform_change_list.remove(n);
 		n = nx;
 		node->notification(NOTIFICATION_TRANSFORM_CHANGED);
 	}
+	xform_change_prefetch.clear();
+	if (--xform_render_batch_depth == 0) {
+		xform_render_batch_thread = Thread::UNASSIGNED_ID;
+		_send_render_instance_transforms();
+	}
 	// After the loop: handlers may move nodes, which queues them again in this
 	// flush.
 	_xform_change_epoch_bump();
+}
+
+void SceneTree::_send_render_instance_transforms() {
+	const uint32_t count = xform_render_instances.size();
+	if (count == 0) {
+		return;
+	}
+	RenderingServer::get_singleton()->instances_set_transforms(xform_render_instances.ptr(), xform_render_transforms.ptr(), count);
+	// Keep the capacity: the same nodes usually move next frame.
+	xform_render_instances.clear();
+	xform_render_transforms.clear();
 }
 
 bool SceneTree::is_accessibility_enabled() const {
@@ -1259,18 +1297,6 @@ bool SceneTree::is_suspended() const {
 	return suspended;
 }
 
-// A hint to load the cache line at p_address; never faults, a no-op where
-// unsupported.
-static _FORCE_INLINE_ void _prefetch(const void *p_address) {
-#if defined(__GNUC__) || defined(__clang__)
-	__builtin_prefetch(p_address);
-#elif defined(_MSC_VER) && (defined(_M_X64) || defined(_M_IX86))
-	_mm_prefetch(static_cast<const char *>(p_address), _MM_HINT_T0);
-#else
-	(void)p_address;
-#endif
-}
-
 void SceneTree::_process_group(ProcessGroup *p_group, bool p_physics) {
 	// When reading this function, keep in mind that this code must work in a way where
 	// if any node is removed, this needs to continue working.
@@ -1311,10 +1337,10 @@ void SceneTree::_process_group(ProcessGroup *p_group, bool p_physics) {
 	for (uint32_t i = 0; i < node_count; i++) {
 		if (i + PREFETCH_AHEAD < node_count) {
 			const Node *ahead = nodes_ptr[i + PREFETCH_AHEAD];
-			_prefetch(ahead);
-			_prefetch(&ahead->data.tree);
-			_prefetch(&ahead->data.process_owner);
-			_prefetch(&ahead->data.process_priority); // Next to the process mode and flags (bit-fields).
+			prefetch_read(ahead);
+			prefetch_read(&ahead->data.tree);
+			prefetch_read(&ahead->data.process_owner);
+			prefetch_read(&ahead->data.process_priority); // Next to the process mode and flags (bit-fields).
 		}
 		Node *n = nodes_ptr[i];
 		if (nodes_removed_on_group_call.has(n)) {

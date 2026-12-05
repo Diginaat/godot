@@ -976,6 +976,26 @@ public:
 	FUNC2(instance_set_layer_mask, RID, uint32_t)
 	FUNC3(instance_set_pivot_data, RID, float, bool)
 	FUNC2(instance_set_transform, RID, const Transform3D &)
+
+	virtual void instances_set_transforms(const RID *p_instances, const Transform3D *p_transforms, uint32_t p_count) override {
+		if (p_count == 0) {
+			return;
+		}
+		WRITE_ACTION
+		if (ASYNC_COND_PUSH) {
+			// The caller's arrays don't outlive the call: copy them into the command.
+			Vector<RID> instances;
+			instances.resize(p_count);
+			memcpy(instances.ptrw(), p_instances, sizeof(RID) * p_count);
+			Vector<Transform3D> transforms;
+			transforms.resize(p_count);
+			memcpy(transforms.ptrw(), p_transforms, sizeof(Transform3D) * p_count);
+			command_queue.push(RSG::scene, &RenderingMethod::instances_set_transforms_queued, instances, transforms);
+		} else {
+			command_queue.flush_if_pending();
+			RSG::scene->instances_set_transforms(p_instances, p_transforms, p_count);
+		}
+	}
 	FUNC2(instance_attach_object_instance_id, RID, ObjectID)
 	FUNC3(instance_set_blend_shape_weight, RID, int, float)
 	FUNC3(instance_set_surface_override_material, RID, int, RID)

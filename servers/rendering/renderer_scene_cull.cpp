@@ -666,6 +666,7 @@ void RendererSceneCull::_instance_queue_update(Instance *p_instance, bool p_upda
 	}
 
 	_instance_update_list.add(&p_instance->update_item);
+	_instance_update_rids.push_back(p_instance->self);
 }
 
 RID RendererSceneCull::instance_allocate() {
@@ -1119,8 +1120,11 @@ void RendererSceneCull::instance_geometry_set_transparency(RID p_instance, float
 void RendererSceneCull::instance_set_transform(RID p_instance, const Transform3D &p_transform) {
 	Instance *instance = instance_owner.get_or_null(p_instance);
 	ERR_FAIL_NULL(instance);
+	_instance_set_transform(instance, p_transform);
+}
 
-	if (instance->transform == p_transform) {
+void RendererSceneCull::_instance_set_transform(Instance *p_instance, const Transform3D &p_transform) {
+	if (p_instance->transform == p_transform) {
 		return; // Must be checked to avoid worst evil.
 	}
 
@@ -1132,10 +1136,25 @@ void RendererSceneCull::instance_set_transform(RID p_instance, const Transform3D
 	}
 
 #endif
-	instance->transform = p_transform;
+	p_instance->transform = p_transform;
 	// The local AABB does not depend on the transform: no AABB update (a mesh
 	// storage lookup per moved instance).
-	_instance_queue_update(instance, false);
+	_instance_queue_update(p_instance, false);
+}
+
+void RendererSceneCull::instances_set_transforms(const RID *p_instances, const Transform3D *p_transforms, uint32_t p_count) {
+	// Each move reads the instance's hot block (a cache miss in a large
+	// scene): ask for the one some places ahead so the misses overlap.
+	constexpr uint32_t PREFETCH_AHEAD = 8;
+	for (uint32_t i = 0; i < p_count; i++) {
+		if (i + PREFETCH_AHEAD < p_count) {
+			instance_owner.prefetch(p_instances[i + PREFETCH_AHEAD], INSTANCE_HOT_BYTES);
+		}
+		Instance *instance = instance_owner.get_or_null(p_instances[i]);
+		if (instance) { // Freed since it was queued: nothing to move.
+			_instance_set_transform(instance, p_transforms[i]);
+		}
+	}
 }
 
 void RendererSceneCull::instance_attach_object_instance_id(RID p_instance, ObjectID p_id) {
@@ -5277,9 +5296,49 @@ void RendererSceneCull::_update_dirty_instance(Instance *p_instance) const {
 }
 
 void RendererSceneCull::update_dirty_instances() const {
+	// Walk the dense RID array with prefetching (the hot block 8 ahead, the
+	// base data 4 ahead, the geometry instance 2 ahead), instead of chasing
+	// the list's pointers one miss after another. Updates can queue more
+	// instances (appended to the array), so repeat until the list is empty.
+	constexpr uint32_t AHEAD_HOT = 8;
+	constexpr uint32_t AHEAD_BASE = 4;
+	constexpr uint32_t AHEAD_GEOMETRY = 2;
 	while (_instance_update_list.first()) {
-		_update_dirty_instance(_instance_update_list.first()->self());
+		const uint32_t count = _instance_update_rids.size();
+		if (count == 0) {
+			// Not reached: every add records its RID. Kept as the safe path.
+			_update_dirty_instance(_instance_update_list.first()->self());
+			continue;
+		}
+		for (uint32_t i = 0; i < count; i++) {
+			if (i + AHEAD_HOT < count) {
+				instance_owner.prefetch(_instance_update_rids[i + AHEAD_HOT], INSTANCE_HOT_BYTES);
+			}
+			if (i + AHEAD_BASE < count) {
+				const Instance *ahead = instance_owner.get_or_null(_instance_update_rids[i + AHEAD_BASE]);
+				if (ahead && ahead->base_data) {
+					prefetch_read(ahead->base_data);
+				}
+			}
+			if (i + AHEAD_GEOMETRY < count) {
+				const Instance *ahead = instance_owner.get_or_null(_instance_update_rids[i + AHEAD_GEOMETRY]);
+				if (ahead && ahead->base_data && ((1 << ahead->base_type) & RSE::INSTANCE_GEOMETRY_MASK)) {
+					prefetch_read(static_cast<const InstanceGeometryData *>(ahead->base_data)->geometry_instance);
+				}
+			}
+			Instance *instance = instance_owner.get_or_null(_instance_update_rids[i]);
+			if (instance && instance->update_item.in_list()) {
+				_update_dirty_instance(instance);
+			}
+		}
+		// Keep what the updates appended for the next round.
+		const uint32_t added = _instance_update_rids.size() - count;
+		for (uint32_t i = 0; i < added; i++) {
+			_instance_update_rids[i] = _instance_update_rids[count + i];
+		}
+		_instance_update_rids.resize(added);
 	}
+	_instance_update_rids.clear();
 
 	// Update dirty resources after dirty instances as instance updates may affect resources.
 	RSG::utilities->update_dirty_resources();

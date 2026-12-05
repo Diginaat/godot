@@ -85,7 +85,7 @@ void Node3D::_notify_dirty() {
 	if (data.notify_transform && !data.ignore_notification && !xform_change.in_list()) {
 
 #endif
-		get_tree()->xform_change_list.add(&xform_change);
+		get_tree()->_xform_change_add(&xform_change);
 	}
 }
 
@@ -105,7 +105,7 @@ void Node3D::_update_rotation_and_scale() const {
 
 void Node3D::_propagate_transform_changed_deferred() {
 	if (is_inside_tree() && !xform_change.in_list()) {
-		get_tree()->xform_change_list.add(&xform_change);
+		get_tree()->_xform_change_add(&xform_change);
 	}
 }
 
@@ -161,7 +161,7 @@ void Node3D::_propagate_transform_changed_walk(uint32_t p_epoch, bool p_stop_at_
 #endif
 		// SceneTree::xform_change_list is not thread safe to modify, and is read by the main thread when processings are done.
 		if (Thread::is_main_thread()) {
-			get_tree()->xform_change_list.add(&xform_change);
+			get_tree()->_xform_change_add(&xform_change);
 		} else {
 			// For any threaded-processed node, add it to xform_change_list on the main thread in a deferred manner.
 			callable_mp(this, &Node3D::_propagate_transform_changed_deferred).call_deferred();
@@ -737,6 +737,11 @@ Transform3D Node3D::get_relative_transform(const Node *p_parent) const {
 
 void Node3D::set_position(const Vector3 &p_position) {
 	ERR_THREAD_GUARD;
+	// The origin is stored as is (rotation and scale don't recompute it), so
+	// an equal value changes nothing: skip the propagation and notifications.
+	if (data.local_transform.origin == p_position) {
+		return;
+	}
 	data.local_transform.origin = p_position;
 	_propagate_transform_changed(this);
 	if (data.notify_local_transform) {

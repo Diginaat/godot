@@ -1,5 +1,13 @@
 # Update log
 
+## 2026-12-05 (batched render transforms)
+
+* **Implemented**: from the [data-driven core plan](/project/data-driven-core-plan.md):
+  the Instance hot block, D1 for `set_position`, D2 batched render
+  transforms with prefetched cull loops, and a prefetched transform flush.
+  Moving 20k MeshInstance3D: 20.7 to 17.3 ms per frame; small scenes
+  unchanged.
+
 ## 2026-12-05 (engine IDs for a backend ECS)
 
 * **Finding**: [engine IDs as ECS entity handles](/project/engine-ids-for-ecs.md):

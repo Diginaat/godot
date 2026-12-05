@@ -97,8 +97,12 @@ void VisualInstance3D::_notification(int p_what) {
 		case NOTIFICATION_TRANSFORM_CHANGED: {
 			// ToDo : Can we turn off notify transform for physics interpolated cases?
 			if (_is_vi_visible() && !(is_inside_tree() && get_tree()->is_physics_interpolation_enabled()) && !_is_using_identity_transform()) {
-				// Physics interpolation global off, always send.
-				RenderingServer::get_singleton()->instance_set_transform(instance, get_global_transform());
+				// Physics interpolation global off, always send: queued for the
+				// one call at the end of the transform flush when one is running.
+				SceneTree *tree = is_inside_tree() ? get_tree() : nullptr;
+				if (!tree || !tree->queue_render_instance_transform(instance, get_global_transform())) {
+					RenderingServer::get_singleton()->instance_set_transform(instance, get_global_transform());
+				}
 			}
 		} break;
 

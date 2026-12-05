@@ -425,7 +425,7 @@ void CanvasItem::_notification(int p_what) {
 			_update_texture_repeat_changed(false);
 
 			if (!block_transform_notify && !xform_change.in_list()) {
-				get_tree()->xform_change_list.add(&xform_change);
+				get_tree()->_xform_change_add(&xform_change);
 			}
 
 			if (get_viewport()) {
@@ -1152,7 +1152,7 @@ void CanvasItem::draw_char_outline(RequiredParam<Font> p_font, const Point2 &p_p
 
 void CanvasItem::_notify_transform_deferred() {
 	if (is_inside_tree() && notify_transform && !xform_change.in_list()) {
-		get_tree()->xform_change_list.add(&xform_change);
+		get_tree()->_xform_change_add(&xform_change);
 	}
 }
 
@@ -1175,7 +1175,7 @@ void CanvasItem::_notify_transform(CanvasItem *p_node) {
 		if (!p_node->block_transform_notify) {
 			if (p_node->is_inside_tree()) {
 				if (is_accessible_from_caller_thread()) {
-					get_tree()->xform_change_list.add(&p_node->xform_change);
+					get_tree()->_xform_change_add(&p_node->xform_change);
 				} else {
 					// Should be rare, but still needs to be handled.
 					callable_mp(p_node, &CanvasItem::_notify_transform_deferred).call_deferred();
