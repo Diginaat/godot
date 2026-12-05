@@ -1,5 +1,13 @@
 # Update log
 
+## 2026-12-05 (D4, Node3D transform table)
+
+* **Implemented**: [D4](/project/data-driven-core-plan.md), the first
+  backend ECS table: Node3D transform state in paged rows; propagation
+  and global evaluation walk rows only. deep 100k -41%, parents 100k
+  -32%, wide 100k -9%; scene instancing +4%. A first layout without the
+  dirty bits and links in the row was 43% slower (recorded there).
+
 ## 2026-12-05 (batched render transforms)
 
 * **Implemented**: from the [data-driven core plan](/project/data-driven-core-plan.md):

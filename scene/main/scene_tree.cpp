@@ -288,6 +288,9 @@ void SceneTree::flush_transform_notifications() {
 			prefetch_read(e.item);
 			prefetch_read(e.node);
 			prefetch_read(static_cast<const char *>(e.node) + 64);
+			if (e.data) {
+				prefetch_read_range(e.data, e.data_bytes);
+			}
 		}
 		visited++;
 		Node *node = n->self();

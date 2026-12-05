@@ -72,6 +72,43 @@ of moved, hidden-and-shown, reparented and handler-moved instances is
 pixel-identical to the base build. Unit tests were not run (the build has
 no `tests=yes`).
 
+# D4 done: the Node3D transform table (2026-12-05, `dev-perf`)
+
+`Node3DTransformTable` (`scene/3d/node_3d_transform_table.h`) holds a row
+per Node3D inside a tree: dirty bits, propagation epoch, `top_level`,
+`disable_scale`, a "wants notification" flag, the parent row, the child
+rows, the owner node, and the global and local transforms (144 bytes,
+256-row pages). The node is the handle (`Node3D::Data::xform`); outside
+a tree the handle points at a row inside the node, so the API never
+branches. Propagation walks child rows and the global evaluation walks
+parent rows; a node object is touched only to queue its notification
+or for a dirty Euler local transform. Rows are taken on tree entry
+(after the parent is known) and given back on exit (children leave
+first); pages never move, so thread groups can write their rows while
+the main thread adds others.
+
+First attempt, rows with transforms only: deep 100k +43% (each node then
+cost a node and a row cache miss). With everything the walks read in the
+row, and the flags in the first bytes:
+
+| Scenario (op ms) | Before | Table |
+| --- | --- | --- |
+| deep 100k | 10.8-11.1 | 6.4-6.7 |
+| parents 100k | 1.10 | 0.67-0.75 |
+| wide 100k | 0.74-1.19 | 0.68-0.74 |
+| heavy 100k | 34.9-35.1 | 34.4 |
+| deep / heavy 2k | 0.068 / 0.249 | 0.053 / 0.235 |
+| instance 2k | 1.86 | 1.93 (+4%, the row taken on entry) |
+
+A behaviour script (out-of-tree setup, top level, disable scale,
+reparent keeping the global, Euler paths, a 50-node chain, ignored and
+counted notifications, physics interpolation) prints the same on both
+builds; the moving-instance render is pixel-identical; the editor opens
+a 3D scene without errors.
+
+Not yet: rows kept in depth order (the slot order is tree-entry order,
+reused rows break it), and the other node families (CanvasItem, Node).
+
 D0 comes first: the 2026-11 profiles are of 10k-100k node workloads, and
 small scenes may spend their time elsewhere (scripts, physics, rendering).
 Steps whose share in the D0 profile is too small are skipped and noted.

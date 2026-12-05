@@ -282,11 +282,13 @@ private:
 	struct XformChangeEntry {
 		const void *item;
 		const void *node;
+		const void *data; // What the handler reads besides the node (a Node3D's transform row), or null.
+		uint32_t data_bytes;
 	};
 	LocalVector<XformChangeEntry> xform_change_prefetch;
-	_FORCE_INLINE_ void _xform_change_add(SelfList<Node> *p_item) {
+	_FORCE_INLINE_ void _xform_change_add(SelfList<Node> *p_item, const void *p_data = nullptr, uint32_t p_data_bytes = 0) {
 		xform_change_list.add(p_item);
-		xform_change_prefetch.push_back({ p_item, p_item->self() });
+		xform_change_prefetch.push_back({ p_item, p_item->self(), p_data, p_data_bytes });
 	}
 	// Bumped when nodes leave xform_change_list notified (a flush,
 	// Node3D::force_update_transform()) and when a dirty Node3D starts to want

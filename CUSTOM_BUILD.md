@@ -218,6 +218,14 @@ straight.
     render graph reorders later work into DDGI and the probes flicker in
     spots. See
     [kb/ddgi/findings/render-graph-bounce-loss.md](kb/ddgi/findings/render-graph-bounce-loss.md).
+  - The Node3D transform table (`scene/3d/node_3d_transform_table.h`,
+    D4 in [kb/project/data-driven-core-plan.md](kb/project/data-driven-core-plan.md)):
+    Node3D's local and global transforms, dirty bits, epoch, `top_level`
+    and `disable_scale` are in `data.xform` (a table row in a tree);
+    propagation is `_propagate_transform_rows()` and the global
+    evaluation `_evaluate_global_row()`. Upstream changes to those
+    Node3D fields or to its transform propagation must be made on the
+    row, and new notify conditions must update `_update_transform_notify_flag()`.
   - The weather module (`modules/weather/`: wind, `Weather`, profiles, effects),
     the wind in `GrassField3D`'s default material and
     `PhysXCloth3D.use_global_wind`. See [WEATHER.md](WEATHER.md).

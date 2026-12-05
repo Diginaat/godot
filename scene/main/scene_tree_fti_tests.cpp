@@ -130,7 +130,7 @@ void SceneTreeFTITests::update_dirty_nodes(Node *p_node, uint32_t p_current_half
 			if (p_parent_global_xform) {
 				if (should_verify) {
 					Transform3D test = (*p_parent_global_xform) * local_interp;
-					if (s->data.disable_scale) {
+					if (s->data.xform->disable_scale) {
 						test.basis.orthonormalize();
 					}
 					if (s->data.global_transform_interpolated != test) {
@@ -148,7 +148,7 @@ void SceneTreeFTITests::update_dirty_nodes(Node *p_node, uint32_t p_current_half
 
 					if (should_verify) {
 						Transform3D test = parent_glob * local_interp;
-						if (s->data.disable_scale) {
+						if (s->data.xform->disable_scale) {
 							test.basis.orthonormalize();
 						}
 						if (s->data.global_transform_interpolated != test) {
@@ -172,7 +172,7 @@ void SceneTreeFTITests::update_dirty_nodes(Node *p_node, uint32_t p_current_half
 		}
 
 		if (set_state) {
-			if (s->data.disable_scale) {
+			if (s->data.xform->disable_scale) {
 				s->data.global_transform_interpolated.basis.orthonormalize();
 			}
 
@@ -189,7 +189,7 @@ void SceneTreeFTITests::update_dirty_nodes(Node *p_node, uint32_t p_current_half
 	}
 
 	for (int n = 0; n < p_node->get_child_count(); n++) {
-		update_dirty_nodes(p_node->get_child(n), p_current_half_frame, p_interpolation_fraction, p_active, s->data.fti_global_xform_interp_set ? &s->data.global_transform_interpolated : &s->data.global_transform, p_depth + 1);
+		update_dirty_nodes(p_node->get_child(n), p_current_half_frame, p_interpolation_fraction, p_active, s->data.fti_global_xform_interp_set ? &s->data.global_transform_interpolated : &s->data.xform->global, p_depth + 1);
 	}
 }
 

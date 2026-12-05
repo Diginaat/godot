@@ -32,6 +32,12 @@ short; details go in the linked files.
 
 ## Benchmark findings
 
+- 2026-12-05 (`dev-perf`, D4): Node3D transform state lives in rows of
+  `Node3DTransformTable` while in a tree; propagation and
+  `get_global_transform()` walk rows (deep 100k -41%). A row must hold
+  everything a walk reads: splitting transforms from the dirty bits made
+  every node two cache misses (+43%).
+
 - 2026-12-05 (`dev-perf`): moved VisualInstance3D nodes send their render
   transforms in one batch per flush (`SceneTree::queue_render_instance_transform()`,
   `RenderingServer::instances_set_transforms()`), with prefetched cull

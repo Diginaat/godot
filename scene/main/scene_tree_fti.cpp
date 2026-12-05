@@ -134,7 +134,7 @@ void SceneTreeFTI::tick_update() {
 			s->fti_pump_xform();
 
 			// Optimization - detect whether we have rested at identity xform.
-			s->data.fti_is_identity_xform = s->data.local_transform == Transform3D();
+			s->data.fti_is_identity_xform = s->data.xform->local == Transform3D();
 
 			// This may not get updated so set it to the same as global xform.
 			// TODO: double check this is the best value.
@@ -491,8 +491,8 @@ void SceneTreeFTI::_update_dirty_nodes(Node *p_node, uint32_t p_current_half_fra
 		return;
 	}
 
-	// We are going to be using data.global_transform, so
-	// we need to ensure data.global_transform is not dirty!
+	// We are going to be using data.xform->global, so
+	// we need to ensure data.xform->global is not dirty!
 	if (s->_test_dirty_bits(Node3D::DIRTY_GLOBAL_TRANSFORM)) {
 		_ALLOW_DISCARD_ s->get_global_transform();
 	}
@@ -582,7 +582,7 @@ void SceneTreeFTI::_update_dirty_nodes(Node *p_node, uint32_t p_current_half_fra
 
 		// Watch for this, disable_scale can cause incredibly confusing bugs
 		// and must be checked for when calculating global xforms.
-		if (s->data.disable_scale) {
+		if (s->data.xform->disable_scale) {
 			s->data.global_transform_interpolated.basis.orthonormalize();
 		}
 
@@ -602,7 +602,7 @@ void SceneTreeFTI::_update_dirty_nodes(Node *p_node, uint32_t p_current_half_fra
 
 	// Recurse to children.
 	for (Node *node : p_node->iterate_children()) {
-		_update_dirty_nodes(node, p_current_half_frame, p_interpolation_fraction, p_active, s->data.fti_global_xform_interp_set ? &s->data.global_transform_interpolated : &s->data.global_transform, p_depth + 1);
+		_update_dirty_nodes(node, p_current_half_frame, p_interpolation_fraction, p_active, s->data.fti_global_xform_interp_set ? &s->data.global_transform_interpolated : &s->data.xform->global, p_depth + 1);
 	}
 }
 

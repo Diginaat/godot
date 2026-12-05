@@ -30,6 +30,7 @@
 
 #pragma once
 
+#include "scene/3d/node_3d_transform_table.h"
 #include "scene/main/node.h"
 #include "scene/resources/3d/world_3d.h"
 
@@ -67,7 +68,7 @@ public:
 
 private:
 	// For the sake of ease of use, Node3D can operate with Transforms (Basis+Origin), Quaternion/Scale and Euler Rotation/Scale.
-	// Transform and Quaternion are stored in data.local_transform Basis (so quaternion is not really stored, but converted back/forth from 3x3 matrix on demand).
+	// Transform and Quaternion are stored in data.xform->local Basis (so quaternion is not really stored, but converted back/forth from 3x3 matrix on demand).
 	// Euler needs to be kept separate because converting to Basis and back may result in a different vector (which is troublesome for users
 	// editing in the inspector, not only because of the numerical precision loss but because they expect these rotations to be consistent, or support
 	// "redundant" rotations for animation interpolation, like going from 0 to 720 degrees).
@@ -110,8 +111,12 @@ private:
 		// Current xforms are either
 		// * Used for everything (when not using FTI)
 		// * Correct on the physics tick (when using FTI)
-		mutable Transform3D global_transform;
-		mutable Transform3D local_transform;
+		// They live in a row of the transform table while the node is in a
+		// tree, and in own_xform otherwise; xform points at the one in use
+		// (node_3d_transform_table.h). Access them as xform->local and
+		// xform->global.
+		mutable Node3DTransformTable::Row own_xform;
+		Node3DTransformTable::Row *xform = &own_xform;
 
 		// Only used with FTI.
 		Transform3D local_transform_prev;
@@ -121,15 +126,9 @@ private:
 		mutable Vector3 scale = Vector3(1, 1, 1);
 		mutable RotationEditMode rotation_edit_mode = ROTATION_EDIT_MODE_EULER;
 
-		mutable MTNumeric<uint32_t> dirty;
-		// SceneTree::xform_change_epoch when a propagation last walked this
-		// node's subtree. Next to the dirty bits, which the same walk writes,
-		// in the padding before the next pointer.
-		uint32_t propagated_epoch = 0;
-
 		Viewport *viewport = nullptr;
 
-		bool top_level : 1;
+		// top_level and disable_scale are in the transform row (xform).
 		bool inside_world : 1;
 
 		// This is cached, and only currently kept up to date in visual instances.
@@ -141,7 +140,6 @@ private:
 		bool notify_transform : 1;
 
 		bool visible : 1;
-		bool disable_scale : 1;
 
 		// Scene tree interpolation.
 		bool fti_on_frame_xform_list : 1;
@@ -177,8 +175,9 @@ private:
 
 	NodePath visibility_parent_path;
 
-	_FORCE_INLINE_ uint32_t _read_dirty_mask() const { return is_group_processing() ? data.dirty.mt.get() : data.dirty.st; }
-	_FORCE_INLINE_ bool _test_dirty_bits(uint32_t p_bits) const { return (is_group_processing() ? data.dirty.mt.get() : data.dirty.st) & p_bits; }
+	_FORCE_INLINE_ static uint32_t _read_row_dirty(const Node3DTransformTable::Row *p_row) { return is_group_processing() ? p_row->dirty.mt.get() : p_row->dirty.st; }
+	_FORCE_INLINE_ uint32_t _read_dirty_mask() const { return _read_row_dirty(data.xform); }
+	_FORCE_INLINE_ bool _test_dirty_bits(uint32_t p_bits) const { return _read_row_dirty(data.xform) & p_bits; }
 	void _replace_dirty_mask(uint32_t p_mask) const;
 	void _set_dirty_bits(uint32_t p_bits) const;
 	void _clear_dirty_bits(uint32_t p_bits) const;
@@ -186,7 +185,11 @@ private:
 	void _update_gizmos();
 	void _notify_dirty();
 	void _propagate_transform_changed(Node3D *p_origin);
-	void _propagate_transform_changed_walk(uint32_t p_epoch, bool p_stop_at_dirty);
+	static void _propagate_transform_rows(Node3DTransformTable::Row *p_row, uint32_t p_epoch, bool p_stop_at_dirty);
+	static const Transform3D &_evaluate_global_row(Node3DTransformTable::Row *p_row);
+	static void _set_row_dirty_bits(Node3DTransformTable::Row *p_row, uint32_t p_bits);
+	void _queue_transform_notification();
+	void _update_transform_notify_flag();
 
 	void _propagate_visibility_changed();
 
@@ -194,6 +197,11 @@ private:
 	void _update_visibility_parent(bool p_update_root);
 	void _propagate_transform_changed_deferred();
 	void _transform_notification_wanted() const;
+
+	// Moves the transforms into a row of the transform table (tree entry)
+	// and back into the node (tree exit).
+	void _attach_transform_row();
+	void _detach_transform_row();
 
 protected:
 	void set_ignore_transform_notification(bool p_ignore);

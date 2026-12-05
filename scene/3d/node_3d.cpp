@@ -85,27 +85,53 @@ void Node3D::_notify_dirty() {
 	if (data.notify_transform && !data.ignore_notification && !xform_change.in_list()) {
 
 #endif
-		get_tree()->_xform_change_add(&xform_change);
+		get_tree()->_xform_change_add(&xform_change, data.xform, sizeof(Node3DTransformTable::Row));
 	}
 }
 
+void Node3D::_attach_transform_row() {
+	if (data.xform != &data.own_xform) {
+		return; // Already attached (ENTER_TREE without EXIT_TREE).
+	}
+	Node3DTransformTable::Row *row = Node3DTransformTable::get_singleton().allocate();
+	row->copy_state_from(data.own_xform);
+	row->owner = this;
+	row->parent = data.parent ? data.parent->data.xform : nullptr;
+	row->children.clear(); // Kept capacity from a previous owner is fine; old links are not.
+	data.xform = row;
+}
+
+void Node3D::_detach_transform_row() {
+	if (data.xform == &data.own_xform) {
+		return;
+	}
+	Node3DTransformTable::Row *row = data.xform;
+	// Children leave the tree (and this row) before their parent.
+	ERR_FAIL_COND_MSG(!row->children.is_empty(), "Node3D left the tree before its children.");
+	data.own_xform.copy_state_from(*row);
+	row->parent = nullptr;
+	row->owner = nullptr;
+	Node3DTransformTable::get_singleton().free(row);
+	data.xform = &data.own_xform;
+}
+
 void Node3D::_update_local_transform() const {
-	// This function is called when the local transform (data.local_transform) is dirty and the right value is contained in the Euler rotation and scale.
-	data.local_transform.basis.set_euler_scale(data.euler_rotation, data.scale, data.euler_rotation_order);
+	// This function is called when the local transform (data.xform->local) is dirty and the right value is contained in the Euler rotation and scale.
+	data.xform->local.basis.set_euler_scale(data.euler_rotation, data.scale, data.euler_rotation_order);
 	_clear_dirty_bits(DIRTY_LOCAL_TRANSFORM);
 }
 
 void Node3D::_update_rotation_and_scale() const {
 	// This function is called when the Euler rotation (data.euler_rotation) is dirty and the right value is contained in the local transform
 
-	data.scale = data.local_transform.basis.get_scale();
-	data.euler_rotation = data.local_transform.basis.get_euler_normalized(data.euler_rotation_order);
+	data.scale = data.xform->local.basis.get_scale();
+	data.euler_rotation = data.xform->local.basis.get_euler_normalized(data.euler_rotation_order);
 	_clear_dirty_bits(DIRTY_EULER_ROTATION_AND_SCALE);
 }
 
 void Node3D::_propagate_transform_changed_deferred() {
 	if (is_inside_tree() && !xform_change.in_list()) {
-		get_tree()->_xform_change_add(&xform_change);
+		get_tree()->_xform_change_add(&xform_change, data.xform, sizeof(Node3DTransformTable::Row));
 	}
 }
 
@@ -132,43 +158,92 @@ void Node3D::_propagate_transform_changed(Node3D *p_origin) {
 	SceneTree *tree = get_tree();
 	const uint32_t epoch = tree->xform_change_epoch.load(std::memory_order_relaxed);
 	const bool stop_at_dirty = !SceneTree::is_fti_enabled() && !tree->xform_change_epoch_wrapped.load(std::memory_order_relaxed);
-	_propagate_transform_changed_walk(epoch, stop_at_dirty);
+	_propagate_transform_rows(data.xform, epoch, stop_at_dirty);
 }
 
-void Node3D::_propagate_transform_changed_walk(uint32_t p_epoch, bool p_stop_at_dirty) {
-	if (!is_inside_tree()) {
+// Marks p_row's subtree (down to top-level rows) dirty and queues the
+// owners that want NOTIFICATION_TRANSFORM_CHANGED. It walks child rows, so a
+// node object is touched only when it is queued.
+void Node3D::_propagate_transform_rows(Node3DTransformTable::Row *p_row, uint32_t p_epoch, bool p_stop_at_dirty) {
+	const uint32_t propagated_bits = DIRTY_GLOBAL_TRANSFORM | DIRTY_GLOBAL_INTERPOLATED_TRANSFORM;
+	for (Node3DTransformTable::Row *child : p_row->children) {
+		// Don't propagate to a toplevel.
+		if (child->top_level) {
+			continue;
+		}
+		if (p_stop_at_dirty && child->propagated_epoch == p_epoch && (_read_row_dirty(child) & propagated_bits) == propagated_bits) {
+			continue;
+		}
+		_propagate_transform_rows(child, p_epoch, p_stop_at_dirty);
+	}
+
+	if (p_row->wants_notify) {
+		p_row->owner->_queue_transform_notification();
+	}
+	_set_row_dirty_bits(p_row, propagated_bits);
+	p_row->propagated_epoch = p_epoch;
+}
+
+void Node3D::_queue_transform_notification() {
+	if (xform_change.in_list()) {
 		return;
 	}
-
-	const uint32_t propagated_bits = DIRTY_GLOBAL_TRANSFORM | DIRTY_GLOBAL_INTERPOLATED_TRANSFORM;
-	for (uint32_t n = 0; n < data.node3d_children.size(); n++) {
-		Node3D *s = data.node3d_children[n];
-
-		// Don't propagate to a toplevel.
-		if (s->data.top_level) {
-			continue;
-		}
-		if (p_stop_at_dirty && s->data.propagated_epoch == p_epoch && (s->_read_dirty_mask() & propagated_bits) == propagated_bits) {
-			continue;
-		}
-		s->_propagate_transform_changed_walk(p_epoch, p_stop_at_dirty);
+	// SceneTree::xform_change_list is not thread safe to modify, and is read by the main thread when processings are done.
+	if (Thread::is_main_thread()) {
+		get_tree()->_xform_change_add(&xform_change, data.xform, sizeof(Node3DTransformTable::Row));
+	} else {
+		// For any threaded-processed node, add it to xform_change_list on the main thread in a deferred manner.
+		callable_mp(this, &Node3D::_propagate_transform_changed_deferred).call_deferred();
 	}
+}
 
+// The row flag the propagation tests instead of the node's notify settings.
+void Node3D::_update_transform_notify_flag() {
 #ifdef TOOLS_ENABLED
-	if ((!data.gizmos.is_empty() || data.notify_transform) && !data.ignore_notification && !xform_change.in_list()) {
+	data.xform->wants_notify = (!data.gizmos.is_empty() || data.notify_transform) && !data.ignore_notification;
 #else
-	if (data.notify_transform && !data.ignore_notification && !xform_change.in_list()) {
+	data.xform->wants_notify = data.notify_transform && !data.ignore_notification;
 #endif
-		// SceneTree::xform_change_list is not thread safe to modify, and is read by the main thread when processings are done.
-		if (Thread::is_main_thread()) {
-			get_tree()->_xform_change_add(&xform_change);
+}
+
+void Node3D::_set_row_dirty_bits(Node3DTransformTable::Row *p_row, uint32_t p_bits) {
+	if (is_group_processing()) {
+		p_row->dirty.mt.bit_or(p_bits);
+	} else {
+		p_row->dirty.st |= p_bits;
+	}
+}
+
+// Brings p_row's global transform up to date: up the parent rows to the
+// first clean one, then down, as get_global_transform() did per node. A
+// node object is touched only for a dirty local transform (set from Euler
+// rotation and scale).
+const Transform3D &Node3D::_evaluate_global_row(Node3DTransformTable::Row *p_row) {
+	const uint32_t dirty = _read_row_dirty(p_row);
+	if (dirty & DIRTY_GLOBAL_TRANSFORM) {
+		if (dirty & DIRTY_LOCAL_TRANSFORM) {
+			p_row->owner->_update_local_transform(); // Update local transform atomically.
+		}
+
+		Transform3D new_global;
+		if (p_row->parent && !p_row->top_level) {
+			new_global = _evaluate_global_row(p_row->parent) * p_row->local;
 		} else {
-			// For any threaded-processed node, add it to xform_change_list on the main thread in a deferred manner.
-			callable_mp(this, &Node3D::_propagate_transform_changed_deferred).call_deferred();
+			new_global = p_row->local;
+		}
+
+		if (p_row->disable_scale) {
+			new_global.basis.orthonormalize();
+		}
+
+		p_row->global = new_global;
+		if (is_group_processing()) {
+			p_row->dirty.mt.bit_and(~uint32_t(DIRTY_GLOBAL_TRANSFORM));
+		} else {
+			p_row->dirty.st &= ~uint32_t(DIRTY_GLOBAL_TRANSFORM);
 		}
 	}
-	_set_dirty_bits(DIRTY_GLOBAL_TRANSFORM | DIRTY_GLOBAL_INTERPOLATED_TRANSFORM);
-	data.propagated_epoch = p_epoch;
+	return p_row->global;
 }
 
 void Node3D::_notification(int p_what) {
@@ -189,20 +264,25 @@ void Node3D::_notification(int p_what) {
 				data.parent = Object::cast_to<Node3D>(p);
 			}
 
+			// Before anything reads the transforms, so that everything below
+			// (and derived classes, notified after this base class) uses the row.
+			_attach_transform_row();
+
 			if (data.parent) {
 				data.index_in_parent = data.parent->data.node3d_children.size();
 				data.parent->data.node3d_children.push_back(this);
+				data.parent->data.xform->children.push_back(data.xform); // Same index.
 			} else if (data.index_in_parent != UINT32_MAX) {
 				data.index_in_parent = UINT32_MAX;
 				ERR_PRINT("Node3D ENTER_TREE detected without EXIT_TREE, recovering.");
 			}
 
-			if (data.top_level && !Engine::get_singleton()->is_editor_hint()) {
+			if (data.xform->top_level && !Engine::get_singleton()->is_editor_hint()) {
 				if (data.parent) {
-					if (!data.top_level) {
-						data.local_transform = data.parent->get_global_transform() * get_transform();
+					if (!data.xform->top_level) {
+						data.xform->local = data.parent->get_global_transform() * get_transform();
 					} else {
-						data.local_transform = get_transform();
+						data.xform->local = get_transform();
 					}
 					_replace_dirty_mask(DIRTY_EULER_ROTATION_AND_SCALE); // As local transform was updated, rot/scale should be dirty.
 				}
@@ -254,6 +334,7 @@ void Node3D::_notification(int p_what) {
 					LocalVector<Node3D *> &parent_children = data.parent->data.node3d_children;
 
 					parent_children.remove_at_unordered(c);
+					data.parent->data.xform->children.remove_at_unordered(c); // Keeps the indices in step.
 
 					// After unordered remove, we need to inform the moved child
 					// what their new id is in the parent children list.
@@ -269,6 +350,11 @@ void Node3D::_notification(int p_what) {
 			data.parent = nullptr;
 			_update_visibility_parent(true);
 			_disable_client_physics_interpolation();
+
+			// Last: tree exit notifies derived classes before this base class,
+			// and children before their parent, so all of them could still read
+			// the row.
+			_detach_transform_row();
 		} break;
 
 		case NOTIFICATION_ENTER_WORLD: {
@@ -326,7 +412,7 @@ void Node3D::_notification(int p_what) {
 
 			// Detect whether we are using an identity transform.
 			// This is an optimization for faster tree transform concatenation.
-			data.fti_is_identity_xform = data.local_transform == Transform3D();
+			data.fti_is_identity_xform = data.xform->local == Transform3D();
 		} break;
 		case NOTIFICATION_SUSPENDED:
 		case NOTIFICATION_PAUSED: {
@@ -340,18 +426,18 @@ void Node3D::_notification(int p_what) {
 void Node3D::set_basis(const Basis &p_basis) {
 	ERR_THREAD_GUARD;
 
-	set_transform(Transform3D(p_basis, data.local_transform.origin));
+	set_transform(Transform3D(p_basis, data.xform->local.origin));
 }
 void Node3D::set_quaternion(const Quaternion &p_quaternion) {
 	ERR_THREAD_GUARD;
 	if (_test_dirty_bits(DIRTY_EULER_ROTATION_AND_SCALE)) {
 		// We need the scale part, so if these are dirty, update it
-		data.scale = data.local_transform.basis.get_scale();
+		data.scale = data.xform->local.basis.get_scale();
 		_clear_dirty_bits(DIRTY_EULER_ROTATION_AND_SCALE);
 	}
-	data.local_transform.basis = Basis(p_quaternion, data.scale);
+	data.xform->local.basis = Basis(p_quaternion, data.scale);
 	// Rotscale should not be marked dirty because that would cause precision loss issues with the scale. Instead reconstruct rotation now.
-	data.euler_rotation = data.local_transform.basis.get_euler_normalized(data.euler_rotation_order);
+	data.euler_rotation = data.xform->local.basis.get_euler_normalized(data.euler_rotation_order);
 
 	_replace_dirty_mask(DIRTY_NONE);
 
@@ -422,7 +508,7 @@ void Node3D::fti_notify_node_changed(bool p_transform_changed) {
 
 void Node3D::set_transform(const Transform3D &p_transform) {
 	ERR_THREAD_GUARD;
-	data.local_transform = p_transform;
+	data.xform->local = p_transform;
 	_replace_dirty_mask(DIRTY_EULER_ROTATION_AND_SCALE); // Make rot/scale dirty.
 
 	_propagate_transform_changed(this);
@@ -443,7 +529,7 @@ Quaternion Node3D::get_quaternion() const {
 
 void Node3D::set_global_transform(const Transform3D &p_transform) {
 	ERR_THREAD_GUARD;
-	Transform3D xform = (data.parent && !data.top_level)
+	Transform3D xform = (data.parent && !data.xform->top_level)
 			? data.parent->get_global_transform().affine_inverse() * p_transform
 			: p_transform;
 
@@ -457,7 +543,7 @@ Transform3D Node3D::get_transform() const {
 		_update_local_transform();
 	}
 
-	return data.local_transform;
+	return data.xform->local;
 }
 
 // Return false to timeout and remove from the client interpolation list.
@@ -677,28 +763,7 @@ Transform3D Node3D::get_global_transform() const {
 	 * the dirty/update process is thread safe by utilizing atomic copies.
 	 */
 
-	uint32_t dirty = _read_dirty_mask();
-	if (dirty & DIRTY_GLOBAL_TRANSFORM) {
-		if (dirty & DIRTY_LOCAL_TRANSFORM) {
-			_update_local_transform(); // Update local transform atomically.
-		}
-
-		Transform3D new_global;
-		if (data.parent && !data.top_level) {
-			new_global = data.parent->get_global_transform() * data.local_transform;
-		} else {
-			new_global = data.local_transform;
-		}
-
-		if (data.disable_scale) {
-			new_global.basis.orthonormalize();
-		}
-
-		data.global_transform = new_global;
-		_clear_dirty_bits(DIRTY_GLOBAL_TRANSFORM);
-	}
-
-	return data.global_transform;
+	return _evaluate_global_row(data.xform);
 }
 
 #ifdef TOOLS_ENABLED
@@ -713,7 +778,7 @@ Transform3D Node3D::get_local_gizmo_transform() const {
 
 Node3D *Node3D::get_parent_node_3d() const {
 	ERR_READ_THREAD_GUARD_V(nullptr); // This can't be changed on threads anyway.
-	if (data.top_level) {
+	if (data.xform->top_level) {
 		return nullptr;
 	}
 
@@ -739,10 +804,10 @@ void Node3D::set_position(const Vector3 &p_position) {
 	ERR_THREAD_GUARD;
 	// The origin is stored as is (rotation and scale don't recompute it), so
 	// an equal value changes nothing: skip the propagation and notifications.
-	if (data.local_transform.origin == p_position) {
+	if (data.xform->local.origin == p_position) {
 		return;
 	}
-	data.local_transform.origin = p_position;
+	data.xform->local.origin = p_position;
 	_propagate_transform_changed(this);
 	if (data.notify_local_transform) {
 		notification(NOTIFICATION_LOCAL_TRANSFORM_CHANGED);
@@ -758,7 +823,7 @@ void Node3D::set_rotation_edit_mode(RotationEditMode p_mode) {
 
 	bool transform_changed = false;
 	if (data.rotation_edit_mode == ROTATION_EDIT_MODE_BASIS && !_test_dirty_bits(DIRTY_LOCAL_TRANSFORM)) {
-		data.local_transform.orthogonalize();
+		data.xform->local.orthogonalize();
 		transform_changed = true;
 	}
 
@@ -826,7 +891,7 @@ void Node3D::set_rotation(const Vector3 &p_euler_rad) {
 	ERR_THREAD_GUARD;
 	if (_test_dirty_bits(DIRTY_EULER_ROTATION_AND_SCALE)) {
 		// Update scale only if rotation and scale are dirty, as rotation will be overridden.
-		data.scale = data.local_transform.basis.get_scale();
+		data.scale = data.xform->local.basis.get_scale();
 		_clear_dirty_bits(DIRTY_EULER_ROTATION_AND_SCALE);
 	}
 
@@ -849,7 +914,7 @@ void Node3D::set_scale(const Vector3 &p_scale) {
 	ERR_THREAD_GUARD;
 	if (_test_dirty_bits(DIRTY_EULER_ROTATION_AND_SCALE)) {
 		// Update rotation only if rotation and scale are dirty, as scale will be overridden.
-		data.euler_rotation = data.local_transform.basis.get_euler_normalized(data.euler_rotation_order);
+		data.euler_rotation = data.xform->local.basis.get_euler_normalized(data.euler_rotation_order);
 		_clear_dirty_bits(DIRTY_EULER_ROTATION_AND_SCALE);
 	}
 
@@ -864,7 +929,7 @@ void Node3D::set_scale(const Vector3 &p_scale) {
 
 Vector3 Node3D::get_position() const {
 	ERR_READ_THREAD_GUARD_V(Vector3());
-	return data.local_transform.origin;
+	return data.xform->local.origin;
 }
 
 Vector3 Node3D::get_rotation() const {
@@ -950,6 +1015,7 @@ void Node3D::add_gizmo(Ref<Node3DGizmo> p_gizmo) {
 		return;
 	}
 	data.gizmos.push_back(p_gizmo);
+	_update_transform_notify_flag();
 	_transform_notification_wanted(); // Gizmos want transform notifications.
 
 	if (p_gizmo.is_valid() && is_inside_world()) {
@@ -969,6 +1035,7 @@ void Node3D::remove_gizmo(Ref<Node3DGizmo> p_gizmo) {
 	if (idx != -1) {
 		p_gizmo->free();
 		data.gizmos.remove_at(idx);
+		_update_transform_notify_flag();
 	}
 #endif
 }
@@ -980,6 +1047,7 @@ void Node3D::clear_gizmos() {
 		data.gizmos.write[i]->free();
 	}
 	data.gizmos.clear();
+	_update_transform_notify_flag();
 	data.gizmos_requested = false;
 #endif
 }
@@ -1008,25 +1076,25 @@ Vector<Ref<Node3DGizmo>> Node3D::get_gizmos() const {
 
 void Node3D::_replace_dirty_mask(uint32_t p_mask) const {
 	if (is_group_processing()) {
-		data.dirty.mt.set(p_mask);
+		data.xform->dirty.mt.set(p_mask);
 	} else {
-		data.dirty.st = p_mask;
+		data.xform->dirty.st = p_mask;
 	}
 }
 
 void Node3D::_set_dirty_bits(uint32_t p_bits) const {
 	if (is_group_processing()) {
-		data.dirty.mt.bit_or(p_bits);
+		data.xform->dirty.mt.bit_or(p_bits);
 	} else {
-		data.dirty.st |= p_bits;
+		data.xform->dirty.st |= p_bits;
 	}
 }
 
 void Node3D::_clear_dirty_bits(uint32_t p_bits) const {
 	if (is_group_processing()) {
-		data.dirty.mt.bit_and(~p_bits);
+		data.xform->dirty.mt.bit_and(~p_bits);
 	} else {
-		data.dirty.st &= ~p_bits;
+		data.xform->dirty.st &= ~p_bits;
 	}
 }
 
@@ -1070,17 +1138,17 @@ void Node3D::reparent(RequiredParam<Node> p_parent, bool p_keep_global_transform
 
 void Node3D::set_disable_scale(bool p_enabled) {
 	ERR_THREAD_GUARD;
-	data.disable_scale = p_enabled;
+	data.xform->disable_scale = p_enabled;
 }
 
 bool Node3D::is_scale_disabled() const {
 	ERR_READ_THREAD_GUARD_V(false);
-	return data.disable_scale;
+	return data.xform->disable_scale;
 }
 
 void Node3D::set_as_top_level(bool p_enabled) {
 	ERR_THREAD_GUARD;
-	if (data.top_level == p_enabled) {
+	if (data.xform->top_level == p_enabled) {
 		return;
 	}
 	if (is_inside_tree()) {
@@ -1090,23 +1158,23 @@ void Node3D::set_as_top_level(bool p_enabled) {
 			set_transform(data.parent->get_global_transform().affine_inverse() * get_global_transform());
 		}
 	}
-	data.top_level = p_enabled;
+	data.xform->top_level = p_enabled;
 	reset_physics_interpolation();
 }
 
 void Node3D::set_as_top_level_keep_local(bool p_enabled) {
 	ERR_THREAD_GUARD;
-	if (data.top_level == p_enabled) {
+	if (data.xform->top_level == p_enabled) {
 		return;
 	}
-	data.top_level = p_enabled;
+	data.xform->top_level = p_enabled;
 	_propagate_transform_changed(this);
 	reset_physics_interpolation();
 }
 
 bool Node3D::is_set_as_top_level() const {
 	ERR_READ_THREAD_GUARD_V(false);
-	return data.top_level;
+	return data.xform->top_level;
 }
 
 Ref<World3D> Node3D::get_world_3d() const {
@@ -1310,6 +1378,7 @@ Vector3 Node3D::to_global(Vector3 p_local) const {
 void Node3D::set_notify_transform(bool p_enabled) {
 	ERR_THREAD_GUARD;
 	data.notify_transform = p_enabled;
+	_update_transform_notify_flag();
 	if (p_enabled) {
 		_transform_notification_wanted();
 	}
@@ -1317,6 +1386,7 @@ void Node3D::set_notify_transform(bool p_enabled) {
 
 void Node3D::set_ignore_transform_notification(bool p_ignore) {
 	data.ignore_notification = p_ignore;
+	_update_transform_notify_flag();
 	if (!p_ignore) {
 		_transform_notification_wanted();
 	}
@@ -1605,7 +1675,7 @@ Node3D::Node3D() :
 
 	// Default member initializer for bitfield is a C++20 extension, so:
 
-	data.top_level = false;
+	data.own_xform.owner = this; // top_level and disable_scale start false (Row()).
 	data.inside_world = false;
 
 	data.ignore_notification = false;
@@ -1613,7 +1683,6 @@ Node3D::Node3D() :
 	data.notify_transform = false;
 
 	data.visible = true;
-	data.disable_scale = false;
 	data.vi_visible = true;
 
 	data.fti_on_frame_xform_list = false;
@@ -1635,6 +1704,8 @@ Node3D::Node3D() :
 
 Node3D::~Node3D() {
 	_disable_client_physics_interpolation();
+	// Not reached normally (a node leaves the tree before it is deleted).
+	_detach_transform_row();
 
 	if (is_inside_tree()) {
 		get_tree()->get_scene_tree_fti().node_3d_notify_delete(this);
