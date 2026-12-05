@@ -258,11 +258,9 @@ Batches of 32-128 items and work stealing keep the cores balanced.
   wrote a parent's local basis while a third read it: wrong transforms in
   the pixel test. Upstream Godot has the same race for thread groups:
   [finding](/project/thread-group-shared-parent-race.md).
-- Open: heavy2d is 10% slower in release than the previous commit (both
-  render thread modes). The time moved to the RID check in
-  `RendererCanvasCull::canvas_item_set_transform()` (3% to 28% of the
-  main thread); padding Node2D back to its old size didn't change it, and
-  the canvas item RIDs are in the same order. Not explained yet.
+- heavy2d (corrected later): not a regression. The op time is 40.4 or
+  47.2 ms per run from memory/code layout, in this commit's builds and
+  the merge's alike; [finding](/project/heavy2d-bimodal-layout.md).
 - Next: the RenderingServer side of the batch and the dirty instance update
   (`update_dirty_instances()`: AABB per instance can be parallel, the BVH
   update not).
@@ -377,3 +375,14 @@ Steps whose share in the D0 profile is too small are skipped and noted.
 - An ECS beneath every node (approach C, rejected: callback order, node
   identity and script semantics would all change).
 - Converting scripts or nodes automatically into entities.
+
+## heavy2d modes and row-walk prefetch (2026-12-05, release build)
+
+- **heavy2d**: the "+10%" above is a [layout mode](/project/heavy2d-bimodal-layout.md)
+  (40.4 or 47.2 ms per run of the same binary), not the commit. No code
+  change; measure several builds and runs.
+- **Prefetching child rows in `_propagate_transform_rows()`**: measured
+  ahead 0, 4, 8 and 16 rows (both cache lines of the row), parents 100k,
+  three interleaved runs each: op p50 0.961, 1.051, 0.997, 1.009 ms. No
+  win; the hardware already streams the children array. Not added.
+

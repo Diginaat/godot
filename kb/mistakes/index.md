@@ -1,5 +1,7 @@
 # Mistakes
 
+* [Called a layout mode a regression from one build per side](/mistakes/single-binary-ab-in-bimodal-layout.md) - time several builds and runs per side; clustered runs mean layout, not the change
+
 * [Unit suite not run after the row tables](/mistakes/unit-suite-not-run-after-row-tables.md) - off-tree CanvasItem global transforms broke in D4; run the whole suite (network tests excluded) after storage changes
 
 * [Removed reads that were hidden prefetches](/mistakes/removed-reads-were-hidden-prefetches.md) - after moving reads off objects into rows, prefetch what the callback reads (script instance)

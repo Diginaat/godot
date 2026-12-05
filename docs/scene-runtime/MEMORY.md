@@ -50,8 +50,9 @@ short; details go in the linked files.
   worker threads; MeshInstance3D and friends are render links, queued by
   row and turned into render batch entries on the workers; concurrent
   global evaluation has one writer per row (`DIRTY_EVALUATING_GLOBAL`),
-  which also fixes an upstream thread-group race. Open: heavy2d +10% in
-  release. Details in kb/project/data-driven-core-plan.md.
+  which also fixes an upstream thread-group race. heavy2d "+10%" in release
+  turned out to be a per-run layout mode (40.4 or 47.2 ms), not a
+  regression. Details in kb/project/data-driven-core-plan.md.
 - 2026-12-05: render links in 512-row tasks from 4096 rows (release
   sweep); the scene cull refits the geometry BVH (`DynamicBVH::refit_leaf()`,
   `refit_end()`) instead of reinserting each moved leaf: windowed release

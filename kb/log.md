@@ -1,5 +1,14 @@
 # Update log
 
+## 2026-12-05 (heavy2d modes, row prefetch)
+
+* **Finding**: [heavy2d bimodal layout](/project/heavy2d-bimodal-layout.md):
+  the release heavy2d "+10%" is a per-run layout mode (40.4 or 47.2 ms,
+  one miss per node on the canvas Item), not the lifetime-rows commit.
+  [Mistake](/mistakes/single-binary-ab-in-bimodal-layout.md) added.
+* **Measured, not added**: child-row prefetch in the propagation walk
+  (parents 100k, ahead 4/8/16 no faster than 0).
+
 ## 2026-12-05 (render-link chunks, BVH refit)
 
 * **Measured**: render-link chunk size and threshold in release (512 rows,
@@ -26,7 +35,7 @@
   sources (Unity, Bevy, Unreal, Naughty Dog, Intel GTS) recorded there.
 * **Finding**: [thread groups read wrong global transforms under a shared dirty parent](/project/thread-group-shared-parent-race.md)
   (upstream too; fixed by the claim bit).
-* **Open**: heavy2d +10% in release, parallel render links not faster yet.
+* **Open**: heavy2d +10% in release (later found to be a [layout mode](/project/heavy2d-bimodal-layout.md), not a regression), parallel render links not faster yet.
 * **Not done**: rows in depth order (fragmented rows walk as fast).
 * **Merged into `dev`**: `dev`'s loop over dirty global chains
   (`Node3D::_update_global_transform_chain()`) is replaced by the row walk
