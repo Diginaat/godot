@@ -36,6 +36,7 @@
 #include "core/object/ref_counted.h"
 #include "core/os/thread_safe.h"
 #include "core/templates/iterable.h"
+#include "core/templates/self_list.h"
 #include "scene/main/node_process_table.h"
 #include "scene/scene_string_names.h" // IWYU pragma: export. Make available to all Nodes.
 
@@ -250,8 +251,10 @@ private:
 		mutable RID accessibility_element;
 
 		LocalVector<GroupEntry> grouped;
-		List<Node *>::Element *OW = nullptr; // Owned element.
-		List<Node *> owned;
+		// The nodes this one owns, linked through their owned_link: no heap
+		// element per owned node (every node of an instanced scene is owned),
+		// so instancing and freeing a scene allocate and free less.
+		SelfList<Node>::List owned;
 
 		Node *process_owner = nullptr;
 		ProcessThreadGroup process_thread_group = PROCESS_THREAD_GROUP_INHERIT;
@@ -318,6 +321,8 @@ private:
 		mutable NodePath *path_cache = nullptr;
 
 	} data;
+	// This node's link in its owner's data.owned list (unlinked without owner).
+	SelfList<Node> owned_link;
 
 	String _get_tree_string_pretty(const String &p_prefix, bool p_last);
 	String _get_tree_string(const Node *p_node);

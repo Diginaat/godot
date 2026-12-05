@@ -198,6 +198,24 @@ editor runs without errors.
 Groups were not moved: M1 and M3 already removed the group scans, and no
 profile here shows group cost. A group table waits for one that does.
 
+# D3 (2026-12-05, `dev-perf`): cheaper scene instancing
+
+Editor profile of `instance` (20 scenes of 100 Node3D instanced and freed
+per frame): 34% freeing (`remove_child`, exit tree), 32% instantiation,
+about 20% malloc and free.
+
+- **Intrusive owned list**: `Node::data.owned` was a `List<Node *>`, a heap
+  element per owned node, which is every node of an instanced scene. It is
+  now a `SelfList<Node>::List` linked through `Node::owned_link`: instance
+  2k 1.99-2.02 to 1.88-1.94 ms (-4%), which more than recovers the
+  process rows' cost. Owner bookkeeping (pack, instantiate, unique names,
+  `replace_by`, clearing an owner, free) prints the same as before.
+- Not done, with the reason: the `emit_signalp` cost in the editor profile
+  is the debug-only check that a signal exists (nodes have no signal
+  mutex), so release builds don't pay it; skipping the transform row's
+  copy-back for nodes about to be freed is unsafe, as a script's
+  `_exit_tree()` can move a child out of the subtree being freed.
+
 D0 comes first: the 2026-11 profiles are of 10k-100k node workloads, and
 small scenes may spend their time elsewhere (scripts, physics, rendering).
 Steps whose share in the D0 profile is too small are skipped and noted.

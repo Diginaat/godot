@@ -1,5 +1,10 @@
 # Update log
 
+## 2026-12-05 (D3, intrusive owned list)
+
+* **Implemented**: [D3](/project/data-driven-core-plan.md) first step,
+  `Node::data.owned` as an intrusive list: instancing -4%.
+
 ## 2026-12-05 (D4b, node process table)
 
 * **Implemented**: [D4b](/project/data-driven-core-plan.md), process

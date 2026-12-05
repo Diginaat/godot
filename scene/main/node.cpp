@@ -298,8 +298,8 @@ void Node::_notification(int p_notification) {
 				_clean_up_owner();
 			}
 
-			while (!data.owned.is_empty()) {
-				Node *n = data.owned.back()->get();
+			while (data.owned.first()) {
+				Node *n = data.owned.first()->self();
 				n->_clean_up_owner(); // This will change data.owned. So it's impossible to loop over the list in the usual manner.
 			}
 
@@ -2320,8 +2320,7 @@ void Node::_set_owner_nocheck(Node *p_owner) {
 
 	ERR_FAIL_COND(data.owner);
 	data.owner = p_owner;
-	data.owner->data.owned.push_back(this);
-	data.OW = data.owner->data.owned.back();
+	data.owner->data.owned.add_last(&owned_link);
 
 	owner_changed_notify();
 }
@@ -2408,9 +2407,8 @@ void Node::_clean_up_owner() {
 	if (data.unique_name_in_owner) {
 		_release_unique_name_in_owner();
 	}
-	data.owner->data.owned.erase(data.OW);
+	data.owner->data.owned.remove(&owned_link);
 	data.owner = nullptr;
-	data.OW = nullptr;
 }
 
 Node *Node::find_common_parent_with(const Node *p_node) const {
@@ -3321,7 +3319,10 @@ void Node::replace_by(RequiredParam<Node> p_node, bool p_keep_groups) {
 	EXTRACT_PARAM_OR_FAIL(node, p_node);
 	ERR_FAIL_COND(node->data.parent);
 
-	List<Node *> owned(data.owned);
+	List<Node *> owned;
+	for (SelfList<Node> *E = data.owned.first(); E; E = E->next()) {
+		owned.push_back(E->self());
+	}
 	List<Node *> owned_by_owner;
 	Node *owner = (data.owner == this) ? node : data.owner;
 
@@ -4205,7 +4206,8 @@ String Node::_get_name_num_separator() {
 	return " ";
 }
 
-Node::Node() {
+Node::Node() :
+		owned_link(this) {
 	_define_ancestry(AncestralClass::NODE);
 #ifdef DEBUG_ENABLED
 	total_node_count.increment();
