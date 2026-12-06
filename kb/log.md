@@ -3,7 +3,8 @@
 ## 2026-12-06 (parallel node creation)
 
 * **Measured, not added**: [parallel node creation in instantiate](/project/parallel-node-creation-measured.md):
-  slower on 12 threads (68-70 ms against 42 ms per 100k nodes), noise on 3.
+  40 ms serial, 35 ms on 3 tasks (one CCX), 55 ms on 6-12 per 100k nodes
+  (rerun on an idle machine; the first runs had two stray processes).
 
 ## 2026-12-06 (deferred pipeline waits)
 

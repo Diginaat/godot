@@ -69,7 +69,8 @@ short; details go in the linked files.
   [kb/project/data-driven-core-plan.md](../../kb/project/data-driven-core-plan.md).
 
 - 2026-12-06 (`dev-render-mt`): creating instantiate's nodes on worker
-  threads is slower (42 ms serial, 68-70 ms on 12 threads per 100k nodes);
+  threads is slower past 3 tasks (40 ms serial, 35 on 3, 55 on 6-12 per
+  100k nodes);
   serial profile: constructor 51%, off-tree parent link 26%, groups 13%.
   [kb/project/parallel-node-creation-measured.md](../../kb/project/parallel-node-creation-measured.md).
 
