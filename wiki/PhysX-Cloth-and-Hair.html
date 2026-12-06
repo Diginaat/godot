@@ -1,0 +1,175 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PhysX: Cloth, Soft Bodies and Hair · Diginaat Engine</title><meta name="description" content="Diginaat Engine: a community fork of Godot Engine with DDGI, a path tracer, DLSS, PhysX 5, GPU-driven rendering and weather.">
+<link rel="icon" type="image/png" href="../images/logo/favicon.png"><link rel="stylesheet" href="../style.css"></head><body>
+<header class="top"><a class="brand" href="../index.html"><img src="../images/logo/diginaat-engine-logo-white-transparent.png" alt="Diginaat Engine"></a>
+<input id="q" placeholder="Search the docs…" autocomplete="off"><div id="res"></div>
+<nav><a href="../wiki/Home.html">Docs</a><a href="../wiki/Getting-Started.html">Get started</a><a href="https://github.com/Diginaat/godot/releases">Download</a><a href="https://github.com/Diginaat/godot">GitHub</a></nav></header>
+<div class="warn"><b>Back up your project first.</b> Opening a project with this engine can break it, and it may not work in official Godot afterwards. <a href="../wiki/Getting-Started.html">Read more</a></div><div class="layout"><aside><a class="home" href="Home.html">Home</a>
+<p>Start</p>
+<a href="Getting-Started.html">Getting Started</a>
+<a href="What-Is-Different.html">What Is Different</a>
+<p>Rendering</p>
+<a href="Path-Tracing-and-DLSS.html">Path Tracing and DLSS</a>
+<a href="DDGI-Global-Illumination.html">DDGI Global Illumination</a>
+<a href="OSC-GI.html">OSC-GI <span class="tag">exp</span></a>
+<a href="Reflections.html">Reflections</a>
+<a href="Lighting-and-Materials.html">Lighting and Materials</a>
+<a href="Color-and-Tonemapping.html">Color and Tonemapping</a>
+<a href="Atmosphere-and-Sky.html">Atmosphere and Sky</a>
+<p>World and speed</p>
+<a href="Large-Worlds-and-GPU-Rendering.html">Large Worlds and GPU Rendering</a>
+<a href="Performance-Tuning.html">Performance Tuning</a>
+<a href="Level-Streaming.html">Level Streaming <span class="tag">exp</span></a>
+<a href="Weather-and-Wind.html">Weather and Wind</a>
+<p>PhysX module</p>
+<a href="PhysX-Physics.html">PhysX Physics</a>
+<a href="PhysX-Setup-and-Settings.html">PhysX Setup and Settings</a>
+<a href="PhysX-Fluids-and-Granular.html">PhysX Fluids and Granular</a>
+<a href="PhysX-Smoke-and-Fire.html">PhysX Smoke and Fire</a>
+<a class="on" href="PhysX-Cloth-and-Hair.html">PhysX Cloth and Hair</a>
+<a href="PhysX-Destruction-and-Debris.html">PhysX Destruction and Debris</a>
+<a href="PhysX-Vehicles.html">PhysX Vehicles</a>
+<a href="PhysX-Water-and-Boats.html">PhysX Water and Boats</a>
+<a href="PhysX-Ragdolls-and-Joints.html">PhysX Ragdolls and Joints</a>
+<a href="PhysX-Visual-Effects.html">PhysX Visual Effects</a>
+<a href="PhysX-Limitations-and-FAQ.html">PhysX Limitations and FAQ</a>
+<p>Editor</p>
+<a href="Editor-Features.html">Editor Features</a>
+<p>Help</p>
+<a href="Troubleshooting-and-FAQ.html">Troubleshooting and FAQ</a>
+<a href="Release-History.html">Release History</a>
+<a href="Maintainers-Guide.html">Maintainers Guide</a></aside><main><h1>PhysX: Cloth, Soft Bodies and Hair</h1>
+<p>Four tools for things that bend and flow: a cloth patch, clothing on characters, soft blobs, and strand-based hair.</p>
+<h2>PhysXCloth3D: a cloth patch</h2>
+<p>A flag, curtain, banner or tarp. Make it from a generated grid or your own triangle mesh. It is simulated and drawn as an <code>ArrayMesh</code> with a
+normal <code>material_override</code>.</p>
+<table>
+<thead>
+<tr>
+<th><code>simulation_mode</code></th>
+<th>How</th>
+<th>Needs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>GPU</strong></td>
+<td>PhysX deformable surface on CUDA. High vertex counts, proper draping, two-way contact with rigid bodies</td>
+<td><code>physx_gpu=yes</code> and a CUDA device</td>
+</tr>
+<tr>
+<td><strong>CPU</strong></td>
+<td>A built-in solver. Collision through physics queries, works with any physics engine</td>
+<td>Nothing</td>
+</tr>
+<tr>
+<td><strong>Auto</strong> (default)</td>
+<td>GPU when it can, else CPU, transparently</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p><code>is_gpu_accelerated()</code> tells you which ran.</p>
+<ul>
+<li><strong>Pinning:</strong> <code>pin_mode</code> (an edge, the corners, or <code>pinned_vertices</code>), or attach the pins to a moving <code>Node3D</code> with <code>anchor_path</code>.</li>
+<li><strong>Wind:</strong> an assigned <code>wind_area</code> (<code>Area3D</code>) plus a constant <code>wind</code> vector. <code>drag</code>, <code>lift</code> and <code>wind_turbulence</code> shape the response.
+Turn on <code>use_global_wind</code> to follow the <a href="Weather-and-Wind.html">world wind</a>.</li>
+<li>The node has a gizmo: the rest-grid outline with size handles, a marker on each pin, and a wind arrow.</li>
+<li><strong>Limits:</strong> self-collision is off (it can pass through itself), and tearing is not implemented.</li>
+</ul>
+<h2>PhysXSkinnedCloth3D: clothing on a character</h2>
+<p>A robe, cape or skirt that follows the animation and also swings and drapes on its own.</p>
+<ol>
+<li>Point <code>mesh_instance_path</code> at the skinned <code>MeshInstance3D</code> (needs a <code>Skin</code> and a <code>Skeleton3D</code>) and pick the <code>surface</code>. That surface becomes
+the cloth. The source mesh is hidden and drawn from the simulated positions.</li>
+<li>Decide how freely each vertex may move. Each vertex has a <strong>max distance</strong> from where the animation puts it: <code>0</code> follows exactly (shoulders,
+waistband), larger values swing (a hem, a cape tail).</li>
+<li>Paint it: select the node and press <strong>Paint Cloth</strong>. The garment shows as a heat map. Drag to paint, <code>Shift</code> toward 0, <code>Ctrl</code> to smooth.
+Or use vertex colors (<code>use_vertex_color</code>), or let <code>pin_height</code> and <code>max_distance</code> ramp it from the waist down.</li>
+</ol>
+<p><strong>Collision with the body.</strong> Run <strong>Skeleton3D &gt; Create Physical Skeleton</strong>, and every capsule, sphere or box on the <code>PhysicalBone3D</code>s becomes a
+collider (the bones do not have to simulate). Without it, capsules are placed automatically between hips, spine, legs and arms. Add your own
+with <code>set_body_capsules()</code> (a held shield, say). Collisions are swept across substeps so fast limbs do not pass through. Self-collision is opt-in.</p>
+<h2>Soft bodies: the stock SoftBody3D</h2>
+<p>The stock <code>SoftBody3D</code> works on this backend with no extra node. Its gizmo for pinning vertices and its inspector all apply.</p>
+<table>
+<thead>
+<tr>
+<th>Path</th>
+<th>How</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>GPU</strong></td>
+<td>A PhysX deformable volume (tetrahedral FEM) on CUDA</td>
+<td>Soft bodies collide with <strong>each other</strong> (firmly under TGS)</td>
+</tr>
+<tr>
+<td><strong>CPU</strong></td>
+<td>The same solver as CPU cloth</td>
+<td><code>pressure_coefficient &gt; 0</code> keeps a closed mesh from collapsing. No body-to-body collision (same as Jolt and Godot Physics)</td>
+</tr>
+</tbody>
+</table>
+<p><code>physics/physx_3d/soft_body/mode</code> picks <code>Auto</code> (default, decided per body), <code>CPU</code> or <code>GPU</code>. Override one body with node metadata
+<code>physx_soft_mode</code> = <code>&quot;cpu&quot;</code> or <code>&quot;gpu&quot;</code>.</p>
+<h2>PhysXGroom3D: hair and fur (experimental)</h2>
+<blockquote>
+<p><strong>Experimental.</strong> Its look, settings, simulation and cost may still change.</p>
+</blockquote>
+<p>Real strands, from the <strong>Alembic (<code>.abc</code>) grooms</strong> that Blender, Houdini and Maya export, the kind Unreal Engine imports.</p>
+<p><strong>Quick start:</strong> drop an <code>.abc</code> file into the project (it imports as a <code>PhysXGroom</code>), add a <code>PhysXGroom3D</code>, and set its <code>groom</code>. On a character,
+put it under a <code>BoneAttachment3D</code> on the head bone. Grooms must be in meters and life size for gravity and wind to look right.</p>
+<ul>
+<li><strong>Self-shadowing is baked at import</strong> (13 to 20 seconds for a full head), so hair is dark inside and bright on the surface at no cost per frame.</li>
+<li><strong>Two ways to draw it</strong> (<code>render_mode</code>):</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>Look</th>
+<th>GPU cost (head, 720p)</th>
+<th>Use for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Mesh</strong> (default)</td>
+<td>A ribbon per strand. Works in every renderer</td>
+<td>0.7 to 1.4 ms</td>
+<td>Mobile, VR, and when cheap matters. Pair with TAA, SMAA or FXAA</td>
+</tr>
+<tr>
+<td><strong>Screen Space</strong></td>
+<td>Exact share of every pixel, no anti-aliasing needed</td>
+<td>1.8 to 3.0 ms close up</td>
+<td>Forward+ when you want the smoothest hair</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Two shading models:</strong> <strong>Kajiya-Kay</strong> (stylized, bright, crisp highlight) and <strong>Marschner</strong> (realistic, soft sheen, glow through backlit hair).</li>
+<li><strong>Simulation:</strong> every strand moves on the GPU (<code>simulate</code>, on by default). <code>gravity_scale</code>, <code>wind</code> or <code>wind_area</code>, <code>stiffness</code>, <code>bend_stiffness</code>
+and <code>damping</code> shape it. Strands stay off a head sphere (<code>collide_with_head</code>) and off capsules and spheres in <code>colliders</code>, including a
+skeleton's physical bones. About 0.16 ms for 11,000 strands.</li>
+<li><strong>Distance LOD:</strong> far heads draw fewer, wider strands. <code>lod_bias</code> keeps more, <code>max_strands</code> caps them.</li>
+<li><strong>Lights only stop at the head if their shadows are on.</strong></li>
+<li><strong>Limits:</strong> strands collide only with capsules and spheres (up to 16), not with each other. In VR use Mesh mode.</li>
+<li>Needs the Alembic importer in the editor (<code>--alembic</code> build option). Exported games do not need it.</li>
+</ul>
+</main></div><footer>Diginaat Engine is an independent community fork of Godot Engine. Not affiliated with or endorsed by the Godot Foundation or NVIDIA.
+"Godot" is a trademark of the Godot Foundation. "NVIDIA", "DLSS", "RTX" and "PhysX" are trademarks of NVIDIA Corporation, used only to describe compatibility.
+Code is MIT licensed; see <a href="https://github.com/Diginaat/godot/blob/godot-diginaat-main/THIRD_PARTY_LICENSES.md">third-party licenses</a>.</footer>
+<script>const ROOT="../";
+const idx=[];fetch(ROOT+'search.json').then(r=>r.json()).then(d=>{idx.push(...d)});
+const q=document.getElementById('q'),res=document.getElementById('res');
+q.addEventListener('input',()=>{const s=q.value.trim().toLowerCase();if(s.length<2){res.style.display='none';return}
+const hits=idx.map(p=>({p,i:p.text.toLowerCase().indexOf(s),t:p.title.toLowerCase().includes(s)})).filter(x=>x.i>=0||x.t)
+.sort((a,b)=>b.t-a.t).slice(0,8);
+res.innerHTML=hits.map(h=>`<a href="${ROOT}wiki/${h.p.url}"><b>${h.p.title}</b><small>${h.i>=0?'…'+h.p.text.slice(Math.max(0,h.i-40),h.i+90).replace(/</g,'&lt;')+'…':''}</small></a>`).join('')||'<a>No results</a>';
+res.style.display='block'});
+document.addEventListener('click',e=>{if(!res.contains(e.target)&&e.target!==q)res.style.display='none'});
+</script></body></html>

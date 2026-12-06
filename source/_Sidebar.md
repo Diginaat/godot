@@ -19,8 +19,18 @@
 - [[Level Streaming]] (experimental)
 - [[Weather and Wind]]
 
-**Physics**
+**PhysX module**
 - [[PhysX Physics]]
+- [[PhysX Setup and Settings]]
+- [[PhysX Fluids and Granular]]
+- [[PhysX Smoke and Fire]]
+- [[PhysX Cloth and Hair]]
+- [[PhysX Destruction and Debris]]
+- [[PhysX Vehicles]]
+- [[PhysX Water and Boats]]
+- [[PhysX Ragdolls and Joints]]
+- [[PhysX Visual Effects]]
+- [[PhysX Limitations and FAQ]]
 
 **Editor**
 - [[Editor Features]]

@@ -41,7 +41,7 @@ Each row links to a full page.
 
 | Tool | What it does | Use it when | Page |
 | --- | --- | --- | --- |
-| PhysX 5 (`PXTGI3D` is **experimental**) | GPU physics, fluid, cloth, destruction, vehicles, water | Heavy or special physics | [[PhysX Physics]] |
+| PhysX 5 (`PXTGI3D` and hair are **experimental**) | GPU physics, fluid, cloth, destruction, vehicles, water, Flow smoke, sky and camera effects | Heavy or special physics. Ten pages in the PhysX section | [[PhysX Physics]] |
 | `Weather`, `WindServer`, `WindZone3D` | One world wind, plus weather that drives sky, rain, fog, sound | Living outdoor scenes | [[Weather and Wind]] |
 
 ## Editor

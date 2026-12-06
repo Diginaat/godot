@@ -1,0 +1,209 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PhysX: Setup and Settings · Diginaat Engine</title><meta name="description" content="Diginaat Engine: a community fork of Godot Engine with DDGI, a path tracer, DLSS, PhysX 5, GPU-driven rendering and weather.">
+<link rel="icon" type="image/png" href="../images/logo/favicon.png"><link rel="stylesheet" href="../style.css"></head><body>
+<header class="top"><a class="brand" href="../index.html"><img src="../images/logo/diginaat-engine-logo-white-transparent.png" alt="Diginaat Engine"></a>
+<input id="q" placeholder="Search the docs…" autocomplete="off"><div id="res"></div>
+<nav><a href="../wiki/Home.html">Docs</a><a href="../wiki/Getting-Started.html">Get started</a><a href="https://github.com/Diginaat/godot/releases">Download</a><a href="https://github.com/Diginaat/godot">GitHub</a></nav></header>
+<div class="warn"><b>Back up your project first.</b> Opening a project with this engine can break it, and it may not work in official Godot afterwards. <a href="../wiki/Getting-Started.html">Read more</a></div><div class="layout"><aside><a class="home" href="Home.html">Home</a>
+<p>Start</p>
+<a href="Getting-Started.html">Getting Started</a>
+<a href="What-Is-Different.html">What Is Different</a>
+<p>Rendering</p>
+<a href="Path-Tracing-and-DLSS.html">Path Tracing and DLSS</a>
+<a href="DDGI-Global-Illumination.html">DDGI Global Illumination</a>
+<a href="OSC-GI.html">OSC-GI <span class="tag">exp</span></a>
+<a href="Reflections.html">Reflections</a>
+<a href="Lighting-and-Materials.html">Lighting and Materials</a>
+<a href="Color-and-Tonemapping.html">Color and Tonemapping</a>
+<a href="Atmosphere-and-Sky.html">Atmosphere and Sky</a>
+<p>World and speed</p>
+<a href="Large-Worlds-and-GPU-Rendering.html">Large Worlds and GPU Rendering</a>
+<a href="Performance-Tuning.html">Performance Tuning</a>
+<a href="Level-Streaming.html">Level Streaming <span class="tag">exp</span></a>
+<a href="Weather-and-Wind.html">Weather and Wind</a>
+<p>PhysX module</p>
+<a href="PhysX-Physics.html">PhysX Physics</a>
+<a class="on" href="PhysX-Setup-and-Settings.html">PhysX Setup and Settings</a>
+<a href="PhysX-Fluids-and-Granular.html">PhysX Fluids and Granular</a>
+<a href="PhysX-Smoke-and-Fire.html">PhysX Smoke and Fire</a>
+<a href="PhysX-Cloth-and-Hair.html">PhysX Cloth and Hair</a>
+<a href="PhysX-Destruction-and-Debris.html">PhysX Destruction and Debris</a>
+<a href="PhysX-Vehicles.html">PhysX Vehicles</a>
+<a href="PhysX-Water-and-Boats.html">PhysX Water and Boats</a>
+<a href="PhysX-Ragdolls-and-Joints.html">PhysX Ragdolls and Joints</a>
+<a href="PhysX-Visual-Effects.html">PhysX Visual Effects</a>
+<a href="PhysX-Limitations-and-FAQ.html">PhysX Limitations and FAQ</a>
+<p>Editor</p>
+<a href="Editor-Features.html">Editor Features</a>
+<p>Help</p>
+<a href="Troubleshooting-and-FAQ.html">Troubleshooting and FAQ</a>
+<a href="Release-History.html">Release History</a>
+<a href="Maintainers-Guide.html">Maintainers Guide</a></aside><main><h1>PhysX: Setup and Settings</h1>
+<p>Everything you need to switch the PhysX module on, tune it, and ship a game with it.</p>
+<h2>Choosing the backend</h2>
+<p>Project Settings &gt; Physics &gt; 3D &gt; <strong>Physics Engine</strong> = <code>PhysX</code>. Or in <code>project.godot</code>:</p>
+<pre><code>[physics]
+3d/physics_engine=&quot;PhysX&quot;
+</code></pre>
+<p>The choice is <strong>project-wide</strong> and applied at startup. You cannot switch per scene or at runtime. Every standard 3D physics node
+(<code>RigidBody3D</code>, <code>CharacterBody3D</code>, <code>Area3D</code>, joints, <code>RayCast3D</code>, and so on) works against it unchanged.</p>
+<h2>GPU or CPU?</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>GPU dynamics</th>
+<th>CPU</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Needs</td>
+<td>NVIDIA GPU with CUDA, and a build with <code>physx_gpu=yes</code> (release editors have it)</td>
+<td>Nothing special</td>
+</tr>
+<tr>
+<td>Best for</td>
+<td>Many bodies (thousands)</td>
+<td>Small and medium scenes</td>
+</tr>
+<tr>
+<td>Notes</td>
+<td>Falls back to CPU by itself when CUDA is missing</td>
+<td>On the CPU alone, Jolt is also a good choice</td>
+</tr>
+</tbody>
+</table>
+<p>The log shows <code>PhysX 5.10.0 initialized [GPU]</code> when the GPU path is active. Ask from script with <code>PhysX.is_gpu_available()</code>.</p>
+<h2>Project settings</h2>
+<p>Under <code>physics/physx_3d/simulation/</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>solver_type</code></td>
+<td><code>PGS</code></td>
+<td><code>PGS</code> is the classic solver. <code>TGS</code> is steadier for joint chains under constant force (wind, thrusters)</td>
+</tr>
+<tr>
+<td><code>enhanced_determinism</code></td>
+<td>off</td>
+<td>Makes CPU runs repeatable on the same binary and platform. Costs speed. Not cross-platform</td>
+</tr>
+<tr>
+<td><code>gpu_dynamics</code></td>
+<td>on</td>
+<td>Off means no CUDA context and the CPU solver. Sometimes faster for small scenes</td>
+</tr>
+<tr>
+<td><code>allow_sleep</code></td>
+<td>on</td>
+<td>Off means no body ever sleeps (debugging)</td>
+</tr>
+<tr>
+<td><code>stabilization</code></td>
+<td>on</td>
+<td>Piles settle and sleep instead of jittering</td>
+</tr>
+<tr>
+<td><code>max_depenetration_velocity</code></td>
+<td>0 (unlimited)</td>
+<td>Cap (about 4 m/s) so bodies that spawn inside each other ease apart</td>
+</tr>
+<tr>
+<td><code>jointed_position_iterations</code>, <code>jointed_velocity_iterations</code></td>
+<td>8, 2</td>
+<td>Solver work for bodies with joints. Fewer is cheaper but joints stretch</td>
+</tr>
+<tr>
+<td><code>cpu_worker_threads</code></td>
+<td>0 (auto)</td>
+<td>CPU task pool. Small when the GPU does the work</td>
+</tr>
+</tbody>
+</table>
+<p>Also <code>physics/physx_3d/soft_body/mode</code> (<code>Auto</code>, <code>CPU</code>, <code>GPU</code>) for soft bodies, see <a href="PhysX-Cloth-and-Hair.html">PhysX Cloth and Hair</a>.
+The standard sleep settings (<code>sleep_threshold_linear</code>, <code>sleep_threshold_angular</code>, <code>time_before_sleep</code>) still apply.</p>
+<h3>Physics on its own thread</h3>
+<p>The standard <code>physics/3d/run_on_separate_thread</code> setting works. The PhysX step runs on the physics thread while the main thread
+prepares the next frame. The module's own nodes follow the same rules as stock bodies.</p>
+<h2>Area3D, characters and debris</h2>
+<ul>
+<li><strong>Areas</strong> detect rigid, kinematic and static bodies, moving areas included. A <strong>passive area</strong> (monitoring off, no overrides) costs the
+step nothing, so turn <code>monitoring</code> off on areas that only need to be hit by ray casts.</li>
+<li><strong>Area overrides</strong> work on rigid bodies: gravity (directional or point), linear and angular damping, and <strong>wind</strong>. Stock Godot and Jolt
+apply area wind only to <code>SoftBody3D</code>. PhysX also applies it to rigid bodies.</li>
+<li><strong>Characters on debris piles.</strong> A <code>CharacterBody3D</code> rides the floor it stands on, so a shifting box under its feet shoves it around.
+Put debris on its own collision layer, include that layer in the character's <code>collision_mask</code>, and leave it out of the character's
+<code>platform_floor_layers</code>. The character walks over and kicks the debris without riding it.</li>
+</ul>
+<h2>Shipping a game</h2>
+<p>Godot's official export templates do not contain this module. A game exports with a template <strong>built with the same options as
+the editor</strong> (<code>physx_gpu</code>, <code>blast_sdk</code>, <code>flow_sdk</code>).</p>
+<ul>
+<li>The release downloads for this fork include Windows export templates (standard and .NET). Install the <code>.tpz</code> with
+Editor &gt; Manage Export Templates &gt; Install from File.</li>
+<li>The editor copies the PhysX, Blast and Flow libraries next to the exported game (<code>native_runtime/include_physx_libraries</code>),
+together with the PhysX license notice. If one is missing, the export warns and says what the game loses.</li>
+<li><strong>Android (arm64, CPU only)</strong> is supported.</li>
+</ul>
+<h2>Building the module yourself</h2>
+<p>Most people do not need this. The setup script builds the PhysX SDK for you, see <a href="Getting-Started.html">Getting Started</a>. By hand:</p>
+<pre><code>python modules/godot_physx/misc/build_physx.py --gpu --blast --flow
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Adds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--gpu</code></td>
+<td>CUDA GPU dynamics (needs the CUDA Toolkit 12.8)</td>
+</tr>
+<tr>
+<td><code>--blast</code></td>
+<td>NVIDIA Blast, for destruction</td>
+</tr>
+<tr>
+<td><code>--flow</code></td>
+<td>NVIDIA Flow, for smoke and fire</td>
+</tr>
+<tr>
+<td><code>--alembic</code></td>
+<td>Alembic importer for hair grooms (editor only)</td>
+</tr>
+</tbody>
+</table>
+<h2>Determinism and multiplayer</h2>
+<ul>
+<li><strong>GPU dynamics is never deterministic.</strong> Do not use it for lockstep netcode or replays.</li>
+<li><strong>CPU is deterministic only with <code>enhanced_determinism</code></strong>, on the same binary and platform.</li>
+<li>For deterministic lockstep multiplayer, use the Jolt backend.</li>
+</ul>
+<h2>Editor tool: Optimize Shaders</h2>
+<p><strong>Project &gt; Tools &gt; Optimize Shaders...</strong> finds shaders in your project that do the same job and merges them. Every shader Godot
+compiles becomes render pipelines kept in memory, so duplicates cost time and memory. Imported projects can have hundreds (an Unreal
+import had 313 shaders where 192 did the same). Nothing looks different afterwards.</p>
+<p>See also <a href="PhysX-Limitations-and-FAQ.html">PhysX Limitations and FAQ</a>.</p>
+</main></div><footer>Diginaat Engine is an independent community fork of Godot Engine. Not affiliated with or endorsed by the Godot Foundation or NVIDIA.
+"Godot" is a trademark of the Godot Foundation. "NVIDIA", "DLSS", "RTX" and "PhysX" are trademarks of NVIDIA Corporation, used only to describe compatibility.
+Code is MIT licensed; see <a href="https://github.com/Diginaat/godot/blob/godot-diginaat-main/THIRD_PARTY_LICENSES.md">third-party licenses</a>.</footer>
+<script>const ROOT="../";
+const idx=[];fetch(ROOT+'search.json').then(r=>r.json()).then(d=>{idx.push(...d)});
+const q=document.getElementById('q'),res=document.getElementById('res');
+q.addEventListener('input',()=>{const s=q.value.trim().toLowerCase();if(s.length<2){res.style.display='none';return}
+const hits=idx.map(p=>({p,i:p.text.toLowerCase().indexOf(s),t:p.title.toLowerCase().includes(s)})).filter(x=>x.i>=0||x.t)
+.sort((a,b)=>b.t-a.t).slice(0,8);
+res.innerHTML=hits.map(h=>`<a href="${ROOT}wiki/${h.p.url}"><b>${h.p.title}</b><small>${h.i>=0?'…'+h.p.text.slice(Math.max(0,h.i-40),h.i+90).replace(/</g,'&lt;')+'…':''}</small></a>`).join('')||'<a>No results</a>';
+res.style.display='block'});
+document.addEventListener('click',e=>{if(!res.contains(e.target)&&e.target!==q)res.style.display='none'});
+</script></body></html>

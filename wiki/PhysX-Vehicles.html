@@ -1,0 +1,124 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PhysX: Vehicles · Diginaat Engine</title><meta name="description" content="Diginaat Engine: a community fork of Godot Engine with DDGI, a path tracer, DLSS, PhysX 5, GPU-driven rendering and weather.">
+<link rel="icon" type="image/png" href="../images/logo/favicon.png"><link rel="stylesheet" href="../style.css"></head><body>
+<header class="top"><a class="brand" href="../index.html"><img src="../images/logo/diginaat-engine-logo-white-transparent.png" alt="Diginaat Engine"></a>
+<input id="q" placeholder="Search the docs…" autocomplete="off"><div id="res"></div>
+<nav><a href="../wiki/Home.html">Docs</a><a href="../wiki/Getting-Started.html">Get started</a><a href="https://github.com/Diginaat/godot/releases">Download</a><a href="https://github.com/Diginaat/godot">GitHub</a></nav></header>
+<div class="warn"><b>Back up your project first.</b> Opening a project with this engine can break it, and it may not work in official Godot afterwards. <a href="../wiki/Getting-Started.html">Read more</a></div><div class="layout"><aside><a class="home" href="Home.html">Home</a>
+<p>Start</p>
+<a href="Getting-Started.html">Getting Started</a>
+<a href="What-Is-Different.html">What Is Different</a>
+<p>Rendering</p>
+<a href="Path-Tracing-and-DLSS.html">Path Tracing and DLSS</a>
+<a href="DDGI-Global-Illumination.html">DDGI Global Illumination</a>
+<a href="OSC-GI.html">OSC-GI <span class="tag">exp</span></a>
+<a href="Reflections.html">Reflections</a>
+<a href="Lighting-and-Materials.html">Lighting and Materials</a>
+<a href="Color-and-Tonemapping.html">Color and Tonemapping</a>
+<a href="Atmosphere-and-Sky.html">Atmosphere and Sky</a>
+<p>World and speed</p>
+<a href="Large-Worlds-and-GPU-Rendering.html">Large Worlds and GPU Rendering</a>
+<a href="Performance-Tuning.html">Performance Tuning</a>
+<a href="Level-Streaming.html">Level Streaming <span class="tag">exp</span></a>
+<a href="Weather-and-Wind.html">Weather and Wind</a>
+<p>PhysX module</p>
+<a href="PhysX-Physics.html">PhysX Physics</a>
+<a href="PhysX-Setup-and-Settings.html">PhysX Setup and Settings</a>
+<a href="PhysX-Fluids-and-Granular.html">PhysX Fluids and Granular</a>
+<a href="PhysX-Smoke-and-Fire.html">PhysX Smoke and Fire</a>
+<a href="PhysX-Cloth-and-Hair.html">PhysX Cloth and Hair</a>
+<a href="PhysX-Destruction-and-Debris.html">PhysX Destruction and Debris</a>
+<a class="on" href="PhysX-Vehicles.html">PhysX Vehicles</a>
+<a href="PhysX-Water-and-Boats.html">PhysX Water and Boats</a>
+<a href="PhysX-Ragdolls-and-Joints.html">PhysX Ragdolls and Joints</a>
+<a href="PhysX-Visual-Effects.html">PhysX Visual Effects</a>
+<a href="PhysX-Limitations-and-FAQ.html">PhysX Limitations and FAQ</a>
+<p>Editor</p>
+<a href="Editor-Features.html">Editor Features</a>
+<p>Help</p>
+<a href="Troubleshooting-and-FAQ.html">Troubleshooting and FAQ</a>
+<a href="Release-History.html">Release History</a>
+<a href="Maintainers-Guide.html">Maintainers Guide</a></aside><main><h1>PhysX: Vehicles</h1>
+<p>Vehicle nodes backed by PhysX's vehicle system (<code>PxVehicle2</code>). The stock <code>VehicleBody3D</code> and <code>VehicleWheel3D</code> also work on this backend and
+stay the right choice if your project might switch engines. Use these nodes for what the stock model cannot do: an <strong>engine torque response,
+Ackermann steering, a slip-based tire curve</strong> (grip peaks at small slip and falls when sliding), and <strong>per-wheel drive</strong>.</p>
+<h2>Set one up</h2>
+<ul>
+<li>Add a vehicle node, give it a <code>CollisionShape3D</code> child with a <code>BoxShape3D</code> for the chassis, and add <code>PhysXVehicleWheel3D</code> children.</li>
+<li>A vehicle faces its local <strong>+Z</strong> (like <code>VehicleBody3D</code>), with +X on its left. <code>get_forward()</code> and <code>get_forward_speed()</code> use that axis.</li>
+<li>A wheel's <code>position</code> is where it rests under load. A mesh parented under the wheel follows the live suspension, steering and roll with no code.</li>
+<li>Wheels carry suspension (<code>suspension_stiffness</code>, <code>_damping</code>, <code>_travel</code>) and tire (<code>tire_rest_grip</code>, <code>tire_slide_grip</code>, stiffnesses) settings.</li>
+</ul>
+<h2>The three nodes</h2>
+<table>
+<thead>
+<tr>
+<th>Node</th>
+<th>Wheels</th>
+<th>Drive it with</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>PhysXVehicle3D</code></strong></td>
+<td>4 (exactly 2 with <code>use_as_steering</code>)</td>
+<td><code>throttle</code>, <code>brake</code> (0 to 1), <code>steer</code> (-1 to 1), <code>reverse</code></td>
+</tr>
+<tr>
+<td><strong><code>PhysXMotorcycle3D</code></strong></td>
+<td>2: front steering, rear traction</td>
+<td>The same. <strong>Balance is your script's job</strong></td>
+</tr>
+<tr>
+<td><strong><code>PhysXTank3D</code></strong></td>
+<td>2 to 16, skid-steer. Wheels join the left or right track by the sign of their local X</td>
+<td><code>left_ratio</code> and <code>right_ratio</code> (-1 to 1). Opposite signs pivot in place</td>
+</tr>
+</tbody>
+</table>
+<h3>Car options</h3>
+<ul>
+<li>Front and rear <strong>anti-roll bars</strong>, <code>ackermann_strength</code>, a custom <code>center_of_mass</code>.</li>
+<li><strong><code>drivetrain</code>:</strong>
+<ul>
+<li><strong>Direct</strong> (default): throttle is wheel torque, up to <code>max_engine_torque</code>.</li>
+<li><strong>Engine:</strong> a real engine (<code>engine_peak_torque</code>, <code>engine_max_rpm</code>, <code>engine_idle_rpm</code>, optional <code>engine_torque_curve</code>) through a clutch and gearbox
+(<code>gear_ratios</code>, <code>reverse_gear_ratio</code>, <code>final_drive_ratio</code>, <code>gear_switch_time</code>). With <code>automatic_transmission</code> on, an autobox shifts for you. Otherwise set <code>gear</code>.
+<code>clutch</code> goes from 0 (engaged) to 1 (pressed). <code>differential</code> is <strong>Open</strong> or <strong>Limited Slip</strong>.</li>
+<li>Read the state with <code>get_current_gear()</code>, <code>get_target_gear()</code> and <code>get_engine_rpm()</code>.</li>
+</ul>
+</li>
+<li><strong><code>tire_force_point</code></strong> (0 to 1): where the tires push on the chassis. At 0 the body barely pitches. At 1 (like <code>VehicleBody3D</code>) braking dives the nose, hard
+acceleration squats the rear, and a high center of mass can roll over in a turn.</li>
+<li><strong>Handbrake</strong> on the rear wheels. <strong><code>tire_grip</code></strong> scales every tire's grip live, for ice or mud.</li>
+</ul>
+<h3>Motorcycle</h3>
+<p>PhysX has no balance mechanism. Read <code>get_roll_angle()</code> and <code>get_angular_velocity()</code> each tick and correct with <code>apply_torque_impulse()</code>, like a rider would.
+The default engine is a sport bike: 110 N·m to 12,000 RPM, six close gears, about 115 km/h in first. A bike with no rider needs more <code>tire_friction</code> on the rear.</p>
+<h2>Playing well with the rest of the world</h2>
+<ul>
+<li>Vehicles look like bodies to ray casts, shape queries and <code>CharacterBody3D</code> motion, and report the vehicle node as the collider. A character can stand on a moving car roof.</li>
+<li>Use <code>apply_force()</code>, <code>apply_impulse()</code>, <code>apply_torque()</code>, <code>set_linear_velocity()</code> and <code>teleport(transform)</code> as with a <code>RigidBody3D</code>.</li>
+<li><code>add_collision_exception_with()</code> stops a vehicle from colliding with a body or another vehicle.</li>
+<li>Vehicles sleep when parked (<code>can_sleep</code>) and <strong>only simulate in a running game</strong>, never in the editor.</li>
+<li><code>collision_mask</code> applies to the chassis and the wheels. A wheel only rests on shapes in its mask and never on an <code>Area3D</code>.</li>
+<li><code>Area3D</code> does not detect vehicles yet.</li>
+</ul>
+<h2>Tips</h2>
+<ul>
+<li>Defaults come from PhysX's own samples, which make a quick car. Tame it with <code>engine_peak_torque</code> and the gear ratios.</li>
+<li>A car on ice? Lower <code>tire_grip</code>. Add water with <a href="PhysX-Water-and-Boats.html">PhysX Water and Boats</a>.</li>
+</ul>
+</main></div><footer>Diginaat Engine is an independent community fork of Godot Engine. Not affiliated with or endorsed by the Godot Foundation or NVIDIA.
+"Godot" is a trademark of the Godot Foundation. "NVIDIA", "DLSS", "RTX" and "PhysX" are trademarks of NVIDIA Corporation, used only to describe compatibility.
+Code is MIT licensed; see <a href="https://github.com/Diginaat/godot/blob/godot-diginaat-main/THIRD_PARTY_LICENSES.md">third-party licenses</a>.</footer>
+<script>const ROOT="../";
+const idx=[];fetch(ROOT+'search.json').then(r=>r.json()).then(d=>{idx.push(...d)});
+const q=document.getElementById('q'),res=document.getElementById('res');
+q.addEventListener('input',()=>{const s=q.value.trim().toLowerCase();if(s.length<2){res.style.display='none';return}
+const hits=idx.map(p=>({p,i:p.text.toLowerCase().indexOf(s),t:p.title.toLowerCase().includes(s)})).filter(x=>x.i>=0||x.t)
+.sort((a,b)=>b.t-a.t).slice(0,8);
+res.innerHTML=hits.map(h=>`<a href="${ROOT}wiki/${h.p.url}"><b>${h.p.title}</b><small>${h.i>=0?'…'+h.p.text.slice(Math.max(0,h.i-40),h.i+90).replace(/</g,'&lt;')+'…':''}</small></a>`).join('')||'<a>No results</a>';
+res.style.display='block'});
+document.addEventListener('click',e=>{if(!res.contains(e.target)&&e.target!==q)res.style.display='none'});
+</script></body></html>

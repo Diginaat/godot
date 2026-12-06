@@ -1,0 +1,160 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PhysX: Smoke, Fire and Dust (NVIDIA Flow) · Diginaat Engine</title><meta name="description" content="Diginaat Engine: a community fork of Godot Engine with DDGI, a path tracer, DLSS, PhysX 5, GPU-driven rendering and weather.">
+<link rel="icon" type="image/png" href="../images/logo/favicon.png"><link rel="stylesheet" href="../style.css"></head><body>
+<header class="top"><a class="brand" href="../index.html"><img src="../images/logo/diginaat-engine-logo-white-transparent.png" alt="Diginaat Engine"></a>
+<input id="q" placeholder="Search the docs…" autocomplete="off"><div id="res"></div>
+<nav><a href="../wiki/Home.html">Docs</a><a href="../wiki/Getting-Started.html">Get started</a><a href="https://github.com/Diginaat/godot/releases">Download</a><a href="https://github.com/Diginaat/godot">GitHub</a></nav></header>
+<div class="warn"><b>Back up your project first.</b> Opening a project with this engine can break it, and it may not work in official Godot afterwards. <a href="../wiki/Getting-Started.html">Read more</a></div><div class="layout"><aside><a class="home" href="Home.html">Home</a>
+<p>Start</p>
+<a href="Getting-Started.html">Getting Started</a>
+<a href="What-Is-Different.html">What Is Different</a>
+<p>Rendering</p>
+<a href="Path-Tracing-and-DLSS.html">Path Tracing and DLSS</a>
+<a href="DDGI-Global-Illumination.html">DDGI Global Illumination</a>
+<a href="OSC-GI.html">OSC-GI <span class="tag">exp</span></a>
+<a href="Reflections.html">Reflections</a>
+<a href="Lighting-and-Materials.html">Lighting and Materials</a>
+<a href="Color-and-Tonemapping.html">Color and Tonemapping</a>
+<a href="Atmosphere-and-Sky.html">Atmosphere and Sky</a>
+<p>World and speed</p>
+<a href="Large-Worlds-and-GPU-Rendering.html">Large Worlds and GPU Rendering</a>
+<a href="Performance-Tuning.html">Performance Tuning</a>
+<a href="Level-Streaming.html">Level Streaming <span class="tag">exp</span></a>
+<a href="Weather-and-Wind.html">Weather and Wind</a>
+<p>PhysX module</p>
+<a href="PhysX-Physics.html">PhysX Physics</a>
+<a href="PhysX-Setup-and-Settings.html">PhysX Setup and Settings</a>
+<a href="PhysX-Fluids-and-Granular.html">PhysX Fluids and Granular</a>
+<a class="on" href="PhysX-Smoke-and-Fire.html">PhysX Smoke and Fire</a>
+<a href="PhysX-Cloth-and-Hair.html">PhysX Cloth and Hair</a>
+<a href="PhysX-Destruction-and-Debris.html">PhysX Destruction and Debris</a>
+<a href="PhysX-Vehicles.html">PhysX Vehicles</a>
+<a href="PhysX-Water-and-Boats.html">PhysX Water and Boats</a>
+<a href="PhysX-Ragdolls-and-Joints.html">PhysX Ragdolls and Joints</a>
+<a href="PhysX-Visual-Effects.html">PhysX Visual Effects</a>
+<a href="PhysX-Limitations-and-FAQ.html">PhysX Limitations and FAQ</a>
+<p>Editor</p>
+<a href="Editor-Features.html">Editor Features</a>
+<p>Help</p>
+<a href="Troubleshooting-and-FAQ.html">Troubleshooting and FAQ</a>
+<a href="Release-History.html">Release History</a>
+<a href="Maintainers-Guide.html">Maintainers Guide</a></aside><main><h1>PhysX: Smoke, Fire and Dust (NVIDIA Flow)</h1>
+<p><code>PhysXFlow3D</code> runs <strong>NVIDIA Flow</strong>, a sparse, unbounded gas grid that grows wherever the gas goes. It does pressure, vorticity and real
+<strong>combustion</strong> (fuel, temperature, burn).</p>
+<p><strong>When to use it:</strong> campfires, explosions, chimney smoke, dust clouds, fog that swirls around moving bodies.</p>
+<p><strong>How it runs.</strong> On Godot's own <code>RenderingDevice</code> (Vulkan or Direct3D 12), <strong>not CUDA</strong>, so it works on any GPU the Forward+ or Mobile
+renderer works on. Nothing goes through the CPU unless <code>cpu_readback</code> is on (needed for <code>sample_smoke()</code> and <code>sample_temperature()</code>,
+for example heat damage from a fire).</p>
+<h2>Quick start</h2>
+<ol>
+<li>Add a <strong><code>PhysXFlow3D</code></strong> node. It is the grid and the look.</li>
+<li>Add one or more <strong><code>PhysXFlowEmitter3D</code></strong> nodes (a sphere or box) that feed it gas.</li>
+<li>Press Play.</li>
+</ol>
+<p>An emitter feeds the flow named in its <code>flow</code> path, or the scene's only flow if empty. So emitters can live inside other scenes, such as a
+vehicle's wheels or a weapon's nozzle.</p>
+<h2>Emitters</h2>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>velocity</code>, <code>temperature</code>, <code>fuel</code>, <code>burn</code>, <code>smoke</code>, <code>divergence</code>, <code>couple_rate</code></td>
+<td>What the emitter adds to the gas</td>
+</tr>
+<tr>
+<td><code>collision</code></td>
+<td>Turn the emitter into a solid instead</td>
+</tr>
+</tbody>
+</table>
+<p>Physics bodies within <code>collision_range</code> are solids already (box, sphere, capsule, cylinder), and moving bodies push the gas.</p>
+<h3>PhysXFlowPointEmitter3D</h3>
+<p>Feeds gas from a <strong>cloud of points</strong> instead of one shape. Hand it positions with <code>set_points()</code>, or set its <code>source</code> to a
+<code>PhysXParticleFluid3D</code> and it takes its points from the fluid's particles by itself. The demo sets a liquid flamethrower on fire this way:
+3,000 particles of the stream become hot fuel points, so the fire follows the arc and keeps burning where the liquid lands.</p>
+<h2>Combustion</h2>
+<p>Per flow, in the Combustion group: how fast fuel burns, and the heat, smoke and expansion each burn adds (<code>combustion_*</code>).</p>
+<table>
+<thead>
+<tr>
+<th>Want</th>
+<th>Try</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A clean gas flame</td>
+<td>Lower <code>combustion_smoke_per_burn</code></td>
+</tr>
+<tr>
+<td>A flame whose heat does not linger</td>
+<td>Lower <code>combustion_temperature_per_burn</code></td>
+</tr>
+<tr>
+<td>Heavy smoke that sinks</td>
+<td>A negative <code>combustion_buoyancy_per_smoke</code></td>
+</tr>
+</tbody>
+</table>
+<h2>Look</h2>
+<p><code>PhysXFlowRenderEffect</code> draws every flow with Flow's ray marcher after transparent geometry, self-shadowed by the first <code>DirectionalLight3D</code>.
+It installs itself. With no <code>Compositor</code> in the world it adds one, and your own <code>Compositor</code> is never modified.</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>smoke_density</code>, <code>smoke_color</code> / <code>smoke_ramp</code></td>
+<td>The smoke</td>
+</tr>
+<tr>
+<td><code>heat_ramp</code>, <code>temperature_range</code>, <code>emission_strength</code></td>
+<td>The fire's glow</td>
+</tr>
+<tr>
+<td><code>shadow_steps</code></td>
+<td>Self-shadow quality</td>
+</tr>
+<tr>
+<td><code>ray_march_step_scale</code></td>
+<td>Coarser steps are cheaper (for big or distant gas)</td>
+</tr>
+</tbody>
+</table>
+<h3>Point and spot lights in gas</h3>
+<p>Turn on <code>light_scattering</code> and nearby <code>OmniLight3D</code> and <code>SpotLight3D</code> glow in the gas, each with its own color, range and cone. With
+<code>scattering_receive_shadows</code>, pillars in front of a lamp cut dark shafts through fog. About 0.7 ms at 1080p for one shadowed light over a
+screen of ground fog. A light's <code>light_volumetric_fog_energy</code> scales its glow, and 0 keeps it out of the gas.</p>
+<h2>Limits</h2>
+<ul>
+<li>Solids for the gas: only box, sphere, capsule and cylinder shapes.</li>
+<li>Needs Forward+ or Mobile (not Compatibility, not headless).</li>
+<li>Each flow is its own grid, drawn back to front, so flows sharing space can sort wrongly.</li>
+<li>It draws after transparent geometry, so an additive mesh inside the gas is painted over. Use an opaque glowing mesh for a flame core.</li>
+<li>Creating a grid holds the main thread for one frame (65 to 91 ms measured).</li>
+<li>One step per rendered frame, so below 60 fps the gas falls behind game time.</li>
+<li>NanoVDB volume emitters are not supported. Flow does not build on macOS.</li>
+<li>In VR, the Flow gas is drawn per eye correctly.</li>
+</ul>
+</main></div><footer>Diginaat Engine is an independent community fork of Godot Engine. Not affiliated with or endorsed by the Godot Foundation or NVIDIA.
+"Godot" is a trademark of the Godot Foundation. "NVIDIA", "DLSS", "RTX" and "PhysX" are trademarks of NVIDIA Corporation, used only to describe compatibility.
+Code is MIT licensed; see <a href="https://github.com/Diginaat/godot/blob/godot-diginaat-main/THIRD_PARTY_LICENSES.md">third-party licenses</a>.</footer>
+<script>const ROOT="../";
+const idx=[];fetch(ROOT+'search.json').then(r=>r.json()).then(d=>{idx.push(...d)});
+const q=document.getElementById('q'),res=document.getElementById('res');
+q.addEventListener('input',()=>{const s=q.value.trim().toLowerCase();if(s.length<2){res.style.display='none';return}
+const hits=idx.map(p=>({p,i:p.text.toLowerCase().indexOf(s),t:p.title.toLowerCase().includes(s)})).filter(x=>x.i>=0||x.t)
+.sort((a,b)=>b.t-a.t).slice(0,8);
+res.innerHTML=hits.map(h=>`<a href="${ROOT}wiki/${h.p.url}"><b>${h.p.title}</b><small>${h.i>=0?'…'+h.p.text.slice(Math.max(0,h.i-40),h.i+90).replace(/</g,'&lt;')+'…':''}</small></a>`).join('')||'<a>No results</a>';
+res.style.display='block'});
+document.addEventListener('click',e=>{if(!res.contains(e.target)&&e.target!==q)res.style.display='none'});
+</script></body></html>

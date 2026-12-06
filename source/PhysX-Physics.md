@@ -1,7 +1,9 @@
-# PhysX Physics
+# PhysX Module
 
-The PhysX 5 module (`modules/godot_physx`) is made by **Wild Ox Studios** ([uno1982](https://github.com/uno1982)). The fork
-vendors and adapts it. It is an NVIDIA PhysX 5 physics server with optional CUDA GPU dynamics.
+The PhysX module adds NVIDIA **PhysX 5** to the engine as a full 3D physics backend, with optional **CUDA GPU dynamics**. On top of normal physics it brings
+fluids, sand, smoke and fire, cloth, hair, destruction, vehicles, water, boats, active ragdolls and a set of camera and lighting effects.
+
+This section has **ten pages**. Start here for the big picture, then open the page for what you need.
 
 ## PhysX module by Wild Ox Studios
 
@@ -16,17 +18,33 @@ This fork only vendors and adapts it. All the PhysX work is theirs.
 
 <br clear="left">
 
+## The PhysX pages
+
+| Page | What is in it |
+| --- | --- |
+| [[PhysX Setup and Settings]] | Turn it on, GPU or CPU, project settings, exporting a game, building, determinism, Optimize Shaders |
+| [[PhysX Fluids and Granular]] | `PhysXParticleFluid3D` (PBD and MPM, three render modes), `PhysXGranular3D` sand and snow |
+| [[PhysX Smoke and Fire]] | `PhysXFlow3D` (NVIDIA Flow), emitters, combustion, light in gas |
+| [[PhysX Cloth and Hair]] | `PhysXCloth3D`, `PhysXSkinnedCloth3D`, GPU soft bodies, `PhysXGroom3D` hair (experimental) |
+| [[PhysX Destruction and Debris]] | `PhysXDestructible3D` with Blast and the fracture tool, `PhysXChunkEmitter3D` |
+| [[PhysX Vehicles]] | `PhysXVehicle3D`, `PhysXMotorcycle3D`, `PhysXTank3D`, engines and gearboxes |
+| [[PhysX Water and Boats]] | `PhysXWaterSurface3D`, buoyancy, boats, wakes and spray |
+| [[PhysX Ragdolls and Joints]] | Active ragdolls with joint drives, joint notes |
+| [[PhysX Visual Effects]] | Lens dirt and flare, light shafts, sky and day/night, mirrors, `PXTGI3D` (experimental) |
+| [[PhysX Limitations and FAQ]] | Known limits, VR, which engine to pick, FAQ |
+
 ## Turn it on
 
-Project Settings > Physics > 3D > Physics Engine = **PhysX**. Every standard 3D physics node keeps working. GPU dynamics start
-automatically on a CUDA GPU. The log shows `PhysX 5.10.0 initialized [GPU]`. Without CUDA it runs on the CPU.
+Project Settings > Physics > 3D > Physics Engine = **PhysX**. Every standard 3D physics node keeps working. GPU dynamics start automatically on a CUDA GPU. The log shows
+`PhysX 5.10.0 initialized [GPU]`. Without CUDA it runs on the CPU. More in [[PhysX Setup and Settings]].
 
 ## When to choose PhysX
 
 | You need | Choose |
 | --- | --- |
 | Thousands of rigid bodies | PhysX GPU |
-| Fluids, cloth, destruction, vehicles, water, boats | PhysX (nothing else in the engine does these) |
+| Fluids, cloth, destruction, vehicles with engines, water, boats, Flow smoke | PhysX (nothing else in the engine does these) |
+| Deterministic lockstep multiplayer | Jolt |
 | A small game with a few bodies | Stock Jolt or GodotPhysics is fine |
 
 ## Speed (ms per physics tick, lower is better)
@@ -39,31 +57,36 @@ automatically on a CUDA GPU. The log shows `PhysX 5.10.0 initialized [GPU]`. Wit
 
 Small scenes can be faster on the CPU. The GPU wins as the count grows.
 
-## What it adds
+## Everything the module adds, at a glance
 
-| Node | What for |
-| --- | --- |
-| `PhysXParticleFluid3D` | GPU fluid with surface meshing |
-| `PhysXGranular3D` | Sand and snow |
-| `PhysXGas3D` | Smoke and fire |
-| `PhysXCloth3D`, `PhysXSkinnedCloth3D` | Cloth, also on animated characters, with wind |
-| GPU soft bodies | The stock `SoftBody3D` runs on the GPU |
-| `PhysXDestructible3D` | Runtime mesh fracture with NVIDIA Blast. Right-click a mesh and choose **Fracture with Blast...** |
-| `PhysXChunkEmitter3D` | Debris |
-| `PhysXFlow3D`, `PhysXFlowEmitter3D` | NVIDIA Flow sparse-grid smoke, fire and dust |
-| `PhysXVehicle3D`, `PhysXMotorcycle3D`, `PhysXTank3D` | Vehicles with engine drives |
-| `PhysXWaterSurface3D` | FFT ocean, caustics |
-| `PhysXBuoyancy3D`, `PhysXBoat3D` | Floating, boats, wakes and spray |
-| Active ragdolls | Joint drives pull a ragdoll toward an animated pose |
-| `PhysXLensDirt3D`, `PhysXLensFlare3D`, `PhysXLightShafts3D` | Camera effects |
-| `PXTGI3D` (**experimental**) | Global illumination from the module, with emissive surfaces as lights |
+| Node or feature | What for | Page |
+| --- | --- | --- |
+| GPU rigid-body dynamics | Thousands of bodies, automatic CPU fallback | Setup |
+| `PhysXParticleFluid3D` | Liquid with foam and a surface (particles, mesh or screen space) | Fluids |
+| `PhysXGranular3D` | Sand, gravel and snow | Fluids |
+| `PhysXFlow3D`, `PhysXFlowEmitter3D`, `PhysXFlowPointEmitter3D` | Smoke, fire and dust with real combustion | Flow |
+| `PhysXGas3D` | Smoke and fire | Flow |
+| `PhysXCloth3D` | Flags, curtains, banners | Cloth |
+| `PhysXSkinnedCloth3D` | Capes, robes and skirts on characters | Cloth |
+| GPU soft bodies | The stock `SoftBody3D` on the GPU | Cloth |
+| `PhysXGroom3D` (**experimental**) | Strand hair and fur from Alembic grooms | Cloth |
+| `PhysXDestructible3D` | Runtime mesh fracture (NVIDIA Blast) and the **Fracture with Blast...** tool | Destruction |
+| `PhysXChunkEmitter3D` | Impact debris and bursts of real bodies | Destruction |
+| `PhysXVehicle3D`, `PhysXMotorcycle3D`, `PhysXTank3D` | Vehicles with engine, clutch, gearbox and slip-based tires | Vehicles |
+| `PhysXWaterSurface3D` | FFT ocean, ripples, beaches, endless sea | Water |
+| `PhysXBuoyancy3D`, `PhysXBoat3D`, `PhysXWaterWake3D`, `PhysXWaterSpray3D` | Floating, driving and wakes | Water |
+| Active ragdoll joint drives | A ragdoll that follows an animation | Ragdolls |
+| `PhysXLensDirt3D`, `PhysXLensFlare3D`, `PhysXLightShafts3D` | Camera effects | Visual Effects |
+| `PhysXSkyAtmosphere3D` | Physically based sky, clouds, day and night | Visual Effects |
+| `PhysXMirror3D` | A flat mirror with the real render | Visual Effects |
+| `PXTGI3D` (**experimental**) | Real-time bounce light with nothing to bake | Visual Effects |
+| Optimize Shaders | Merges duplicate shaders in a project | Setup |
 
 Wind from [[Weather and Wind]] moves cloth (`PhysXCloth3D.use_global_wind`).
 
 ## Good to know
 
-- **Experimental:** `PXTGI3D`. PhysX GPU on **Linux** is unverified upstream.
+- **Experimental:** `PXTGI3D` and `PhysXGroom3D`. PhysX GPU on **Linux** is unverified upstream.
 - Exported Windows games get the PhysX, Blast and Flow DLLs automatically (`native_runtime/include_physx_libraries`).
-- Try the demo scenes in [godot-physx-example](https://github.com/uno1982/godot-physx-example). `cpu/` works everywhere, `gpu/` needs
-  CUDA, `flow/` needs Flow (included in release editors).
-- Full docs: `modules/godot_physx/README.md`.
+- Try the demo scenes in [godot-physx-example](https://github.com/uno1982/godot-physx-example). `cpu/` works everywhere, `gpu/` needs CUDA, `flow/` needs Flow (included in release editors).
+- The module's own full documentation is `modules/godot_physx/README.md` in the repository.

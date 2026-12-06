@@ -26,7 +26,7 @@ It only covers what is in the main branch, `godot-diginaat-main`.
 | Build a huge open world | [[Large Worlds and GPU Rendering]], [[Level Streaming]] |
 | Get more FPS | [[Performance Tuning]] |
 | Add rain, wind and storms | [[Weather and Wind]] |
-| Use GPU physics, cloth, fluids, vehicles | [[PhysX Physics]] |
+| Use GPU physics, cloth, fluids, vehicles | [[PhysX Physics]] (the PhysX section) |
 | Work comfortably in the editor | [[Editor Features]] |
 | Fix a problem | [[Troubleshooting and FAQ]] |
 | Keep the fork updated or make a release | [[Maintainers Guide]] |
@@ -50,14 +50,15 @@ and [Snesmocha](https://github.com/Snesmocha) (mocha) for all the help with the 
 
 ## Experimental features
 
-Some tools are still in development. Their pages start with an **Experimental** notice. Try them, give feedback, but do
+Some tools are still in development. Their pages or sections start with an **Experimental** notice. Try them, give feedback, but do
 not build a shipping game on them yet.
 
 | Feature | Page |
 | --- | --- |
 | OSC-GI | [[OSC-GI]] |
 | Cluster LOD, far-field voxel levels (`VoxelField3D`) | [[Large Worlds and GPU Rendering]] |
-| `PXTGI3D` (PhysX global illumination) | [[PhysX Physics]] |
+| `PXTGI3D` (PhysX global illumination) | [[PhysX Visual Effects]] |
+| `PhysXGroom3D` (strand hair) | [[PhysX Cloth and Hair]] |
 | Level streaming (`LevelStreamer3D`) | [[Level Streaming]] |
 
 ## Three rules to remember

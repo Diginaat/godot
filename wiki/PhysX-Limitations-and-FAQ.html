@@ -1,0 +1,117 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PhysX: Limitations and FAQ · Diginaat Engine</title><meta name="description" content="Diginaat Engine: a community fork of Godot Engine with DDGI, a path tracer, DLSS, PhysX 5, GPU-driven rendering and weather.">
+<link rel="icon" type="image/png" href="../images/logo/favicon.png"><link rel="stylesheet" href="../style.css"></head><body>
+<header class="top"><a class="brand" href="../index.html"><img src="../images/logo/diginaat-engine-logo-white-transparent.png" alt="Diginaat Engine"></a>
+<input id="q" placeholder="Search the docs…" autocomplete="off"><div id="res"></div>
+<nav><a href="../wiki/Home.html">Docs</a><a href="../wiki/Getting-Started.html">Get started</a><a href="https://github.com/Diginaat/godot/releases">Download</a><a href="https://github.com/Diginaat/godot">GitHub</a></nav></header>
+<div class="warn"><b>Back up your project first.</b> Opening a project with this engine can break it, and it may not work in official Godot afterwards. <a href="../wiki/Getting-Started.html">Read more</a></div><div class="layout"><aside><a class="home" href="Home.html">Home</a>
+<p>Start</p>
+<a href="Getting-Started.html">Getting Started</a>
+<a href="What-Is-Different.html">What Is Different</a>
+<p>Rendering</p>
+<a href="Path-Tracing-and-DLSS.html">Path Tracing and DLSS</a>
+<a href="DDGI-Global-Illumination.html">DDGI Global Illumination</a>
+<a href="OSC-GI.html">OSC-GI <span class="tag">exp</span></a>
+<a href="Reflections.html">Reflections</a>
+<a href="Lighting-and-Materials.html">Lighting and Materials</a>
+<a href="Color-and-Tonemapping.html">Color and Tonemapping</a>
+<a href="Atmosphere-and-Sky.html">Atmosphere and Sky</a>
+<p>World and speed</p>
+<a href="Large-Worlds-and-GPU-Rendering.html">Large Worlds and GPU Rendering</a>
+<a href="Performance-Tuning.html">Performance Tuning</a>
+<a href="Level-Streaming.html">Level Streaming <span class="tag">exp</span></a>
+<a href="Weather-and-Wind.html">Weather and Wind</a>
+<p>PhysX module</p>
+<a href="PhysX-Physics.html">PhysX Physics</a>
+<a href="PhysX-Setup-and-Settings.html">PhysX Setup and Settings</a>
+<a href="PhysX-Fluids-and-Granular.html">PhysX Fluids and Granular</a>
+<a href="PhysX-Smoke-and-Fire.html">PhysX Smoke and Fire</a>
+<a href="PhysX-Cloth-and-Hair.html">PhysX Cloth and Hair</a>
+<a href="PhysX-Destruction-and-Debris.html">PhysX Destruction and Debris</a>
+<a href="PhysX-Vehicles.html">PhysX Vehicles</a>
+<a href="PhysX-Water-and-Boats.html">PhysX Water and Boats</a>
+<a href="PhysX-Ragdolls-and-Joints.html">PhysX Ragdolls and Joints</a>
+<a href="PhysX-Visual-Effects.html">PhysX Visual Effects</a>
+<a class="on" href="PhysX-Limitations-and-FAQ.html">PhysX Limitations and FAQ</a>
+<p>Editor</p>
+<a href="Editor-Features.html">Editor Features</a>
+<p>Help</p>
+<a href="Troubleshooting-and-FAQ.html">Troubleshooting and FAQ</a>
+<a href="Release-History.html">Release History</a>
+<a href="Maintainers-Guide.html">Maintainers Guide</a></aside><main><h1>PhysX: Limitations and FAQ</h1>
+<h2>Which physics engine should I pick?</h2>
+<table>
+<thead>
+<tr>
+<th>Situation</th>
+<th>Pick</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A normal game with modest physics, CPU only</td>
+<td>Jolt (also in this fork)</td>
+</tr>
+<tr>
+<td>Deterministic lockstep multiplayer</td>
+<td>Jolt</td>
+</tr>
+<tr>
+<td>Thousands of rigid bodies</td>
+<td>PhysX GPU</td>
+</tr>
+<tr>
+<td>Fluid, granular, Flow smoke, cloth, hair, Blast destruction, vehicles with engines, water</td>
+<td>PhysX</td>
+</tr>
+<tr>
+<td>You might switch engines later</td>
+<td>Stock <code>VehicleBody3D</code> and stock nodes. Use module nodes only where you need them</td>
+</tr>
+</tbody>
+</table>
+<h2>Platform notes</h2>
+<ul>
+<li><strong>GPU dynamics</strong> needs an NVIDIA GPU with CUDA. Everything else has a fallback.</li>
+<li><strong>PhysX GPU on Linux</strong> is unverified upstream.</li>
+<li><strong>Flow</strong> does not build on macOS.</li>
+<li><strong>Android</strong> is arm64, CPU only.</li>
+<li><strong>Experimental:</strong> <code>PXTGI3D</code> and <code>PhysXGroom3D</code> (hair).</li>
+</ul>
+<h2>Known limitations</h2>
+<ul>
+<li><strong>Bounce between two bouncy bodies.</strong> Godot and Jolt add the two bounce values. PhysX can only pick one, so this backend uses the larger one. Exact when one side is 0 (a ball on an
+ordinary floor), but two bouncy bodies bounce less than the sum.</li>
+<li><strong>Concave (trimesh) shapes</strong> are static and kinematic only. They collide on front faces unless <code>backface_collision</code> is on, which doubles their memory.</li>
+<li><strong>HeightMapShape3D</strong> works, quantized to 16 bits over its height range. Static and kinematic only.</li>
+<li><strong>Node scale</strong> is baked into the shape. Box, convex, trimesh and height field support non-uniform scale. <strong>Sphere and capsule are uniform-only</strong> (a warning prints once).</li>
+<li><strong>Cylinders</strong> are approximated by a 16-sided prism.</li>
+<li><strong>Area-to-area detection</strong> works but costs real per-step work, because PhysX never reports trigger-trigger pairs. Turn <code>monitoring</code> off on areas that do not need it.</li>
+<li><strong>Joint chains</strong> under constant force drift with the default solver (see <a href="PhysX-Ragdolls-and-Joints.html">PhysX Ragdolls and Joints</a>).</li>
+<li><strong>Cloth:</strong> <code>PhysXCloth3D</code> self-collision is off and tearing is not implemented.</li>
+<li><strong>Hair:</strong> collides only with up to 16 capsules and spheres. Not with itself.</li>
+<li><strong>Vehicles:</strong> <code>Area3D</code> does not detect them yet.</li>
+<li><strong>Not yet implemented:</strong> articulations (<code>PxArticulation</code>), per-actor solver iteration counts, PhysX collision groups, joint softness, bias and restitution.</li>
+</ul>
+<h2>VR and XR</h2>
+<p>These are computed once with the combined camera, so they are <strong>wrong in a headset</strong>: <code>PXTGI3D</code> and Screen Space hair (use Mesh hair in VR). The light shafts, lens effects, Flow gas
+and screen-space fluid are drawn correctly per eye.</p>
+<h2>FAQ</h2>
+<p><strong>Do I have to change my code?</strong> No. Switch the engine in Project Settings and your standard physics nodes keep working.</p>
+<p><strong>Can I use the module nodes with Jolt?</strong> Some work on any backend: <code>PhysXChunkEmitter3D</code>, the boat nodes and <code>PhysXCloth3D</code> in CPU mode. Others need PhysX.</p>
+<p><strong>Why does my fluid not show in the editor?</strong> The GPU simulation does not run in the editor. Press Play.</p>
+<p><strong>Why is the GPU slower than the CPU in my small scene?</strong> Every step waits for the GPU, so tiny scenes can be faster on the CPU. Turn off <code>gpu_dynamics</code> to compare.</p>
+<p><strong>Where do I find demo scenes?</strong> <a href="https://github.com/uno1982/godot-physx-example">godot-physx-example</a>. See <a href="PhysX-Physics.html">PhysX Physics</a> for credits and links.</p>
+</main></div><footer>Diginaat Engine is an independent community fork of Godot Engine. Not affiliated with or endorsed by the Godot Foundation or NVIDIA.
+"Godot" is a trademark of the Godot Foundation. "NVIDIA", "DLSS", "RTX" and "PhysX" are trademarks of NVIDIA Corporation, used only to describe compatibility.
+Code is MIT licensed; see <a href="https://github.com/Diginaat/godot/blob/godot-diginaat-main/THIRD_PARTY_LICENSES.md">third-party licenses</a>.</footer>
+<script>const ROOT="../";
+const idx=[];fetch(ROOT+'search.json').then(r=>r.json()).then(d=>{idx.push(...d)});
+const q=document.getElementById('q'),res=document.getElementById('res');
+q.addEventListener('input',()=>{const s=q.value.trim().toLowerCase();if(s.length<2){res.style.display='none';return}
+const hits=idx.map(p=>({p,i:p.text.toLowerCase().indexOf(s),t:p.title.toLowerCase().includes(s)})).filter(x=>x.i>=0||x.t)
+.sort((a,b)=>b.t-a.t).slice(0,8);
+res.innerHTML=hits.map(h=>`<a href="${ROOT}wiki/${h.p.url}"><b>${h.p.title}</b><small>${h.i>=0?'…'+h.p.text.slice(Math.max(0,h.i-40),h.i+90).replace(/</g,'&lt;')+'…':''}</small></a>`).join('')||'<a>No results</a>';
+res.style.display='block'});
+document.addEventListener('click',e=>{if(!res.contains(e.target)&&e.target!==q)res.style.display='none'});
+</script></body></html>

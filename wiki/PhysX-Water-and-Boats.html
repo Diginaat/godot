@@ -1,0 +1,138 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PhysX: Water and Boats · Diginaat Engine</title><meta name="description" content="Diginaat Engine: a community fork of Godot Engine with DDGI, a path tracer, DLSS, PhysX 5, GPU-driven rendering and weather.">
+<link rel="icon" type="image/png" href="../images/logo/favicon.png"><link rel="stylesheet" href="../style.css"></head><body>
+<header class="top"><a class="brand" href="../index.html"><img src="../images/logo/diginaat-engine-logo-white-transparent.png" alt="Diginaat Engine"></a>
+<input id="q" placeholder="Search the docs…" autocomplete="off"><div id="res"></div>
+<nav><a href="../wiki/Home.html">Docs</a><a href="../wiki/Getting-Started.html">Get started</a><a href="https://github.com/Diginaat/godot/releases">Download</a><a href="https://github.com/Diginaat/godot">GitHub</a></nav></header>
+<div class="warn"><b>Back up your project first.</b> Opening a project with this engine can break it, and it may not work in official Godot afterwards. <a href="../wiki/Getting-Started.html">Read more</a></div><div class="layout"><aside><a class="home" href="Home.html">Home</a>
+<p>Start</p>
+<a href="Getting-Started.html">Getting Started</a>
+<a href="What-Is-Different.html">What Is Different</a>
+<p>Rendering</p>
+<a href="Path-Tracing-and-DLSS.html">Path Tracing and DLSS</a>
+<a href="DDGI-Global-Illumination.html">DDGI Global Illumination</a>
+<a href="OSC-GI.html">OSC-GI <span class="tag">exp</span></a>
+<a href="Reflections.html">Reflections</a>
+<a href="Lighting-and-Materials.html">Lighting and Materials</a>
+<a href="Color-and-Tonemapping.html">Color and Tonemapping</a>
+<a href="Atmosphere-and-Sky.html">Atmosphere and Sky</a>
+<p>World and speed</p>
+<a href="Large-Worlds-and-GPU-Rendering.html">Large Worlds and GPU Rendering</a>
+<a href="Performance-Tuning.html">Performance Tuning</a>
+<a href="Level-Streaming.html">Level Streaming <span class="tag">exp</span></a>
+<a href="Weather-and-Wind.html">Weather and Wind</a>
+<p>PhysX module</p>
+<a href="PhysX-Physics.html">PhysX Physics</a>
+<a href="PhysX-Setup-and-Settings.html">PhysX Setup and Settings</a>
+<a href="PhysX-Fluids-and-Granular.html">PhysX Fluids and Granular</a>
+<a href="PhysX-Smoke-and-Fire.html">PhysX Smoke and Fire</a>
+<a href="PhysX-Cloth-and-Hair.html">PhysX Cloth and Hair</a>
+<a href="PhysX-Destruction-and-Debris.html">PhysX Destruction and Debris</a>
+<a href="PhysX-Vehicles.html">PhysX Vehicles</a>
+<a class="on" href="PhysX-Water-and-Boats.html">PhysX Water and Boats</a>
+<a href="PhysX-Ragdolls-and-Joints.html">PhysX Ragdolls and Joints</a>
+<a href="PhysX-Visual-Effects.html">PhysX Visual Effects</a>
+<a href="PhysX-Limitations-and-FAQ.html">PhysX Limitations and FAQ</a>
+<p>Editor</p>
+<a href="Editor-Features.html">Editor Features</a>
+<p>Help</p>
+<a href="Troubleshooting-and-FAQ.html">Troubleshooting and FAQ</a>
+<a href="Release-History.html">Release History</a>
+<a href="Maintainers-Guide.html">Maintainers Guide</a></aside><main><h1>PhysX: Water and Boats</h1>
+<h2>PhysXWaterSurface3D: animated water</h2>
+<p>A GPU water surface made of two layers summed into one displaced mesh (created for you as a child):</p>
+<ul>
+<li>A <strong>Tessendorf FFT ocean</strong> with a fetch-limited JONSWAP wind spectrum (<code>wind_speed</code>, <code>wind_direction</code>, <code>fetch</code>, <code>ocean_domain_size</code>, heights set by <code>wave_amplitude</code>).</li>
+<li>A local <strong>ripple layer</strong>: a shallow-water wave equation over <code>domain_size</code>, where wave speed follows <code>depth</code>. Bodies disturb it, so things that fall in make real ripples.</li>
+</ul>
+<p><strong>Use it for:</strong> pools, ponds, lakes, beaches, open ocean.</p>
+<h3>Shape</h3>
+<ul>
+<li>Square by default. Set <code>surface_mesh</code> to any flat mesh (a disc, a kidney bean, a lake with an island) and its X/Z footprint becomes the water. Waves reflect off the shoreline.</li>
+<li>With <code>fetch</code> at 0, the footprint sets the fetch: an enclosed pool gets small ripples, an open square gets a developed sea.</li>
+<li>Keep the node <strong>unrotated and unscaled</strong>.</li>
+</ul>
+<h3>Look and waves</h3>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>choppiness</code></td>
+<td>Sharper crests and flatter troughs</td>
+</tr>
+<tr>
+<td><code>foam_threshold</code>, <code>foam_persistence</code></td>
+<td>Whitecaps form where waves squeeze, then fade into lace</td>
+</tr>
+<tr>
+<td><code>normal_mode</code></td>
+<td><strong>Per Pixel</strong> (default, smooth at any mesh density) or <strong>Per Vertex</strong> (soft or faceted, stylized)</td>
+</tr>
+<tr>
+<td><code>sample_height()</code></td>
+<td>The water height at a point, waves and wakes included</td>
+</tr>
+</tbody>
+</table>
+<h3>Beaches</h3>
+<p>Turn on <code>seabed_from_floor</code> for water over uneven ground. Waves slow over shallows, the shoreline falls wherever the ground rises above the water, and a foam sheet surges up
+the beach and slides back out with the backwash (<code>shore_foam_band</code>, <code>shore_undertow</code>). The sand stays dark and glossy while it dries (<code>wet_sand_dry_time</code>).</p>
+<h3>Open sea and big worlds</h3>
+<ul>
+<li><code>render_extent</code> draws the surface out to the horizon. The FFT ocean tiles seamlessly.</li>
+<li>The ocean is fixed to the world, so it has no edge. Only the ripple square is bounded. <strong>Call <code>recenter(position)</code></strong> when the player moves away (the storm demo uses 10 m) for an endless sea.</li>
+<li>Over a coastline, turn on <code>open_sea_beyond</code>.</li>
+<li>Far from the world origin (hundreds of km) floating-point jitter appears, as in any Godot scene.</li>
+<li>A custom water material must sample the ocean textures at world X/Z.</li>
+</ul>
+<h2>Boats: four nodes, children of a RigidBody3D</h2>
+<p>They only apply <code>RigidBody3D</code> forces, so they work with <strong>any physics engine</strong>, Jolt included.</p>
+<table>
+<thead>
+<tr>
+<th>Node</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>PhysXBuoyancy3D</code></strong></td>
+<td>Floats the body. Sample points on the hull (six from its collision shapes by default) each carry a share of <code>hull_area</code> and are pushed up by the water they displace. The body settles at its real draft, pitches and rolls with the waves and rights itself</td>
+</tr>
+<tr>
+<td><strong><code>PhysXBoat3D</code></strong></td>
+<td>Drives it. Thrust from a propeller at <code>propeller_position</code> (only in the water), <code>steering</code> turns it like an outboard, plus hull drag: low along the keel, high sideways. <code>hull_drag.z</code> and <code>max_thrust</code> set the top speed</td>
+</tr>
+<tr>
+<td><strong><code>PhysXWaterWake3D</code></strong></td>
+<td>Leaves a wake: a ripple grid that slides with the boat and stays where it was made, plus foam bands off the hull and the propeller. Other floaters ride the wake. <code>hull_profile</code> shapes the foam to a pointed bow</td>
+</tr>
+<tr>
+<td><strong><code>PhysXWaterSpray3D</code></strong></td>
+<td>Drives your <code>GPUParticles3D</code>: bow emitters with speed, stern emitters with thrust, one-shot slam emitters when the hull drops back on the water. Spray leaves foam where it lands</td>
+</tr>
+</tbody>
+</table>
+<p>Save spray emitters with <code>emitting</code> off. The node starts them.</p>
+<h2>Related</h2>
+<ul>
+<li>Liquid you can pour: <a href="PhysX-Fluids-and-Granular.html">PhysX Fluids and Granular</a>.</li>
+</ul>
+</main></div><footer>Diginaat Engine is an independent community fork of Godot Engine. Not affiliated with or endorsed by the Godot Foundation or NVIDIA.
+"Godot" is a trademark of the Godot Foundation. "NVIDIA", "DLSS", "RTX" and "PhysX" are trademarks of NVIDIA Corporation, used only to describe compatibility.
+Code is MIT licensed; see <a href="https://github.com/Diginaat/godot/blob/godot-diginaat-main/THIRD_PARTY_LICENSES.md">third-party licenses</a>.</footer>
+<script>const ROOT="../";
+const idx=[];fetch(ROOT+'search.json').then(r=>r.json()).then(d=>{idx.push(...d)});
+const q=document.getElementById('q'),res=document.getElementById('res');
+q.addEventListener('input',()=>{const s=q.value.trim().toLowerCase();if(s.length<2){res.style.display='none';return}
+const hits=idx.map(p=>({p,i:p.text.toLowerCase().indexOf(s),t:p.title.toLowerCase().includes(s)})).filter(x=>x.i>=0||x.t)
+.sort((a,b)=>b.t-a.t).slice(0,8);
+res.innerHTML=hits.map(h=>`<a href="${ROOT}wiki/${h.p.url}"><b>${h.p.title}</b><small>${h.i>=0?'…'+h.p.text.slice(Math.max(0,h.i-40),h.i+90).replace(/</g,'&lt;')+'…':''}</small></a>`).join('')||'<a>No results</a>';
+res.style.display='block'});
+document.addEventListener('click',e=>{if(!res.contains(e.target)&&e.target!==q)res.style.display='none'});
+</script></body></html>

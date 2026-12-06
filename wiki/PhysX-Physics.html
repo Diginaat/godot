@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>PhysX Physics · Diginaat Engine</title><meta name="description" content="Diginaat Engine: a community fork of Godot Engine with DDGI, a path tracer, DLSS, PhysX 5, GPU-driven rendering and weather.">
+<title>PhysX Module · Diginaat Engine</title><meta name="description" content="Diginaat Engine: a community fork of Godot Engine with DDGI, a path tracer, DLSS, PhysX 5, GPU-driven rendering and weather.">
 <link rel="icon" type="image/png" href="../images/logo/favicon.png"><link rel="stylesheet" href="../style.css"></head><body>
 <header class="top"><a class="brand" href="../index.html"><img src="../images/logo/diginaat-engine-logo-white-transparent.png" alt="Diginaat Engine"></a>
 <input id="q" placeholder="Search the docs…" autocomplete="off"><div id="res"></div>
@@ -21,16 +21,27 @@
 <a href="Performance-Tuning.html">Performance Tuning</a>
 <a href="Level-Streaming.html">Level Streaming <span class="tag">exp</span></a>
 <a href="Weather-and-Wind.html">Weather and Wind</a>
-<p>Physics</p>
+<p>PhysX module</p>
 <a class="on" href="PhysX-Physics.html">PhysX Physics</a>
+<a href="PhysX-Setup-and-Settings.html">PhysX Setup and Settings</a>
+<a href="PhysX-Fluids-and-Granular.html">PhysX Fluids and Granular</a>
+<a href="PhysX-Smoke-and-Fire.html">PhysX Smoke and Fire</a>
+<a href="PhysX-Cloth-and-Hair.html">PhysX Cloth and Hair</a>
+<a href="PhysX-Destruction-and-Debris.html">PhysX Destruction and Debris</a>
+<a href="PhysX-Vehicles.html">PhysX Vehicles</a>
+<a href="PhysX-Water-and-Boats.html">PhysX Water and Boats</a>
+<a href="PhysX-Ragdolls-and-Joints.html">PhysX Ragdolls and Joints</a>
+<a href="PhysX-Visual-Effects.html">PhysX Visual Effects</a>
+<a href="PhysX-Limitations-and-FAQ.html">PhysX Limitations and FAQ</a>
 <p>Editor</p>
 <a href="Editor-Features.html">Editor Features</a>
 <p>Help</p>
 <a href="Troubleshooting-and-FAQ.html">Troubleshooting and FAQ</a>
 <a href="Release-History.html">Release History</a>
-<a href="Maintainers-Guide.html">Maintainers Guide</a></aside><main><h1>PhysX Physics</h1>
-<p>The PhysX 5 module (<code>modules/godot_physx</code>) is made by <strong>Wild Ox Studios</strong> (<a href="https://github.com/uno1982">uno1982</a>). The fork
-vendors and adapts it. It is an NVIDIA PhysX 5 physics server with optional CUDA GPU dynamics.</p>
+<a href="Maintainers-Guide.html">Maintainers Guide</a></aside><main><h1>PhysX Module</h1>
+<p>The PhysX module adds NVIDIA <strong>PhysX 5</strong> to the engine as a full 3D physics backend, with optional <strong>CUDA GPU dynamics</strong>. On top of normal physics it brings
+fluids, sand, smoke and fire, cloth, hair, destruction, vehicles, water, boats, active ragdolls and a set of camera and lighting effects.</p>
+<p>This section has <strong>ten pages</strong>. Start here for the big picture, then open the page for what you need.</p>
 <h2>PhysX module by Wild Ox Studios</h2>
 <img src="../images/credits/wild-ox-studios.jpg" alt="Wild Ox Studios logo" width="80" align="left">
 <p>The PhysX 5 module (<code>modules/godot_physx</code>) is made by <strong>Wild Ox Studios</strong> (<a href="https://github.com/uno1982">uno1982</a> on GitHub).
@@ -41,9 +52,60 @@ This fork only vendors and adapts it. All the PhysX work is theirs.</p>
 <li><strong>Example project:</strong> <a href="https://github.com/uno1982/godot-physx-example">uno1982/godot-physx-example</a>, demo scenes and benchmarks for the module.</li>
 </ul>
 <br clear="left">
+<h2>The PhysX pages</h2>
+<table>
+<thead>
+<tr>
+<th>Page</th>
+<th>What is in it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="PhysX-Setup-and-Settings.html">PhysX Setup and Settings</a></td>
+<td>Turn it on, GPU or CPU, project settings, exporting a game, building, determinism, Optimize Shaders</td>
+</tr>
+<tr>
+<td><a href="PhysX-Fluids-and-Granular.html">PhysX Fluids and Granular</a></td>
+<td><code>PhysXParticleFluid3D</code> (PBD and MPM, three render modes), <code>PhysXGranular3D</code> sand and snow</td>
+</tr>
+<tr>
+<td><a href="PhysX-Smoke-and-Fire.html">PhysX Smoke and Fire</a></td>
+<td><code>PhysXFlow3D</code> (NVIDIA Flow), emitters, combustion, light in gas</td>
+</tr>
+<tr>
+<td><a href="PhysX-Cloth-and-Hair.html">PhysX Cloth and Hair</a></td>
+<td><code>PhysXCloth3D</code>, <code>PhysXSkinnedCloth3D</code>, GPU soft bodies, <code>PhysXGroom3D</code> hair (experimental)</td>
+</tr>
+<tr>
+<td><a href="PhysX-Destruction-and-Debris.html">PhysX Destruction and Debris</a></td>
+<td><code>PhysXDestructible3D</code> with Blast and the fracture tool, <code>PhysXChunkEmitter3D</code></td>
+</tr>
+<tr>
+<td><a href="PhysX-Vehicles.html">PhysX Vehicles</a></td>
+<td><code>PhysXVehicle3D</code>, <code>PhysXMotorcycle3D</code>, <code>PhysXTank3D</code>, engines and gearboxes</td>
+</tr>
+<tr>
+<td><a href="PhysX-Water-and-Boats.html">PhysX Water and Boats</a></td>
+<td><code>PhysXWaterSurface3D</code>, buoyancy, boats, wakes and spray</td>
+</tr>
+<tr>
+<td><a href="PhysX-Ragdolls-and-Joints.html">PhysX Ragdolls and Joints</a></td>
+<td>Active ragdolls with joint drives, joint notes</td>
+</tr>
+<tr>
+<td><a href="PhysX-Visual-Effects.html">PhysX Visual Effects</a></td>
+<td>Lens dirt and flare, light shafts, sky and day/night, mirrors, <code>PXTGI3D</code> (experimental)</td>
+</tr>
+<tr>
+<td><a href="PhysX-Limitations-and-FAQ.html">PhysX Limitations and FAQ</a></td>
+<td>Known limits, VR, which engine to pick, FAQ</td>
+</tr>
+</tbody>
+</table>
 <h2>Turn it on</h2>
-<p>Project Settings &gt; Physics &gt; 3D &gt; Physics Engine = <strong>PhysX</strong>. Every standard 3D physics node keeps working. GPU dynamics start
-automatically on a CUDA GPU. The log shows <code>PhysX 5.10.0 initialized [GPU]</code>. Without CUDA it runs on the CPU.</p>
+<p>Project Settings &gt; Physics &gt; 3D &gt; Physics Engine = <strong>PhysX</strong>. Every standard 3D physics node keeps working. GPU dynamics start automatically on a CUDA GPU. The log shows
+<code>PhysX 5.10.0 initialized [GPU]</code>. Without CUDA it runs on the CPU. More in <a href="PhysX-Setup-and-Settings.html">PhysX Setup and Settings</a>.</p>
 <h2>When to choose PhysX</h2>
 <table>
 <thead>
@@ -58,8 +120,12 @@ automatically on a CUDA GPU. The log shows <code>PhysX 5.10.0 initialized [GPU]<
 <td>PhysX GPU</td>
 </tr>
 <tr>
-<td>Fluids, cloth, destruction, vehicles, water, boats</td>
+<td>Fluids, cloth, destruction, vehicles with engines, water, boats, Flow smoke</td>
 <td>PhysX (nothing else in the engine does these)</td>
+</tr>
+<tr>
+<td>Deterministic lockstep multiplayer</td>
+<td>Jolt</td>
 </tr>
 <tr>
 <td>A small game with a few bodies</td>
@@ -103,81 +169,125 @@ automatically on a CUDA GPU. The log shows <code>PhysX 5.10.0 initialized [GPU]<
 </tbody>
 </table>
 <p>Small scenes can be faster on the CPU. The GPU wins as the count grows.</p>
-<h2>What it adds</h2>
+<h2>Everything the module adds, at a glance</h2>
 <table>
 <thead>
 <tr>
-<th>Node</th>
+<th>Node or feature</th>
 <th>What for</th>
+<th>Page</th>
 </tr>
 </thead>
 <tbody>
 <tr>
+<td>GPU rigid-body dynamics</td>
+<td>Thousands of bodies, automatic CPU fallback</td>
+<td>Setup</td>
+</tr>
+<tr>
 <td><code>PhysXParticleFluid3D</code></td>
-<td>GPU fluid with surface meshing</td>
+<td>Liquid with foam and a surface (particles, mesh or screen space)</td>
+<td>Fluids</td>
 </tr>
 <tr>
 <td><code>PhysXGranular3D</code></td>
-<td>Sand and snow</td>
+<td>Sand, gravel and snow</td>
+<td>Fluids</td>
+</tr>
+<tr>
+<td><code>PhysXFlow3D</code>, <code>PhysXFlowEmitter3D</code>, <code>PhysXFlowPointEmitter3D</code></td>
+<td>Smoke, fire and dust with real combustion</td>
+<td>Flow</td>
 </tr>
 <tr>
 <td><code>PhysXGas3D</code></td>
 <td>Smoke and fire</td>
+<td>Flow</td>
 </tr>
 <tr>
-<td><code>PhysXCloth3D</code>, <code>PhysXSkinnedCloth3D</code></td>
-<td>Cloth, also on animated characters, with wind</td>
+<td><code>PhysXCloth3D</code></td>
+<td>Flags, curtains, banners</td>
+<td>Cloth</td>
+</tr>
+<tr>
+<td><code>PhysXSkinnedCloth3D</code></td>
+<td>Capes, robes and skirts on characters</td>
+<td>Cloth</td>
 </tr>
 <tr>
 <td>GPU soft bodies</td>
-<td>The stock <code>SoftBody3D</code> runs on the GPU</td>
+<td>The stock <code>SoftBody3D</code> on the GPU</td>
+<td>Cloth</td>
+</tr>
+<tr>
+<td><code>PhysXGroom3D</code> (<strong>experimental</strong>)</td>
+<td>Strand hair and fur from Alembic grooms</td>
+<td>Cloth</td>
 </tr>
 <tr>
 <td><code>PhysXDestructible3D</code></td>
-<td>Runtime mesh fracture with NVIDIA Blast. Right-click a mesh and choose <strong>Fracture with Blast...</strong></td>
+<td>Runtime mesh fracture (NVIDIA Blast) and the <strong>Fracture with Blast...</strong> tool</td>
+<td>Destruction</td>
 </tr>
 <tr>
 <td><code>PhysXChunkEmitter3D</code></td>
-<td>Debris</td>
-</tr>
-<tr>
-<td><code>PhysXFlow3D</code>, <code>PhysXFlowEmitter3D</code></td>
-<td>NVIDIA Flow sparse-grid smoke, fire and dust</td>
+<td>Impact debris and bursts of real bodies</td>
+<td>Destruction</td>
 </tr>
 <tr>
 <td><code>PhysXVehicle3D</code>, <code>PhysXMotorcycle3D</code>, <code>PhysXTank3D</code></td>
-<td>Vehicles with engine drives</td>
+<td>Vehicles with engine, clutch, gearbox and slip-based tires</td>
+<td>Vehicles</td>
 </tr>
 <tr>
 <td><code>PhysXWaterSurface3D</code></td>
-<td>FFT ocean, caustics</td>
+<td>FFT ocean, ripples, beaches, endless sea</td>
+<td>Water</td>
 </tr>
 <tr>
-<td><code>PhysXBuoyancy3D</code>, <code>PhysXBoat3D</code></td>
-<td>Floating, boats, wakes and spray</td>
+<td><code>PhysXBuoyancy3D</code>, <code>PhysXBoat3D</code>, <code>PhysXWaterWake3D</code>, <code>PhysXWaterSpray3D</code></td>
+<td>Floating, driving and wakes</td>
+<td>Water</td>
 </tr>
 <tr>
-<td>Active ragdolls</td>
-<td>Joint drives pull a ragdoll toward an animated pose</td>
+<td>Active ragdoll joint drives</td>
+<td>A ragdoll that follows an animation</td>
+<td>Ragdolls</td>
 </tr>
 <tr>
 <td><code>PhysXLensDirt3D</code>, <code>PhysXLensFlare3D</code>, <code>PhysXLightShafts3D</code></td>
 <td>Camera effects</td>
+<td>Visual Effects</td>
+</tr>
+<tr>
+<td><code>PhysXSkyAtmosphere3D</code></td>
+<td>Physically based sky, clouds, day and night</td>
+<td>Visual Effects</td>
+</tr>
+<tr>
+<td><code>PhysXMirror3D</code></td>
+<td>A flat mirror with the real render</td>
+<td>Visual Effects</td>
 </tr>
 <tr>
 <td><code>PXTGI3D</code> (<strong>experimental</strong>)</td>
-<td>Global illumination from the module, with emissive surfaces as lights</td>
+<td>Real-time bounce light with nothing to bake</td>
+<td>Visual Effects</td>
+</tr>
+<tr>
+<td>Optimize Shaders</td>
+<td>Merges duplicate shaders in a project</td>
+<td>Setup</td>
 </tr>
 </tbody>
 </table>
 <p>Wind from <a href="Weather-and-Wind.html">Weather and Wind</a> moves cloth (<code>PhysXCloth3D.use_global_wind</code>).</p>
 <h2>Good to know</h2>
 <ul>
-<li><strong>Experimental:</strong> <code>PXTGI3D</code>. PhysX GPU on <strong>Linux</strong> is unverified upstream.</li>
+<li><strong>Experimental:</strong> <code>PXTGI3D</code> and <code>PhysXGroom3D</code>. PhysX GPU on <strong>Linux</strong> is unverified upstream.</li>
 <li>Exported Windows games get the PhysX, Blast and Flow DLLs automatically (<code>native_runtime/include_physx_libraries</code>).</li>
-<li>Try the demo scenes in <a href="https://github.com/uno1982/godot-physx-example">godot-physx-example</a>. <code>cpu/</code> works everywhere, <code>gpu/</code> needs
-CUDA, <code>flow/</code> needs Flow (included in release editors).</li>
-<li>Full docs: <code>modules/godot_physx/README.md</code>.</li>
+<li>Try the demo scenes in <a href="https://github.com/uno1982/godot-physx-example">godot-physx-example</a>. <code>cpu/</code> works everywhere, <code>gpu/</code> needs CUDA, <code>flow/</code> needs Flow (included in release editors).</li>
+<li>The module's own full documentation is <code>modules/godot_physx/README.md</code> in the repository.</li>
 </ul>
 </main></div><footer>Diginaat Engine is an independent community fork of Godot Engine. Not affiliated with or endorsed by the Godot Foundation or NVIDIA.
 "Godot" is a trademark of the Godot Foundation. "NVIDIA", "DLSS", "RTX" and "PhysX" are trademarks of NVIDIA Corporation, used only to describe compatibility.
