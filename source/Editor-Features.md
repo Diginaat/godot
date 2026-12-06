@@ -36,6 +36,8 @@ objects, while your editor camera stays free to fly around. Your edited scene is
 Best combined with the split workspace: game on one side, a free camera looking at the same live world on the other. Great for
 checking why something behaves oddly during play.
 
+**Settings** (Editor Settings > Run > Live Runtime): `max_nodes` is the most game nodes the view shows (the game does not send more), and `update_rate` is how many times per second the game sends changes. Only nodes that moved, appeared, disappeared or changed visibility are sent. Lower values reduce the cost in both the game and the editor.
+
 Both features are also proposed upstream in [godotengine/godot#125218](https://github.com/godotengine/godot/pull/125218).
 
 ## Get NVIDIA DLSS...

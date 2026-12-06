@@ -38,6 +38,7 @@
 <a class="on" href="Editor-Features.html">Editor Features</a>
 <p>Help</p>
 <a href="Troubleshooting-and-FAQ.html">Troubleshooting and FAQ</a>
+<a href="Debugging-and-Profiling.html">Debugging and Profiling</a>
 <a href="Release-History.html">Release History</a>
 <a href="Maintainers-Guide.html">Maintainers Guide</a></aside><main><h1>Editor Features</h1>
 <p><img src="../images/editor/split_live_subway.jpg" alt="The editor with the Modern Compact theme: the game runs in the split panel and the 3D editor follows it with the Live Runtime view" /></p>
@@ -68,6 +69,7 @@ The game stays a separate process, so a game crash does not take down the editor
 objects, while your editor camera stays free to fly around. Your edited scene is never changed.</p>
 <p>Best combined with the split workspace: game on one side, a free camera looking at the same live world on the other. Great for
 checking why something behaves oddly during play.</p>
+<p><strong>Settings</strong> (Editor Settings &gt; Run &gt; Live Runtime): <code>max_nodes</code> is the most game nodes the view shows (the game does not send more), and <code>update_rate</code> is how many times per second the game sends changes. Only nodes that moved, appeared, disappeared or changed visibility are sent. Lower values reduce the cost in both the game and the editor.</p>
 <p>Both features are also proposed upstream in <a href="https://github.com/godotengine/godot/pull/125218">godotengine/godot#125218</a>.</p>
 <h2>Get NVIDIA DLSS...</h2>
 <p>A menu bar button after Help. It explains each step, asks you to accept NVIDIA's license and confirm the download, checks the

@@ -38,5 +38,6 @@
 
 **Help**
 - [[Troubleshooting and FAQ]]
+- [[Debugging and Profiling]]
 - [[Release History]]
 - [[Maintainers Guide]]

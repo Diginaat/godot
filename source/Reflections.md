@@ -57,6 +57,26 @@ to the scene file.
 | `auto_mirror_probes` | off | A probe in front of each upright mirror |
 | `auto_reflection_resolution` | project setting | Probe resolution (128 to 2048) |
 
+## Every reflection setting
+
+Under `rendering/global_illumination/reflections/`:
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `probes_enabled` | on | Off stops all probe updates and use (cheap for weak GPUs). Surfaces get the sky and screen-space or planar reflections only |
+| `probe_update_faces_per_frame` | 2 | The most cubemap faces rendered per frame for all probes together |
+| `probe_capture_ddgi` | on | Probe captures are lit by DDGI's indirect light |
+| `probe_ddgi_normalization` | 1.0 | Strength of the DDGI brightness correction of probe reflections (0 to 1) |
+| `probe_normalization_max` | 4.0 | The most that correction may brighten a probe's reflection (1 to 16) |
+| `ddgi_overrides_probe_ambient` | on | Where DDGI covers a surface, it keeps DDGI's light inside a probe set to Environment ambient, instead of the probe's blurred cubemap |
+| `planar_enabled` | on | Planar reflectors work. About 0.35 ms at 1080p on an RTX 3060, with no second scene render |
+| `planar_max_reflectors` | 4 | The most planar reflectors used per view (1 to 8): the nearest ones facing the camera |
+| `planar_max_distance` | 0 (no limit) | Reflectors farther than this use probes and sky instead |
+| `planar_resolution` | Full | Full is sharp (mirrors). Half costs about a third and uses a quarter of the memory (water, wet floors) |
+| `planar_mirror_render` | All Reflectors | Renders the scene again from the reflected camera for the mirror that needs it most. Options: Disabled, Upright Reflectors (mirrors and walls only), All Reflectors |
+| `planar_mirror_scale` | 0.5 | Resolution of the mirror render relative to the 3D resolution (0.25 to 1.0) |
+| `planar_mirror_max_distance` | 0 (no limit) | Objects lying farther behind the mirror than this are left out of the mirror render |
+
 ## Project settings
 
 Under `rendering/global_illumination/reflections/`: `probes_enabled`, `probe_update_faces_per_frame`,

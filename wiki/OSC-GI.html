@@ -38,6 +38,7 @@
 <a href="Editor-Features.html">Editor Features</a>
 <p>Help</p>
 <a href="Troubleshooting-and-FAQ.html">Troubleshooting and FAQ</a>
+<a href="Debugging-and-Profiling.html">Debugging and Profiling</a>
 <a href="Release-History.html">Release History</a>
 <a href="Maintainers-Guide.html">Maintainers Guide</a></aside><main><h1>OSC-GI (experimental)</h1>
 <blockquote>
@@ -108,6 +109,124 @@ an RTX 5070.</p>
 <tr>
 <td><code>debug_view</code></td>
 <td>Inspect islands, entries and triangles</td>
+</tr>
+</tbody>
+</table>
+<h2>Every OSC-GI setting</h2>
+<p>Under <code>rendering/global_illumination/osc_gi/</code>. The <code>custom_*</code> values only apply when <code>quality</code> is <strong>Custom</strong>.</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>enabled</code></td>
+<td>off</td>
+<td>Turns OSC-GI on where supported (Forward+ on Vulkan with ray queries)</td>
+</tr>
+<tr>
+<td><code>quality</code></td>
+<td>Medium</td>
+<td>Low, Medium, High, Ultra or Custom. Higher presets use smaller cache entries, more rays and more memory, and reach farther</td>
+</tr>
+<tr>
+<td><code>diffuse</code></td>
+<td>on</td>
+<td>Provide diffuse indirect light</td>
+</tr>
+<tr>
+<td><code>glossy_reflections</code></td>
+<td>on</td>
+<td>Rough and moderately glossy surfaces take reflections from the cached light. Low quality turns this off</td>
+</tr>
+<tr>
+<td><code>sharp_reflections</code></td>
+<td>off</td>
+<td>Smooth surfaces trace their own reflection rays. Used by High, Ultra and Custom</td>
+</tr>
+<tr>
+<td><code>emissive_lighting</code></td>
+<td>on</td>
+<td>Emissive materials light their surroundings</td>
+</tr>
+<tr>
+<td><code>world_space_fallback</code></td>
+<td>on</td>
+<td>A coarse world-space light cache fills in where no surface entry exists yet, beyond the GI distance, and on fine geometry like foliage</td>
+</tr>
+<tr>
+<td><code>foliage_world_grid</code></td>
+<td>off</td>
+<td>Alpha-tested surfaces (leaves, grass cards, fences) take their light from the coarse world cache instead of their own entries</td>
+</tr>
+<tr>
+<td><code>gpu_time_budget_ms</code></td>
+<td>0 (no target)</td>
+<td>The GPU time per frame OSC-GI aims for</td>
+</tr>
+<tr>
+<td><code>adaptive_quality</code></td>
+<td>on</td>
+<td>With a time budget above 0, OSC-GI lowers how many entries it updates per frame (down to a quarter) to stay inside it</td>
+</tr>
+<tr>
+<td><code>debug_view</code></td>
+<td>off</td>
+<td>Shows the cache layout instead of the light: <strong>Islands</strong> colors each surface island, <strong>Cache Entries</strong> colors each entry (dark where none could be allocated)</td>
+</tr>
+<tr>
+<td><code>custom_gi_distance</code></td>
+<td>100 m</td>
+<td>How far from the camera entries are created</td>
+</tr>
+<tr>
+<td><code>custom_primary_mip_bias</code></td>
+<td>2.5</td>
+<td>Entry size on visible surfaces: about 2 to this power pixels per side. Lower is sharper and costs more</td>
+</tr>
+<tr>
+<td><code>custom_secondary_surface_size</code></td>
+<td>0.3 m</td>
+<td>Side length of an entry on surfaces that rays hit</td>
+</tr>
+<tr>
+<td><code>custom_secondary_rays</code></td>
+<td>32</td>
+<td>Rays per updated entry on surfaces that rays hit</td>
+</tr>
+<tr>
+<td><code>custom_diffuse_history</code></td>
+<td>8</td>
+<td>Most frames of temporal accumulation for diffuse light. Lower reacts faster but is noisier</td>
+</tr>
+<tr>
+<td><code>custom_invalidation_sensitivity</code></td>
+<td>1.0</td>
+<td>How strongly light and geometry changes shorten the history. 0 never shortens it</td>
+</tr>
+<tr>
+<td><code>custom_spatial_filter_radius</code></td>
+<td>2</td>
+<td>Radius, in entries, of the filter that smooths each surface island</td>
+</tr>
+<tr>
+<td><code>custom_reflection_roughness_threshold</code></td>
+<td>0.2</td>
+<td>Below this roughness reflections trace their own rays. Above it they use the cached light</td>
+</tr>
+<tr>
+<td><code>custom_cache_memory_budget_mib</code></td>
+<td>192</td>
+<td>Upper bound of cache memory. When full, the least recently used blocks are freed</td>
+</tr>
+<tr>
+<td><code>custom_cache_lifetime_frames</code></td>
+<td>64</td>
+<td>Frames an unused block lives before it is freed</td>
 </tr>
 </tbody>
 </table>

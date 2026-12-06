@@ -88,6 +88,30 @@ renderer, driver or GPU cannot run DDGI. A `WorldEnvironment` is still required.
 You can change it at runtime with `ProjectSettings.set_setting()`. Set `gpu_time_budget_ms` to make DDGI lower its work
 automatically to stay inside a time budget.
 
+## All the DDGI project settings
+
+Under `rendering/global_illumination/ddgi/`:
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `quality` | Medium | The preset: Low, Medium, High, Ultra or Custom |
+| `custom_rays_per_probe`, `custom_probes_per_frame` | 128, 2048 | For Custom: rays per probe update and probes traced per frame (64 to 16,384). More probes per frame means faster reaction. Cost grows in a straight line |
+| `custom_irradiance_texels`, `custom_distance_texels` | 6, 14 | For Custom: resolution of each probe's light map and distance (visibility) map. Higher distance gives sharper indirect shadows and fewer leaks |
+| `apply_resolution` | 1/4 (4x4 blocks) | How often surfaces look up the probes: Full is per pixel, and the lower settings (1/2, 1/4, 1/8) do it once per 2x2, 4x4 or 8x8 block of pixels, which is cheaper |
+| `brightness_clamp` | 0.1 | Limits how much one update may change a probe in a static scene, against flicker |
+| `gpu_time_budget_ms` | 0 (off) | When above 0, DDGI lowers its probes per frame to stay within this GPU time |
+| `adaptive_budget` | on | Stops spending the whole budget once the light has settled |
+| `light_transition_time` | 0.2 s | How long surfaces take to fade to a probe's new light |
+| `realtime_rays_per_probe` | 64 | Rays per probe per frame when `realtime_updates` is on |
+| `emissive_lights` | on | Emissive surfaces light their surroundings directly, with a ray traced shadow |
+
+**Debug views** (`debug_mode`): indirect light, probe irradiance, probe distance, probe states, probe update priority, and cascades.
+
+## Baked probe data
+
+`DDGIProbeData` is the resource a bake saves. It holds every probe's light and distance, their offsets and states, and the layout they were baked for (cascades, grid, spacing, center). It is only
+used while it still fits the volume, so moving or resizing the volume, or changing spacing or cascades, needs a new bake. The map resolution comes from the quality setting at bake time.
+
 ## Baking: finished light with no ray tracing
 
 Select the volume and press **Bake DDGI** in the 3D toolbar, or call `DDGIVolume.bake()`. The bake runs on the GPU and

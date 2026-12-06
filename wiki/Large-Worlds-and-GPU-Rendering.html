@@ -38,6 +38,7 @@
 <a href="Editor-Features.html">Editor Features</a>
 <p>Help</p>
 <a href="Troubleshooting-and-FAQ.html">Troubleshooting and FAQ</a>
+<a href="Debugging-and-Profiling.html">Debugging and Profiling</a>
 <a href="Release-History.html">Release History</a>
 <a href="Maintainers-Guide.html">Maintainers Guide</a></aside><main><h1>Large Worlds and GPU Rendering</h1>
 <p>For open worlds with many meshes, instances and materials, the fork moves work from the CPU to the GPU. Since version <strong>0.10.1</strong>
@@ -161,6 +162,171 @@ GPU memory (for example +133 MB for the instance table at 200k nodes). Memory is
 </tbody>
 </table>
 <p>The <code>validate</code> options compare the GPU result with the CPU path while you test. Turn them on if you suspect a rendering bug.</p>
+<h2>Every setting, in plain words</h2>
+<p>All of these live under <code>rendering/geometry/</code> and are Forward+ only.</p>
+<h3>GPU instances and the instance table</h3>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>gpu_instance_table/enabled</code></td>
+<td>on</td>
+<td>Keeps one record per mesh instance in a persistent GPU buffer (transform, previous transform, flags, layer mask) and uploads only what changed since last frame. The base of everything else here</td>
+</tr>
+<tr>
+<td><code>gpu_instance_table/validate</code></td>
+<td>off</td>
+<td>Debug check: every 30 frames the table is read back and compared with the engine's own copy, and the result is printed</td>
+</tr>
+<tr>
+<td><code>gpu_instances/enabled</code></td>
+<td>on</td>
+<td>Draws eligible <code>MeshInstance3D</code> nodes without the CPU render list. Surfaces with the same mesh, material and shader share a bucket, and a compute pass picks what is visible in every camera view and shadow pass</td>
+</tr>
+<tr>
+<td><code>gpu_instances/occlusion</code></td>
+<td>on</td>
+<td>Tests each instance against a depth pyramid and skips hidden ones</td>
+</tr>
+<tr>
+<td><code>gpu_instances/occlusion_two_pass</code></td>
+<td>on</td>
+<td>Saves depth pre-pass work: it first draws only what was visible last time, then re-tests against that depth and draws what the first pass wrongly hid</td>
+</tr>
+<tr>
+<td><code>gpu_instances/shadow_min_casters</code></td>
+<td>256</td>
+<td>A shadow pass needs at least this many casters on the GPU path to use it. Smaller passes use the CPU list</td>
+</tr>
+<tr>
+<td><code>gpu_instances/validate</code></td>
+<td>off</td>
+<td>Debug check: compares the GPU's instance counts with the CPU's every 30 frames</td>
+</tr>
+</tbody>
+</table>
+<h3>Meshes that the GPU path does not draw</h3>
+<p><code>mesh_occlusion/enabled</code> (on) still applies GPU occlusion culling to meshes the other GPU paths skip: lightmapped, VoxelGI-lit, skinned, blend-shape and fading meshes, and meshes with a visibility range.
+<code>mesh_occlusion/two_pass</code> (on) gives that the same two-pass depth saving.</p>
+<h3>MultiMesh</h3>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>multimesh_gpu_culling/enabled</code></td>
+<td>on</td>
+<td>Frustum culls eligible opaque MultiMeshes on the GPU. Transforms, colors, custom data and <code>INSTANCE_ID</code> keep working</td>
+</tr>
+<tr>
+<td><code>multimesh_gpu_culling/occlusion</code></td>
+<td>on</td>
+<td>Also hides instances behind other geometry</td>
+</tr>
+<tr>
+<td><code>multimesh_gpu_culling/occlusion_two_pass</code></td>
+<td>on</td>
+<td>The same depth saving as above</td>
+</tr>
+<tr>
+<td><code>multimesh_gpu_culling/shadows</code></td>
+<td>on</td>
+<td>Culls MultiMesh instances in shadow passes against each shadow camera. Dual-paraboloid and cubemap-only omni shadows keep the normal path</td>
+</tr>
+</tbody>
+</table>
+<p>Each MultiMesh also has <strong>distance thinning</strong> (experimental): <code>distance_thinning_begin</code> and <code>distance_thinning_end</code> (meters). Between the two distances the share of kept instances falls
+smoothly from all to none, and a fixed per-instance pattern decides which stay, so thinning does not flicker. Good for grass and distant rocks.</p>
+<h3>Cluster LOD</h3>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>cluster_lod/enabled</code></td>
+<td>off</td>
+<td>Draw meshes that have cluster data with cluster LOD. A compute pass picks, per mesh, the coarsest triangle groups whose error stays under <code>error_pixels</code></td>
+</tr>
+<tr>
+<td><code>cluster_lod/error_pixels</code></td>
+<td>1.0</td>
+<td>The largest error, in screen pixels, you accept. Higher draws coarser groups and fewer triangles. 0 always draws the most detailed</td>
+</tr>
+<tr>
+<td><code>cluster_lod/mesh_instance_default</code></td>
+<td>off</td>
+<td>Meshes whose <code>MeshInstance3D.cluster_lod</code> is &quot;Project default&quot; use cluster LOD, and meshes without cluster data get it generated when they enter the tree</td>
+</tr>
+<tr>
+<td><code>cluster_lod/shadows</code></td>
+<td>on</td>
+<td>Shadow passes use cluster LOD too, each cascade or light face picking its own groups</td>
+</tr>
+<tr>
+<td><code>cluster_lod/shadow_error_texels</code></td>
+<td>1.0</td>
+<td>The largest error, in shadow map texels, shadows may show</td>
+</tr>
+<tr>
+<td><code>cluster_lod/occlusion_enabled</code></td>
+<td>on</td>
+<td>Hides groups proven to be behind other geometry, using a depth pyramid built after the depth pre-pass</td>
+</tr>
+<tr>
+<td><code>cluster_lod/occlusion_two_pass</code></td>
+<td>on (experimental)</td>
+<td>The same two-pass idea for cluster groups</td>
+</tr>
+<tr>
+<td><code>cluster_lod/compact_commands</code></td>
+<td>on</td>
+<td>Writes draw commands only for the groups drawn and draws them with a GPU-written count (needs indirect-count draws)</td>
+</tr>
+<tr>
+<td><code>cluster_lod/streaming/enabled</code></td>
+<td>on (experimental)</td>
+<td>Keeps cooked cluster indices in system memory and uploads groups into a shared GPU pool on demand</td>
+</tr>
+<tr>
+<td><code>cluster_lod/streaming/budget_mb</code></td>
+<td>64</td>
+<td>Size of that shared GPU pool. Changing it rebuilds the pool</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Per mesh and per node:</strong></p>
+<ul>
+<li><code>MeshInstance3D.cluster_lod</code> is <strong>Disabled</strong>, <strong>Enabled</strong> or <strong>Project default</strong>. You can select many nodes and change them all at once.</li>
+<li><code>ArrayMesh.cluster_data</code> holds the cooked hierarchy. <code>ArrayMesh.generate_cluster_lods()</code> builds it from the mesh (experimental).</li>
+<li><strong>At import:</strong> the scene importer's <code>meshes/generate_cluster_lods</code> cooks the data for you, and <code>meshes/cluster_lod_page_files</code> writes the cluster indices to page files next to the scene, so they can stream.</li>
+</ul>
+<h2>Far-field voxel data (experimental)</h2>
+<p><code>VoxelFieldData</code> is the stored result of the far-field builder: sparse voxel levels of a far field split into <strong>bricks</strong>, made by <code>VoxelProxyBuilder.build_field()</code> and drawn by <code>VoxelField3D</code>.
+The voxel grid is a cube on the longest side of the bounds. Level 0 has <code>resolution</code> voxels per edge and every coarser level halves that down to <code>brick_resolution</code>, where a brick holds one voxel.
+A renderer can pick one level per brick with no gaps or overlaps. Each voxel is 16 bytes and stores its position inside the brick, its color, a normal and a splat size.</p>
+<h2>Watching it work</h2>
+<ul>
+<li><strong>Debug view:</strong> <code>Viewport.DEBUG_DRAW_CLUSTER_LOD</code> gives every selected cluster group its own color. Geometry drawn without cluster LOD is gray.</li>
+<li><strong>Monitors</strong> (Debugger &gt; Monitors, and <code>Performance</code>), all experimental and a few frames behind: GPU-culled MultiMesh instances visible, cluster LOD triangles visible, triangles rejected by HZB occlusion, and streamed cluster memory in use.</li>
+<li><strong>GPU statistics:</strong> <code>RenderingServer.viewport_get_gpu_geometry_statistics()</code> returns the counts for a viewport from script.</li>
+<li>More tools: <a href="Debugging-and-Profiling.html">Debugging and Profiling</a>.</li>
+</ul>
 <h2>Cluster LOD (experimental)</h2>
 <p>Import cooks a cluster hierarchy for a mesh. The GPU picks clusters by how big their error would look on screen, with HZB
 occlusion and a two-pass depth pre-pass. Import also writes <code>.clodpages</code> files that stream within a memory budget

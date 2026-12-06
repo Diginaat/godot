@@ -38,6 +38,7 @@
 <a href="Editor-Features.html">Editor Features</a>
 <p>Help</p>
 <a href="Troubleshooting-and-FAQ.html">Troubleshooting and FAQ</a>
+<a href="Debugging-and-Profiling.html">Debugging and Profiling</a>
 <a href="Release-History.html">Release History</a>
 <a href="Maintainers-Guide.html">Maintainers Guide</a></aside><main><h1>Reflections</h1>
 <p>The fork improves reflections in three ways: better <strong>reflection probes</strong>, exact <strong>planar reflections</strong> for mirrors and
@@ -156,6 +157,84 @@ to the scene file.</p>
 <td><code>auto_reflection_resolution</code></td>
 <td>project setting</td>
 <td>Probe resolution (128 to 2048)</td>
+</tr>
+</tbody>
+</table>
+<h2>Every reflection setting</h2>
+<p>Under <code>rendering/global_illumination/reflections/</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>probes_enabled</code></td>
+<td>on</td>
+<td>Off stops all probe updates and use (cheap for weak GPUs). Surfaces get the sky and screen-space or planar reflections only</td>
+</tr>
+<tr>
+<td><code>probe_update_faces_per_frame</code></td>
+<td>2</td>
+<td>The most cubemap faces rendered per frame for all probes together</td>
+</tr>
+<tr>
+<td><code>probe_capture_ddgi</code></td>
+<td>on</td>
+<td>Probe captures are lit by DDGI's indirect light</td>
+</tr>
+<tr>
+<td><code>probe_ddgi_normalization</code></td>
+<td>1.0</td>
+<td>Strength of the DDGI brightness correction of probe reflections (0 to 1)</td>
+</tr>
+<tr>
+<td><code>probe_normalization_max</code></td>
+<td>4.0</td>
+<td>The most that correction may brighten a probe's reflection (1 to 16)</td>
+</tr>
+<tr>
+<td><code>ddgi_overrides_probe_ambient</code></td>
+<td>on</td>
+<td>Where DDGI covers a surface, it keeps DDGI's light inside a probe set to Environment ambient, instead of the probe's blurred cubemap</td>
+</tr>
+<tr>
+<td><code>planar_enabled</code></td>
+<td>on</td>
+<td>Planar reflectors work. About 0.35 ms at 1080p on an RTX 3060, with no second scene render</td>
+</tr>
+<tr>
+<td><code>planar_max_reflectors</code></td>
+<td>4</td>
+<td>The most planar reflectors used per view (1 to 8): the nearest ones facing the camera</td>
+</tr>
+<tr>
+<td><code>planar_max_distance</code></td>
+<td>0 (no limit)</td>
+<td>Reflectors farther than this use probes and sky instead</td>
+</tr>
+<tr>
+<td><code>planar_resolution</code></td>
+<td>Full</td>
+<td>Full is sharp (mirrors). Half costs about a third and uses a quarter of the memory (water, wet floors)</td>
+</tr>
+<tr>
+<td><code>planar_mirror_render</code></td>
+<td>All Reflectors</td>
+<td>Renders the scene again from the reflected camera for the mirror that needs it most. Options: Disabled, Upright Reflectors (mirrors and walls only), All Reflectors</td>
+</tr>
+<tr>
+<td><code>planar_mirror_scale</code></td>
+<td>0.5</td>
+<td>Resolution of the mirror render relative to the 3D resolution (0.25 to 1.0)</td>
+</tr>
+<tr>
+<td><code>planar_mirror_max_distance</code></td>
+<td>0 (no limit)</td>
+<td>Objects lying farther behind the mirror than this are left out of the mirror render</td>
 </tr>
 </tbody>
 </table>

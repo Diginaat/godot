@@ -57,6 +57,16 @@ Forward+ fills its render lists and instance data on worker threads (`threaded_r
 
 If you see shadows lag behind fast-moving objects, lower the far cascade interval to 1.
 
+### Settings at a glance
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `rendering/limits/forward_renderer/threaded_render_lists` | on | Fill large render lists on worker threads. Lists under 4,096 instances or elements still use the render thread |
+| `rendering/limits/forward_renderer/threaded_render_lists_validate` | off | Fills every threaded list again on the render thread and reports differences. Costs about double, and only works in debug and editor builds |
+| `rendering/lights_and_shadows/directional_shadow/far_cascade_update_interval` | 4 | Frames between renders of the far sun cascades. With 4 splits, the last cascade updates every N frames and the third every N/2 |
+| `rendering/lights_and_shadows/directional_shadow/receiver_culling` | on | Skip shadow casters that cannot shade anything the camera sees. A coarse map of visible surfaces, built from the camera depth, decides |
+| `rendering/mesh_lod/lod_change/shadow_threshold_scale` | 4 | Multiplies the mesh LOD threshold in shadow passes (Forward+ and Mobile), so shadows use coarser LODs than the camera sees |
+
 ## Core containers
 
 Under the hood: lock-free RID ownership checks, one allocation per `HashSet`, a faster `String` key hash, and SSE-accelerated

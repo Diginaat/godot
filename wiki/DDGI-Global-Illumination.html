@@ -38,6 +38,7 @@
 <a href="Editor-Features.html">Editor Features</a>
 <p>Help</p>
 <a href="Troubleshooting-and-FAQ.html">Troubleshooting and FAQ</a>
+<a href="Debugging-and-Profiling.html">Debugging and Profiling</a>
 <a href="Release-History.html">Release History</a>
 <a href="Maintainers-Guide.html">Maintainers Guide</a></aside><main><h1>DDGI Global Illumination</h1>
 <p><strong>DDGI</strong> (dynamic diffuse global illumination) is ray traced <strong>bounce light</strong> for the normal Forward+ renderer.</p>
@@ -228,6 +229,73 @@ renderer, driver or GPU cannot run DDGI. A <code>WorldEnvironment</code> is stil
 </table>
 <p>You can change it at runtime with <code>ProjectSettings.set_setting()</code>. Set <code>gpu_time_budget_ms</code> to make DDGI lower its work
 automatically to stay inside a time budget.</p>
+<h2>All the DDGI project settings</h2>
+<p>Under <code>rendering/global_illumination/ddgi/</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>quality</code></td>
+<td>Medium</td>
+<td>The preset: Low, Medium, High, Ultra or Custom</td>
+</tr>
+<tr>
+<td><code>custom_rays_per_probe</code>, <code>custom_probes_per_frame</code></td>
+<td>128, 2048</td>
+<td>For Custom: rays per probe update and probes traced per frame (64 to 16,384). More probes per frame means faster reaction. Cost grows in a straight line</td>
+</tr>
+<tr>
+<td><code>custom_irradiance_texels</code>, <code>custom_distance_texels</code></td>
+<td>6, 14</td>
+<td>For Custom: resolution of each probe's light map and distance (visibility) map. Higher distance gives sharper indirect shadows and fewer leaks</td>
+</tr>
+<tr>
+<td><code>apply_resolution</code></td>
+<td>1/4 (4x4 blocks)</td>
+<td>How often surfaces look up the probes: Full is per pixel, and the lower settings (1/2, 1/4, 1/8) do it once per 2x2, 4x4 or 8x8 block of pixels, which is cheaper</td>
+</tr>
+<tr>
+<td><code>brightness_clamp</code></td>
+<td>0.1</td>
+<td>Limits how much one update may change a probe in a static scene, against flicker</td>
+</tr>
+<tr>
+<td><code>gpu_time_budget_ms</code></td>
+<td>0 (off)</td>
+<td>When above 0, DDGI lowers its probes per frame to stay within this GPU time</td>
+</tr>
+<tr>
+<td><code>adaptive_budget</code></td>
+<td>on</td>
+<td>Stops spending the whole budget once the light has settled</td>
+</tr>
+<tr>
+<td><code>light_transition_time</code></td>
+<td>0.2 s</td>
+<td>How long surfaces take to fade to a probe's new light</td>
+</tr>
+<tr>
+<td><code>realtime_rays_per_probe</code></td>
+<td>64</td>
+<td>Rays per probe per frame when <code>realtime_updates</code> is on</td>
+</tr>
+<tr>
+<td><code>emissive_lights</code></td>
+<td>on</td>
+<td>Emissive surfaces light their surroundings directly, with a ray traced shadow</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Debug views</strong> (<code>debug_mode</code>): indirect light, probe irradiance, probe distance, probe states, probe update priority, and cascades.</p>
+<h2>Baked probe data</h2>
+<p><code>DDGIProbeData</code> is the resource a bake saves. It holds every probe's light and distance, their offsets and states, and the layout they were baked for (cascades, grid, spacing, center). It is only
+used while it still fits the volume, so moving or resizing the volume, or changing spacing or cascades, needs a new bake. The map resolution comes from the quality setting at bake time.</p>
 <h2>Baking: finished light with no ray tracing</h2>
 <p>Select the volume and press <strong>Bake DDGI</strong> in the 3D toolbar, or call <code>DDGIVolume.bake()</code>. The bake runs on the GPU and
 usually takes a second or two. It produces a <code>DDGIProbeData</code> resource.</p>

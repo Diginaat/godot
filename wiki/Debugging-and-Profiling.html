@@ -1,0 +1,192 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Debugging and Profiling · Diginaat Engine</title><meta name="description" content="Diginaat Engine: a community fork of Godot Engine with DDGI, a path tracer, DLSS, PhysX 5, GPU-driven rendering and weather.">
+<link rel="icon" type="image/png" href="../images/logo/favicon.png"><link rel="stylesheet" href="../style.css"></head><body>
+<header class="top"><a class="brand" href="../index.html"><img src="../images/logo/diginaat-engine-logo-white-transparent.png" alt="Diginaat Engine"></a>
+<input id="q" placeholder="Search the docs…" autocomplete="off"><div id="res"></div>
+<nav><a href="../wiki/Home.html">Docs</a><a href="../wiki/Getting-Started.html">Get started</a><a href="https://github.com/Diginaat/godot/releases">Download</a><a href="https://github.com/Diginaat/godot/blob/godot-diginaat-main/THIRD_PARTY_LICENSES.md">Licenses</a><a href="https://github.com/Diginaat/godot">GitHub</a></nav></header>
+<div class="warn"><b>Back up your project first.</b> Opening a project with this engine can break it, and it may not work in official Godot afterwards. <a href="../wiki/Getting-Started.html">Read more</a></div><div class="layout"><aside><a class="home" href="Home.html">Home</a>
+<p>Start</p>
+<a href="Getting-Started.html">Getting Started</a>
+<a href="What-Is-Different.html">What Is Different</a>
+<p>Rendering</p>
+<a href="Path-Tracing-and-DLSS.html">Path Tracing and DLSS</a>
+<a href="DDGI-Global-Illumination.html">DDGI Global Illumination</a>
+<a href="OSC-GI.html">OSC-GI <span class="tag">exp</span></a>
+<a href="Reflections.html">Reflections</a>
+<a href="Lighting-and-Materials.html">Lighting and Materials</a>
+<a href="Color-and-Tonemapping.html">Color and Tonemapping</a>
+<a href="Atmosphere-and-Sky.html">Atmosphere and Sky</a>
+<p>World and speed</p>
+<a href="Large-Worlds-and-GPU-Rendering.html">Large Worlds and GPU Rendering</a>
+<a href="Performance-Tuning.html">Performance Tuning</a>
+<a href="Level-Streaming.html">Level Streaming <span class="tag">exp</span></a>
+<a href="Weather-and-Wind.html">Weather and Wind</a>
+<p>PhysX module</p>
+<a href="PhysX-Physics.html">PhysX Physics</a>
+<a href="PhysX-Setup-and-Settings.html">PhysX Setup and Settings</a>
+<a href="PhysX-Fluids-and-Granular.html">PhysX Fluids and Granular</a>
+<a href="PhysX-Smoke-and-Fire.html">PhysX Smoke and Fire</a>
+<a href="PhysX-Cloth-and-Hair.html">PhysX Cloth and Hair</a>
+<a href="PhysX-Destruction-and-Debris.html">PhysX Destruction and Debris</a>
+<a href="PhysX-Vehicles.html">PhysX Vehicles</a>
+<a href="PhysX-Water-and-Boats.html">PhysX Water and Boats</a>
+<a href="PhysX-Ragdolls-and-Joints.html">PhysX Ragdolls and Joints</a>
+<a href="PhysX-Visual-Effects.html">PhysX Visual Effects</a>
+<a href="PhysX-Limitations-and-FAQ.html">PhysX Limitations and FAQ</a>
+<a href="PhysX-Class-Index.html">PhysX Class Index</a>
+<p>Editor</p>
+<a href="Editor-Features.html">Editor Features</a>
+<p>Help</p>
+<a href="Troubleshooting-and-FAQ.html">Troubleshooting and FAQ</a>
+<a class="on" href="Debugging-and-Profiling.html">Debugging and Profiling</a>
+<a href="Release-History.html">Release History</a>
+<a href="Maintainers-Guide.html">Maintainers Guide</a></aside><main><h1>Debugging and Profiling</h1>
+<p>The fork adds tools for finding out what the GPU is doing. This page lists the ones that are new in this fork. Stock Godot's own profiler and monitors still work as usual.</p>
+<h2>Command-line flags</h2>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--gpu-markers</code></td>
+<td>Emits GPU begin and end event markers, so tools such as NVIDIA GPU Trace and RenderDoc show named passes. Works with Vulkan (debug utils) and Direct3D 12 (PIX events)</td>
+</tr>
+<tr>
+<td><code>--debug-shaders</code>, <code>--generate-spirv-debug-info</code></td>
+<td>Generates SPIR-V debug information (Vulkan only), which allows source-level shader debugging in RenderDoc</td>
+</tr>
+<tr>
+<td><code>--raytracing-validation</code></td>
+<td>Turns on NVIDIA's ray tracing validation layer (Vulkan only, needs the <code>VK_NV_ray_tracing_validation</code> extension)</td>
+</tr>
+</tbody>
+</table>
+<p>Also useful with the usual <code>--verbose</code>: the log shows which GPU features started, for example <code>PhysX 5.10.0 initialized [GPU]</code>.</p>
+<h2>&quot;Validate&quot; project settings</h2>
+<p>Several GPU-driven features have a switch that <strong>checks the GPU path against the CPU path</strong> while you test. Turn them on when you suspect a rendering bug, and turn them off again for normal play. They print their results to the log.</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Checks</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>rendering/geometry/gpu_instance_table/validate</code></td>
+<td>The GPU instance table against the engine's copy, every 30 frames</td>
+</tr>
+<tr>
+<td><code>rendering/geometry/gpu_instances/validate</code></td>
+<td>The GPU's per-view instance counts against the CPU's</td>
+</tr>
+<tr>
+<td><code>rendering/limits/forward_renderer/threaded_render_lists_validate</code></td>
+<td>Every threaded render list against the same list built on the render thread (debug and editor builds only, costs about double)</td>
+</tr>
+</tbody>
+</table>
+<h2>Viewport debug draw modes</h2>
+<p>Set with <code>Viewport.debug_draw</code>. Added by the fork:</p>
+<table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>Shows</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>DEBUG_DRAW_CLUSTER_LOD</code></td>
+<td>Each cluster LOD group in its own color. Geometry drawn without cluster LOD is gray</td>
+</tr>
+<tr>
+<td><code>DEBUG_DRAW_RECONSTRUCTED_DEPTH</code></td>
+<td>The depth buffer DLSS Ray Reconstruction rebuilt after denoising</td>
+</tr>
+<tr>
+<td><code>DEBUG_DRAW_DLSS_RR_DIFFUSE_ALBEDO</code>, <code>..._SPECULAR_ALBEDO</code>, <code>..._NORMAL_ROUGHNESS</code>, <code>..._SPECULAR_HIT_DIST</code></td>
+<td>The input buffers handed to DLSS Ray Reconstruction. Only works while Ray Reconstruction is on</td>
+</tr>
+</tbody>
+</table>
+<h2>Path tracer debug views</h2>
+<p><code>Environment.pathtracing_debug_mode</code> shows what the path tracer sees instead of the final image. The views are:</p>
+<table>
+<thead>
+<tr>
+<th>Group</th>
+<th>Views</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Surface</td>
+<td>Albedo, Diffuse albedo, Specular albedo, Emissive, ORM, Metalness, Roughness, Fresnel F0</td>
+</tr>
+<tr>
+<td>Normals and shape</td>
+<td>Geometry normals, Final normals, View normals, Normal map, Tangent, Bitangent, UV, Front/back face, Depth</td>
+</tr>
+<tr>
+<td>Shading</td>
+<td>Normal and roughness, Diffuse and specular split, Mirror reflection, BRDF rejection, Specular hit distance</td>
+</tr>
+</tbody>
+</table>
+<h2>DDGI and OSC-GI views</h2>
+<ul>
+<li><strong>DDGI</strong> (<code>DDGIVolume.debug_mode</code>): indirect light only, probe irradiance, probe distance, probe states, probe update priority, and cascades.</li>
+<li><strong>OSC-GI</strong> (<code>rendering/global_illumination/osc_gi/debug_view</code>): <strong>Islands</strong> and <strong>Cache Entries</strong>. See <a href="OSC-GI.html">OSC-GI</a>.</li>
+</ul>
+<h2>Monitors and counters</h2>
+<p>In the Debugger's Monitors tab and from <code>Performance.get_monitor()</code>. All of these lag a few frames.</p>
+<table>
+<thead>
+<tr>
+<th>Monitor</th>
+<th>Counts</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GPU culled instances visible</td>
+<td>MultiMesh instances drawn by GPU culling in the main viewport (experimental)</td>
+</tr>
+<tr>
+<td>Cluster LOD triangles visible</td>
+<td>Triangles of the cluster cut inside the camera frustum (experimental)</td>
+</tr>
+<tr>
+<td>HZB triangles occluded</td>
+<td>Cluster triangles rejected by occlusion culling (experimental)</td>
+</tr>
+<tr>
+<td>Cluster streaming memory used</td>
+<td>Bytes of streamed cluster indices on the GPU (experimental)</td>
+</tr>
+</tbody>
+</table>
+<p><code>Viewport.get_render_info()</code> also has <strong>ray tracing counters</strong> (only when ray tracing is on): the number of full BLAS builds this frame, BLAS refits, TLAS instances, triangles built and triangles refit.
+From script, <code>RenderingServer.viewport_get_gpu_geometry_statistics()</code> returns the GPU geometry counts for a viewport.</p>
+<h2>Streamline debugging</h2>
+<p><code>rendering/streamline/streamline_log</code> turns on Streamline logging, and <code>rendering/streamline/streamline_imgui</code> shows Streamline's on-screen debug overlay. See <a href="Path-Tracing-and-DLSS.html">Path Tracing and DLSS</a>.</p>
+<h2>Frame timing tools in the repository</h2>
+<p>The repository's <code>devtools/test</code> and <code>devtools/profile</code> folders hold benchmark and profiling scripts (scene benchmarks, instance benchmarks, GPU interval timing, a CPU sampling profiler that needs no admin rights, and the stock-compare runner). They are for building from source, see <a href="Maintainers-Guide.html">Maintainers Guide</a>.</p>
+</main></div><footer>Diginaat Engine is an independent community fork of Godot Engine, meant as a base to fork and build on. Not affiliated with or endorsed by the Godot Foundation or NVIDIA.
+"Godot" is a trademark of the Godot Foundation. "NVIDIA", "DLSS", "RTX" and "PhysX" are trademarks of NVIDIA Corporation, used only to describe compatibility.
+Code is MIT licensed; see <a href="https://github.com/Diginaat/godot/blob/godot-diginaat-main/THIRD_PARTY_LICENSES.md">third-party licenses</a>.</footer>
+<script>const ROOT="../";
+const idx=[];fetch(ROOT+'search.json').then(r=>r.json()).then(d=>{idx.push(...d)});
+const q=document.getElementById('q'),res=document.getElementById('res');
+q.addEventListener('input',()=>{const s=q.value.trim().toLowerCase();if(s.length<2){res.style.display='none';return}
+const hits=idx.map(p=>({p,i:p.text.toLowerCase().indexOf(s),t:p.title.toLowerCase().includes(s)})).filter(x=>x.i>=0||x.t)
+.sort((a,b)=>b.t-a.t).slice(0,8);
+res.innerHTML=hits.map(h=>`<a href="${ROOT}wiki/${h.p.url}"><b>${h.p.title}</b><small>${h.i>=0?'…'+h.p.text.slice(Math.max(0,h.i-40),h.i+90).replace(/</g,'&lt;')+'…':''}</small></a>`).join('')||'<a>No results</a>';
+res.style.display='block'});
+document.addEventListener('click',e=>{if(!res.contains(e.target)&&e.target!==q)res.style.display='none'});
+</script></body></html>

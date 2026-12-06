@@ -38,6 +38,7 @@
 <a href="Editor-Features.html">Editor Features</a>
 <p>Help</p>
 <a href="Troubleshooting-and-FAQ.html">Troubleshooting and FAQ</a>
+<a href="Debugging-and-Profiling.html">Debugging and Profiling</a>
 <a href="Release-History.html">Release History</a>
 <a href="Maintainers-Guide.html">Maintainers Guide</a></aside><main><h1>Path Tracing and DLSS</h1>
 <p>These come from NVIDIA's RTX branch. The fork keeps them working against the latest Godot and adds to the path tracer.</p>
@@ -148,6 +149,119 @@ Pick a preset with <code>rendering/streamline/dlss_preset</code>.</p>
 <h2>DLSS Ray Reconstruction</h2>
 <p>An AI <strong>denoiser</strong> built for ray traced images. Set <code>Environment.pathtracing_denoiser = 1</code>. It is the best way to get a
 clean image from a low sample count. Preset: <code>rendering/streamline/dlss_ray_reconstruction_preset</code>.</p>
+<h2>Frame Generation</h2>
+<p><code>Viewport.frame_generation</code> turns on <strong>DLSS Frame Generation</strong> for a viewport, when available (DLSS 3, NVIDIA only). Needs the Frame Generation DLL, see <a href="Getting-Started.html">Getting Started</a>.</p>
+<h2>Path tracer settings</h2>
+<p>Under <code>rendering/pathtracing/</code>. Most are caches and speed switches:</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>async_shader_compilation</code></td>
+<td>on</td>
+<td>Compiles ray hit shaders in the background, so a new shader variant does not stall the frame. A fallback shader may show for a moment</td>
+</tr>
+<tr>
+<td><code>use_shader_execution_reordering</code></td>
+<td>on</td>
+<td>NVIDIA Shader Execution Reordering: regroups ray shader work so GPU threads run similar materials together</td>
+</tr>
+<tr>
+<td><code>use_simple_shadows</code></td>
+<td>off</td>
+<td>Shadow rays use cheaper Ray Queries. Fast, but materials with generated or animated alpha can get wrong shadows</td>
+</tr>
+<tr>
+<td><code>deformed_mesh_cache_ttl_frames</code></td>
+<td>60</td>
+<td>How long a skinned or displaced mesh's acceleration structure stays cached after it was last visible</td>
+</tr>
+<tr>
+<td><code>multimesh_blas_cache_ttl_frames</code></td>
+<td>3600</td>
+<td>The same for merged MultiMesh structures (about a minute at 60 fps)</td>
+</tr>
+<tr>
+<td><code>multimesh_merged_blas_max_triangles</code></td>
+<td>65,536</td>
+<td>A MultiMesh surface up to this many triangles (instances times triangles) uses one merged structure. Larger ones fall back to a structure per instance</td>
+</tr>
+<tr>
+<td><code>multimesh_cache_cpu_transforms</code></td>
+<td>off</td>
+<td>Keeps a CPU copy of MultiMesh transforms so the tracer can read them without a GPU readback. Uses more memory</td>
+</tr>
+</tbody>
+</table>
+<h2>Streamline settings</h2>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>rendering/streamline/reflex_frame_limit_us</code></td>
+<td>0 (off)</td>
+<td>NVIDIA Reflex frame limiter, in microseconds. 60 fps is 16,667</td>
+</tr>
+<tr>
+<td><code>rendering/streamline/streamline_log</code></td>
+<td>off</td>
+<td>Streamline logging, for debugging</td>
+</tr>
+<tr>
+<td><code>rendering/streamline/streamline_imgui</code></td>
+<td>off</td>
+<td>Streamline's on-screen debug overlay</td>
+</tr>
+</tbody>
+</table>
+<p>The <strong><code>Streamline</code> singleton</strong> gives script access: <code>get_capability()</code> asks what Streamline features the machine supports, and <code>set_parameter()</code> sets Streamline options.</p>
+<h2>Adaptive variable rate shading</h2>
+<p><code>Viewport.vrs_mode</code> has a fork-added <strong>Adaptive</strong> mode. The GPU picks a shading rate per tile (usually 8x8 or 16x16 pixels) each frame from the previous frame's image: where neighboring pixels are alike, it shades at 2x1, 1x2, 2x2
+or up to 4x4 pixels per sample. <code>rendering/vrs/adaptive_threshold</code> (default 0.1) sets how large a difference between neighbors it accepts before shading at a lower rate. Higher shades more of the screen at a lower rate. Ignored if the hardware has no VRS.</p>
+<h2>Procedural ray traced shapes: RTProceduralInstance3D</h2>
+<p>A node that adds <strong>axis-aligned boxes</strong> to the path tracer's scene as <strong>procedural geometry</strong>. It has no triangles: a custom intersection shader decides what a ray hits inside each box. It is invisible outside ray tracing, which makes it useful for
+spheres, volumes, fractals and other shapes defined by math.</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>bounds</code></td>
+<td>A list of boxes. Each one is a primitive that intersection shaders see as <code>gl_PrimitiveID</code></td>
+</tr>
+<tr>
+<td><code>size</code></td>
+<td>If <code>bounds</code> is empty, one box of this size centered at the origin</td>
+</tr>
+<tr>
+<td><code>custom_enclosing_aabb</code>, <code>expose_aabb_bounds</code></td>
+<td>Control the box that encloses all of them for culling</td>
+</tr>
+<tr>
+<td><code>is_multi_aabb()</code></td>
+<td>Whether it uses a list of boxes</td>
+</tr>
+</tbody>
+</table>
+<p>Needs a GPU with hardware ray tracing and path tracing on in the <code>Environment</code>. For scripts that build ray tracing structures themselves, <code>RDAccelerationStructureGeometry</code> can now describe <strong>AABB geometry</strong> (<code>TYPE_AABBS</code>) as well as triangles.</p>
+<h2>Debug views</h2>
+<p>See <a href="Debugging-and-Profiling.html">Debugging and Profiling</a> for the path tracer's debug modes and the DLSS Ray Reconstruction buffers.</p>
 <h2>Reflex and friends</h2>
 <ul>
 <li><strong>NVIDIA Reflex</strong> lowers input latency: <code>rendering/streamline/reflex_mode</code>.</li>

@@ -38,6 +38,7 @@
 <a href="Editor-Features.html">Editor Features</a>
 <p>Help</p>
 <a href="Troubleshooting-and-FAQ.html">Troubleshooting and FAQ</a>
+<a href="Debugging-and-Profiling.html">Debugging and Profiling</a>
 <a href="Release-History.html">Release History</a>
 <a href="Maintainers-Guide.html">Maintainers Guide</a></aside><main><h1>Weather and Wind</h1>
 <p>A native C++ weather system (<code>modules/weather</code>). One <strong>world wind</strong> moves grass, trees, cloth and physics bodies. A <strong>Weather</strong>
@@ -171,6 +172,230 @@ Turn the module off at build time with <code>module_weather_enabled=no</code>.</
 <li><strong>Cloth:</strong> set <code>PhysXCloth3D.use_global_wind</code>.</li>
 <li><strong>Rigid bodies:</strong> add a <code>WindReceiver3D</code> child.</li>
 </ul>
+<h2>Project settings</h2>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>weather/quality</code></td>
+<td>High</td>
+<td>Quality for <code>Weather</code> nodes whose own <code>quality</code> is Auto: Low, Medium, High or Ultra. Effects use it for particle counts, map sizes and shader detail</td>
+</tr>
+<tr>
+<td><code>weather/wind/default_speed</code></td>
+<td>3 m/s</td>
+<td>Wind speed at startup. Grass, trees, cloth and <code>WindReceiver3D</code> bodies react to it in the editor too</td>
+</tr>
+<tr>
+<td><code>weather/wind/default_direction_degrees</code></td>
+<td>30</td>
+<td>Heading at startup. 0 blows toward -Z, increasing clockwise seen from above (90 blows toward +X)</td>
+</tr>
+<tr>
+<td><code>weather/wind/default_gustiness</code></td>
+<td>0.3</td>
+<td>How much the wind varies in gusts, 0 (steady) to 1</td>
+</tr>
+<tr>
+<td><code>weather/wind/default_turbulence</code></td>
+<td>0.3</td>
+<td>Small-scale unsteadiness, 0 to 1: how much grass and leaves flutter</td>
+</tr>
+<tr>
+<td><code>weather/wind/gust_scale</code></td>
+<td>40 m</td>
+<td>Size of the gusts. Gust fronts this size sweep across the world at the wind's speed</td>
+</tr>
+</tbody>
+</table>
+<h2>Effect settings</h2>
+<p>Every effect is a resource in <code>Weather.effects</code>, and every one has an <code>enabled</code> switch.</p>
+<h3>Lighting (<code>WeatherLightingEffect</code>)</h3>
+<p><code>overcast_shadow_blur</code> (6): how soft the sun's shadow gets under full overcast. <code>storm_fog_color</code>: the volumetric fog tint in the darkest weather. <code>storm_sky_dimming</code> (0.5): how much storm clouds dim the sky light.</p>
+<h3>Sky (<code>WeatherSkyEffect</code>)</h3>
+<p><code>cloud_wind_multiplier</code> (3): how much faster clouds drift than the ground wind. <code>cloud_wind_veer_degrees</code> (15): how far the wind aloft turns from the ground wind.</p>
+<h3>Rain (<code>WeatherRainEffect</code>)</h3>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>area_size</code></td>
+<td>36 m</td>
+<td>Width of the box around the camera where it rains. Farther rain is the haze's job</td>
+</tr>
+<tr>
+<td><code>emit_height</code></td>
+<td>14 m</td>
+<td>Height above the camera where drops start</td>
+</tr>
+<tr>
+<td><code>fall_speed</code></td>
+<td>11 m/s</td>
+<td>Drop speed. Real rain is 5 to 9, a little faster reads better</td>
+</tr>
+<tr>
+<td><code>wind_multiplier</code></td>
+<td>0.85</td>
+<td>How much of the wind's speed the drops take on</td>
+</tr>
+<tr>
+<td><code>streak_length</code>, <code>streak_width</code></td>
+<td>1.1 m, 0.005 m</td>
+<td>A drop's streak. Far drops are never thinner than a pixel and a half</td>
+</tr>
+<tr>
+<td><code>opacity</code>, <code>emission</code>, <code>sky_reflection</code></td>
+<td>0.35, 0.5, 1.6</td>
+<td>Drop opacity, self-lit glow (keeps rain visible at night) and how bright the sky looks in the drops</td>
+</tr>
+<tr>
+<td><code>impacts_enabled</code>, <code>impact_mist</code></td>
+<td>on, off</td>
+<td>Splashes on hits, and an optional faint puff (off because single puffs can look like snowflakes)</td>
+</tr>
+<tr>
+<td><code>collision_refresh_interval</code></td>
+<td>0.2 s</td>
+<td>How often the collision height field is recaptured while it rains</td>
+</tr>
+<tr>
+<td><code>occlusion_enabled</code></td>
+<td>on</td>
+<td>Surfaces under cover stay dry</td>
+</tr>
+<tr>
+<td><code>occlusion_area_size</code>, <code>occlusion_capture_height</code>, <code>occlusion_update_step</code></td>
+<td>64 m, 60 m, 4 m</td>
+<td>Size of the occlusion map, the height it is captured from, and how far the camera moves before it re-renders</td>
+</tr>
+<tr>
+<td><code>cover_layers</code>, <code>rain_layers</code></td>
+<td></td>
+<td>Which render layers count as cover, and which layers the drops use</td>
+</tr>
+</tbody>
+</table>
+<h3>Haze (<code>WeatherHazeEffect</code>)</h3>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>density</code></td>
+<td>0.7</td>
+<td>Ground mist density per unit of the weather's fog density</td>
+</tr>
+<tr>
+<td><code>height_falloff</code></td>
+<td>0.15</td>
+<td>How fast the mist thins with height: it halves every 1 / this meters</td>
+</tr>
+<tr>
+<td><code>patchiness</code>, <code>patch_size</code>, <code>wisp_strength</code></td>
+<td>0.6, 96 m, 0.45</td>
+<td>How the mist breaks into patches and wisps</td>
+</tr>
+<tr>
+<td><code>rain_density</code>, <code>rain_height</code></td>
+<td>0.012, 15 m</td>
+<td>The rain shafts' density and how fast they thin with height</td>
+</tr>
+<tr>
+<td><code>spray_density</code></td>
+<td>0.06</td>
+<td>Splash spray hugging the ground. Grows with the square of the rain</td>
+</tr>
+<tr>
+<td><code>distance</code></td>
+<td>128 m</td>
+<td>How far the volumetric fog reaches (the haze volume is four times as wide)</td>
+</tr>
+<tr>
+<td><code>sky_affect</code>, <code>brightness</code></td>
+<td>0.75, 1.0</td>
+<td>How much the haze covers the sky, and how much sky and ambient light it takes</td>
+</tr>
+<tr>
+<td><code>ground_mask</code>, <code>ground_smoothing</code>, <code>camera_height</code></td>
+<td></td>
+<td>The physics layers the ground ray hits, how fast the haze follows a new ground height, and the camera height used when the ray hits nothing</td>
+</tr>
+<tr>
+<td><code>shaft_evolve_speed</code></td>
+<td>0.006</td>
+<td>How fast patches and shafts change shape</td>
+</tr>
+</tbody>
+</table>
+<h3>Motes (<code>WeatherMotesEffect</code>)</h3>
+<p><code>amount</code> (1), <code>radius</code> (14 m), <code>height</code> (6 m), <code>lifetime</code> (5 s), <code>wind_drift</code> (0.06), <code>max_drift_speed</code> (1.5 m/s) and <code>mote_layers</code>.</p>
+<h3>Lightning (<code>WeatherLightningEffect</code>)</h3>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>color</code>, <code>glow_color</code></td>
+<td></td>
+<td>Flash and cloud color, and the glow around the bolt's white core</td>
+</tr>
+<tr>
+<td><code>energy</code></td>
+<td>2.5</td>
+<td>The flash light's energy at the first return stroke of a mid-distance strike</td>
+</tr>
+<tr>
+<td><code>distance_min</code>, <code>distance_max</code></td>
+<td>300 m, 3000 m</td>
+<td>How near and far a random strike lands. Near strikes light the scene more</td>
+</tr>
+<tr>
+<td><code>cloud_base_height</code></td>
+<td>1200 m</td>
+<td>Height of the cloud base the bolts come from</td>
+</tr>
+<tr>
+<td><code>ground_strike_chance</code></td>
+<td>0.4</td>
+<td>Share of flashes that are cloud-to-ground bolts</td>
+</tr>
+<tr>
+<td><code>bolt_levels</code>, <code>bolt_roughness</code>, <code>max_branches</code></td>
+<td>7, 0.22, 6</td>
+<td>The bolt's shape: subdivision, how jagged it is, and how many branches</td>
+</tr>
+<tr>
+<td><code>preview_hold_time</code>, <code>strike_lightning</code></td>
+<td>8 s</td>
+<td>The editor's <strong>Strike Lightning</strong> preview button</td>
+</tr>
+</tbody>
+</table>
+<h3>Sound (<code>WeatherSoundEffect</code>)</h3>
+<p><code>volume_db</code> (-4) and per-sound trims <code>rain_volume_db</code>, <code>wind_volume_db</code>, <code>thunder_volume_db</code>; <code>audio_bus</code> (default Master); <code>wind_full_speed</code> (20 m/s, where the wind sound is at full loudness). To use your own recordings instead of the synthesized
+sounds, set <code>rain_sound</code>, <code>heavy_rain_sound</code>, <code>wind_sound</code>, <code>thunder_sounds</code> and <code>near_thunder_sounds</code>.</p>
 <h2>Add your own weather</h2>
 <p>Create a <code>WeatherProfile</code>, put it in a <code>WeatherLibrary</code>, and assign the library to the <code>Weather</code> node. No code. To add a brand-new
 effect (snow, hail), subclass <code>WeatherEffect</code> and implement <code>_start</code>, <code>_stop</code>, <code>_update</code>, <code>_apply_quality</code>.</p>
