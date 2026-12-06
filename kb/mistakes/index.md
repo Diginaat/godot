@@ -1,5 +1,7 @@
 # Mistakes
 
+* [Warm shader A/B skewed by the driver disk cache](/mistakes/driver-disk-cache-per-executable.md) - NVIDIA keeps it per executable; run shader A/Bs with __GL_SHADER_DISK_CACHE=0
+
 * [Validated upload data by reading the mapped buffer back](/mistakes/validated-through-write-combined-memory.md) - write-combined memory reads are very slow; compare in CPU arrays, restore OR-ed state before a rerun
 
 * [Called a layout mode a regression from one build per side](/mistakes/single-binary-ab-in-bimodal-layout.md) - time several builds and runs per side; clustered runs mean layout, not the change

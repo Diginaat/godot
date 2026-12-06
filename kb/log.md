@@ -1,5 +1,16 @@
 # Update log
 
+## 2026-12-06 (deferred pipeline waits)
+
+* **Implemented**: [deferred pipeline waits](/project/deferred-pipeline-waits.md)
+  (the "specialized-first scheduling" proposal in
+  `docs/shader-permutations/memory.md`): cold 120-material add frame 115 to
+  31-42 s, 21.5 s with the new `rendering/shader_compiler/low_priority_ubershaders`
+  (off by default); warm unchanged, images identical, smoke OK.
+* **Mistake**: [driver disk cache per executable](/mistakes/driver-disk-cache-per-executable.md).
+* **Tool**: `devtools/test/shader_bench.sh`, the Linux shader bench, with
+  `--set` for project settings.
+
 ## 2026-12-06 (threaded render lists)
 
 * **Implemented**: [Forward+ render lists filled on worker threads](/project/parallel-render-lists.md)

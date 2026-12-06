@@ -381,6 +381,16 @@ builds.
     write (counter, flag, buffer slot) moved to the serial merge or scan.
     Run the validation setting after porting. See
     [kb/project/parallel-render-lists.md](kb/project/parallel-render-lists.md).
+  - Deferred pipeline waits in `_render_list_template()`
+    (`render_forward_clustered.cpp`): a draw with no pipeline ready requests
+    its specialized pipeline urgently and the list is replayed after one
+    wait. Needs `PipelineHashMapRD::try_get_pipeline()`, the `p_urgent`
+    argument of `compile_pipeline()` and the `p_front` argument of
+    `WorkerThreadPool::add_template_task()`; setting
+    `rendering/shader_compiler/low_priority_ubershaders`. Upstream changes
+    to the pipeline loop of `_render_list_template()` must keep "request,
+    don't wait" while scanning. See
+    [kb/project/deferred-pipeline-waits.md](kb/project/deferred-pipeline-waits.md).
   - The weather module (`modules/weather/`: wind, `Weather`, profiles, effects),
     the wind in `GrassField3D`'s default material and
     `PhysXCloth3D.use_global_wind`. See [WEATHER.md](WEATHER.md).

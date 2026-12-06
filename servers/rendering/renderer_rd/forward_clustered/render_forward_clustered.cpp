@@ -390,7 +390,19 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
 
 	bool should_request_redraw = false;
 
-	for (uint32_t i = p_from_element; i < p_to_element; i++) {
+	// A draw with neither its specialized nor its ubershader pipeline ready doesn't wait for the
+	// ubershader (seconds, behind a queue of other ubershader compilations). Recording stops
+	// there; the rest of the list only requests its missing specialized pipelines, ahead of the
+	// queue. After one wait for all of them, the loop runs again from that draw, in order.
+	// Nothing is recorded while scanning, so the bound state (prev_*) is still right.
+	uint32_t first_deferred_element = UINT32_MAX;
+	bool defer_missing_pipelines = true; // Off for the replay.
+	// Specialized pipelines requested for the deferred draws, waited for before the replay.
+	LocalVector<Pair<SceneShaderForwardClustered::ShaderData *, SceneShaderForwardClustered::ShaderData::PipelineKey>> deferred_pipelines;
+	uint32_t from_element = p_from_element;
+
+record_from_element: // The replay of deferred draws jumps back here.
+	for (uint32_t i = from_element; i < p_to_element; i++) {
 		const GeometryInstanceSurfaceDataCache *surf = p_params->elements[i];
 		const RenderElementInfo &element_info = p_params->element_info[i];
 		const bool use_clod = p_params->mesh_clod_commands.is_valid() && element_info.mesh_clod_offset != UINT32_MAX;
@@ -573,6 +585,9 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
 		RID pipeline_rd;
 		const uint32_t ubershader_iterations = 2;
 		bool pipeline_valid = false;
+		const bool scanning = first_deferred_element != UINT32_MAX;
+		// The specialized key (first iteration), requested when the ubershader draws instead.
+		SceneShaderForwardClustered::ShaderData::PipelineKey specialized_key;
 		while (pipeline_key.ubershader < ubershader_iterations) {
 			// Skeleton and blend shape.
 			RD::VertexFormatID vertex_format = -1;
@@ -597,23 +612,58 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
 				pipeline_key.cull_mode = cull_mode;
 			}
 
-			if (shader != prev_shader || !(pipeline_key == prev_pipeline_key)) {
-				RSE::PipelineSource pipeline_source = pipeline_key.ubershader ? RSE::PIPELINE_SOURCE_DRAW : RSE::PIPELINE_SOURCE_SPECIALIZATION;
-				pipeline_rd = shader->pipeline_hash_map.get_pipeline(pipeline_key, pipeline_key.ubershader, pipeline_source);
+			if (scanning || shader != prev_shader || !(pipeline_key == prev_pipeline_key)) {
+				decltype(shader->pipeline_hash_map) &pipelines = shader->pipeline_hash_map;
+				if (!pipeline_key.ubershader) {
+					specialized_key = pipeline_key;
+					pipeline_rd = pipelines.try_get_pipeline(pipeline_key);
+				} else {
+					pipeline_rd = pipelines.try_get_pipeline(pipeline_key);
+					if (pipeline_rd.is_valid()) {
+						// The ubershader draws while the specialized pipeline compiles in the background.
+						pipelines.compile_pipeline(specialized_key, RSE::PIPELINE_SOURCE_SPECIALIZATION, false);
+					} else if (defer_missing_pipelines) {
+						// Neither is ready. The specialized pipeline costs a fraction of the ubershader:
+						// request it ahead of the queued ubershader compilations and wait for it with the
+						// others this list misses, instead of waiting for this ubershader alone.
+						pipelines.compile_pipeline(specialized_key, RSE::PIPELINE_SOURCE_SPECIALIZATION, true, true);
+						deferred_pipelines.push_back({ shader, specialized_key });
+						if (first_deferred_element == UINT32_MAX) {
+							first_deferred_element = i;
+						}
+						break;
+					} else {
+						// The replay after a failed specialized compilation: wait for the ubershader.
+						pipelines.compile_pipeline(specialized_key, RSE::PIPELINE_SOURCE_SPECIALIZATION, false);
+						pipeline_rd = pipelines.get_pipeline(pipeline_key, true, RSE::PIPELINE_SOURCE_DRAW);
+					}
+				}
 
 				if (pipeline_rd.is_valid()) {
-					pipeline_valid = true;
-					prev_shader = shader;
-					prev_pipeline_key = pipeline_key;
+					if (!scanning) {
+						pipeline_valid = true;
+						prev_shader = shader;
+						prev_pipeline_key = pipeline_key;
+					}
 					break;
 				} else {
 					pipeline_key.ubershader++;
 				}
 			} else {
 				// The same pipeline is bound already.
+				if (pipeline_key.ubershader) {
+					// Drawing with the ubershader: its specialized pipeline still has to be requested.
+					shader->pipeline_hash_map.compile_pipeline(specialized_key, RSE::PIPELINE_SOURCE_SPECIALIZATION, false);
+				}
 				pipeline_valid = true;
 				break;
 			}
+		}
+
+		if (first_deferred_element != UINT32_MAX) {
+			// Deferred: this draw and every later one are recorded by the replay.
+			i += element_info.repeat - 1;
+			continue;
 		}
 
 		if (pipeline_valid) {
@@ -739,6 +789,19 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
 		}
 
 		i += element_info.repeat - 1; //skip equal elements
+	}
+
+	if (first_deferred_element != UINT32_MAX) {
+		// All missing specialized pipelines of the list compile in parallel; wait for them
+		// together, then record the rest of the list in its original order.
+		for (const Pair<SceneShaderForwardClustered::ShaderData *, SceneShaderForwardClustered::ShaderData::PipelineKey> &deferred : deferred_pipelines) {
+			deferred.first->pipeline_hash_map.wait_for_pipeline(deferred.second);
+		}
+		// Record from the first deferred draw (a recursive call can't be force-inlined).
+		from_element = first_deferred_element;
+		first_deferred_element = UINT32_MAX;
+		defer_missing_pipelines = false;
+		goto record_from_element;
 	}
 
 	// Make the actual redraw request
@@ -6134,7 +6197,15 @@ void RenderForwardClustered::_mesh_compile_pipeline_for_surface(SceneShaderForwa
 	r_pipeline_key.vertex_format_id = mesh_storage->mesh_surface_get_vertex_format(p_mesh_surface, input_mask, p_instanced_surface, pipeline_motion_vectors, emulate_point_size);
 	r_pipeline_key.ubershader = p_ubershader;
 
-	p_shader->pipeline_hash_map.compile_pipeline(r_pipeline_key, p_source, p_ubershader);
+	// Ubershaders are compiled at high priority so they are ready soon after a surface appears.
+	// With rendering/shader_compiler/low_priority_ubershaders, those requested when a surface is
+	// created run in the low-priority queue instead (fewer threads), so the specialized pipelines
+	// a frame waits for don't compete with them; the loader path (PIPELINE_SOURCE_MESH) stays high.
+	bool high_priority = p_ubershader;
+	if (p_source == RSE::PIPELINE_SOURCE_SURFACE && GLOBAL_GET_CACHED(bool, "rendering/shader_compiler/low_priority_ubershaders")) {
+		high_priority = false;
+	}
+	p_shader->pipeline_hash_map.compile_pipeline(r_pipeline_key, p_source, high_priority);
 
 	if (r_pipeline_pairs != nullptr) {
 		r_pipeline_pairs->push_back({ p_shader, r_pipeline_key });

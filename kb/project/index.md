@@ -4,6 +4,7 @@
 
 * [Vulkan device lost with --gpu-profile on the GPU path](/project/gpu-profile-device-lost.md) - known issue in the instance bench case sequence; run GPU-path cases one per process
 
+* [Draws with no pipeline ready wait for their specialized pipelines, all at once](/project/deferred-pipeline-waits.md) - one front-of-queue wait per list instead of a wait per ubershader; cold 120-material stall 115 to 31-42 s (21.5 s with low_priority_ubershaders), warm and images unchanged
 * [Forward+ shader variants and pipelines compiled only where used](/project/shader-permutations.md) - feature groups, per-shader skipped variants, pruned transparent precompiles, full-key pipeline maps: variants per material 28 to ~4, cold stall 146 to 95 s, warm 2.4 to 0.65 s, memory 353 to 84 MB
 
 * [Data-driven core beneath the Node API](/project/data-driven-core-plan.md) - plan: small-scene benchmarks, no-op setters, batched render transforms, fewer allocations, then a depth-ordered transform store and parallel propagation; Node API unchanged

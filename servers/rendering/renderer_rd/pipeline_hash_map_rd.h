@@ -105,7 +105,10 @@ public:
 	}
 
 	// Start compilation of a pipeline ahead of time in the background. Returns true if the compilation was started, false if it wasn't required. Source is only used for collecting statistics.
-	void compile_pipeline(const Key &p_key, RSE::PipelineSource p_source, bool p_high_priority) {
+	// p_urgent queues the compilation ahead of all waiting tasks (high priority): for a pipeline the
+	// caller is about to wait on, so it doesn't wait behind the background ubershader compilations.
+	// It has no effect on a compilation that was already submitted.
+	void compile_pipeline(const Key &p_key, RSE::PipelineSource p_source, bool p_high_priority, bool p_urgent = false) {
 		DEV_ASSERT((creation_object != nullptr) && (creation_function != nullptr) && "Creation object and function was not set before attempting to compile a pipeline.");
 
 		MutexLock local_lock(local_mutex);
@@ -146,7 +149,7 @@ public:
 #endif
 
 		// Queue a background compilation task.
-		WorkerThreadPool::TaskID task_id = WorkerThreadPool::get_singleton()->add_template_task(creation_object, creation_function, p_key, p_high_priority, "PipelineCompilation");
+		WorkerThreadPool::TaskID task_id = WorkerThreadPool::get_singleton()->add_template_task(creation_object, creation_function, p_key, p_high_priority || p_urgent, "PipelineCompilation", p_urgent);
 		compilation_tasks.insert(p_key, task_id);
 	}
 
@@ -171,6 +174,16 @@ public:
 		if (task_id_to_wait != WorkerThreadPool::INVALID_TASK_ID) {
 			WorkerThreadPool::get_singleton()->wait_for_task_completion(task_id_to_wait);
 		}
+	}
+
+	// Look a pipeline up without requesting its compilation. Returns an empty RID while it isn't
+	// compiled (or if its compilation failed).
+	RID try_get_pipeline(const Key &p_key) {
+		const RID *pipeline = hash_map.getptr(p_key);
+		if (pipeline == nullptr && _add_new_pipelines_to_map()) {
+			pipeline = hash_map.getptr(p_key);
+		}
+		return pipeline != nullptr ? *pipeline : RID();
 	}
 
 	// Retrieve a pipeline. It'll return an empty pipeline if it's not available yet, but it'll be guaranteed to succeed if 'wait for compilation' is true and stall as necessary. Source is just an optional number to aid debugging.
