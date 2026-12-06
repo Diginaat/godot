@@ -68,6 +68,11 @@ short; details go in the linked files.
   loops and flush: `heavy` 20k visual 20.7 to 17.3 ms. Details in
   [kb/project/data-driven-core-plan.md](../../kb/project/data-driven-core-plan.md).
 
+- 2026-12-06 (`dev-render-mt`): creating instantiate's nodes on worker
+  threads is slower (42 ms serial, 68-70 ms on 12 threads per 100k nodes);
+  serial profile: constructor 51%, off-tree parent link 26%, groups 13%.
+  [kb/project/parallel-node-creation-measured.md](../../kb/project/parallel-node-creation-measured.md).
+
 - Profiles (core branch): children cache rebuilds 5.8% and group add
   scans 2.0% of a node-churn main thread; allocations 14.6% of scene
   instancing (signals, renderer tracking, ClassDB creation).

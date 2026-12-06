@@ -4,6 +4,7 @@
 
 * [Vulkan device lost with --gpu-profile on the GPU path](/project/gpu-profile-device-lost.md) - known issue in the instance bench case sequence; run GPU-path cases one per process
 
+* [Creating a scene's nodes on worker threads makes instantiate slower](/project/parallel-node-creation-measured.md) - measured, not added: 42 ms serial vs 68-70 ms on 12 threads per 100k nodes (global spin locks, remote caches); serial profile constructor 51%, parent link 26%, groups 13%
 * [Draws with no pipeline ready wait for their specialized pipelines, all at once](/project/deferred-pipeline-waits.md) - one front-of-queue wait per list instead of a wait per ubershader; cold 120-material stall 115 to 31-42 s (21.5 s with low_priority_ubershaders), warm and images unchanged
 * [Forward+ shader variants and pipelines compiled only where used](/project/shader-permutations.md) - feature groups, per-shader skipped variants, pruned transparent precompiles, full-key pipeline maps: variants per material 28 to ~4, cold stall 146 to 95 s, warm 2.4 to 0.65 s, memory 353 to 84 MB
 

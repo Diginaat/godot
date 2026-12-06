@@ -1,5 +1,10 @@
 # Update log
 
+## 2026-12-06 (parallel node creation)
+
+* **Measured, not added**: [parallel node creation in instantiate](/project/parallel-node-creation-measured.md):
+  slower on 12 threads (68-70 ms against 42 ms per 100k nodes), noise on 3.
+
 ## 2026-12-06 (deferred pipeline waits)
 
 * **Implemented**: [deferred pipeline waits](/project/deferred-pipeline-waits.md)
