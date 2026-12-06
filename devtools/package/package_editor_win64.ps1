@@ -110,7 +110,7 @@ B. By hand:
 
 By downloading those files you accept NVIDIA's license terms, which are
 included in the SDK. Full instructions and all licenses:
-https://github.com/Diginaat/godot/tree/nvidia-dlss-physx#readme
+https://github.com/Diginaat/godot/tree/godot-diginaat-main#readme
 "@
 	Set-Content -Path (Join-Path $stage "NVIDIA_DLSS_NOT_INCLUDED_README.txt") -Value $notice -Encoding utf8
 }

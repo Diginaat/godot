@@ -12,8 +12,8 @@ Read with: [AGENTS.md](AGENTS.md) (entry point), [CUSTOM_BUILD.md](CUSTOM_BUILD.
 
 ## Working rules
 
-- **Branches.** New work goes on `dev` first. `nvidia-pt-dlss` (published as
-  `nvidia-dlss-physx`) only gets tested work: build plus smoke tests passing,
+- **Branches.** New work goes on `dev` first. `godot-diginaat-main` (the fork's
+  default branch, formerly `nvidia-dlss-physx`) only gets tested work: build plus smoke tests passing,
   and the maintainer's OK. After publishing, fast-forward `dev` and push both.
 - **Path tracer work goes on `dev-pt`**, so `dev` stays clean. Merge it into
   `dev` only when a step is finished and tested. Merge `dev` into `dev-pt`

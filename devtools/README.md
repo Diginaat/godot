@@ -40,7 +40,7 @@ build (`bin/`) and the packages (`dist/`).
 2. Clone into a short folder (MSVC can't handle paths over 260 characters,
    and the build's deepest files add about 150), then run the setup:
    ```
-   git clone -b nvidia-dlss-physx https://github.com/Diginaat/godot.git godot-rtx
+   git clone -b godot-diginaat-main https://github.com/Diginaat/godot.git godot-rtx
    cd godot-rtx
    powershell -ExecutionPolicy Bypass -File devtools\setup\setup_dev_windows.ps1 -Build
    ```

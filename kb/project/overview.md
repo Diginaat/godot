@@ -24,14 +24,14 @@ procedures are in [CUSTOM_BUILD.md](../../CUSTOM_BUILD.md).[^custom-build]
 
 | Branch | Purpose |
 | --- | --- |
-| `nvidia-pt-dlss` | Published (as `nvidia-dlss-physx` on the fork); only tested work |
+| `godot-diginaat-main` | Published, the fork's default branch (formerly `nvidia-dlss-physx`); only tested work |
 | `dev` | Integration of finished work |
 | `dev-pt` | Path tracer work |
 | `dev-ddgi` | DDGI work |
 | `dev-ddgi-ao` | XeGTAO ambient occlusion (see [XeGTAO](/xegtao/overview.md)) |
 | `dev-rrdenoiser` | Native path tracer denoiser |
 
-Release flow: feature branch, then `dev`, then `nvidia-pt-dlss`, fast
+Release flow: feature branch, then `dev`, then `godot-diginaat-main`, fast
 forward only. Never push to the NVIDIA remote.
 
 # Areas

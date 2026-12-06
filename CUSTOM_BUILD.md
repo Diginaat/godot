@@ -12,22 +12,22 @@ for humans and coding agents.
 | `nvidia` | https://github.com/NVIDIA-RTX/godot | `nvidia-pt-dlss` | DLSS (Streamline), Ray Reconstruction, path tracer, Aftermath |
 | `physx` | https://github.com/uno1982/godot | `feature/physx5-module` | `modules/godot_physx/` (PhysX 5, GPU dynamics, Blast, Flow, water, vehicles) |
 
-Working branch: `nvidia-pt-dlss` (local). Published to the public fork
-**https://github.com/Diginaat/godot**, branch `nvidia-dlss-physx` (the fork's
-default branch), via the `origin` remote. Never push to `nvidia` (NVIDIA-RTX).
+Main branch: `godot-diginaat-main` (renamed from `nvidia-dlss-physx` on
+2026-12-06; GitHub redirects the old name), the default branch of the public
+fork **https://github.com/Diginaat/godot**, pushed via the `origin` remote. Never push to `nvidia` (NVIDIA-RTX).
 
 New work goes on the `dev` branch first (also pushed to the fork as `dev`).
-Merge it into `nvidia-pt-dlss` only after the build and smoke tests pass, so
+Merge it into `godot-diginaat-main` only after the build and smoke tests pass, so
 the published branch always works. After publishing, fast-forward `dev` to
-`nvidia-pt-dlss` and push both:
-`git push origin nvidia-pt-dlss:nvidia-dlss-physx dev:dev`.
+`godot-diginaat-main` and push both:
+`git push origin godot-diginaat-main dev`.
 
 New path tracer features are tried on `dev-pt` first (branched from `dev`,
 also pushed to the fork). Merge `dev-pt` into `dev` only when the step is
 finished: build, smoke tests, and the test scene screenshots checked against
 raster (see [PATHTRACER_TESTING.md](PATHTRACER_TESTING.md)). Keep `dev-pt`
 current by merging `dev` into it after every sync. Release flow:
-`dev-pt` -> `dev` -> `nvidia-pt-dlss`.
+`dev-pt` -> `dev` -> `godot-diginaat-main`.
 
 If a remote is missing:
 
@@ -126,7 +126,7 @@ builds.
 8. **Build with `-k`** and fix all errors in one pass (see Build).
 9. **Smoke test** (see Test). Both must pass before committing.
 10. **Commit,** then update the sync state log above.
-11. **Publish:** `git push origin nvidia-pt-dlss:nvidia-dlss-physx`. Before pushing,
+11. **Publish:** `git push origin godot-diginaat-main`. Before pushing,
     check that no private paths or project names are in tracked files
     (`git grep`); the fork is public.
 

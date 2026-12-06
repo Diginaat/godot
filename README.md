@@ -394,7 +394,7 @@ won't run them.
 ### 2. Get the source and set up
 
 ```
-git clone -b nvidia-dlss-physx https://github.com/Diginaat/godot.git godot-rtx
+git clone -b godot-diginaat-main https://github.com/Diginaat/godot.git godot-rtx
 cd godot-rtx
 powershell -ExecutionPolicy Bypass -File devtools\setup\setup_dev_windows.ps1 -Build
 ```

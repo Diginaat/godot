@@ -1,5 +1,9 @@
 # Update log
 
+## 2026-12-06 (main branch renamed)
+
+* **Renamed**: the fork's default branch `nvidia-dlss-physx` -> `godot-diginaat-main` (GitHub rename, old name redirects); docs, clone commands and the packaging script updated.
+
 ## 2026-12-06 (sync: PhysX module 038f5948c6)
 
 * **Synced**: PhysX module `aaafe7ed42` -> `038f5948c6` (30 commits) on `dev`; upstream Godot and NVIDIA unchanged.
