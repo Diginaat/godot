@@ -90,7 +90,7 @@ document.addEventListener('click',e=>{if(!res.contains(e.target)&&e.target!==q)r
 
 def head(title, root):
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{html.escape(title)}</title><meta name="description" content="{NAME}: a community fork of Godot Engine with ray traced lighting, DLSS, PhysX 5, GPU-driven rendering and weather.">
+<title>{html.escape(title)}</title><meta name="description" content="{NAME}: a community fork of Godot Engine with DDGI ray traced lighting, DLSS, PhysX 5, GPU-driven rendering and weather.">
 <link rel="icon" type="image/png" href="{root}images/logo/favicon.png"><link rel="stylesheet" href="{root}style.css"></head><body>
 <header class="top"><a class="brand" href="{root}index.html"><img src="{root}images/logo/diginaat-engine-logo-white-transparent.png" alt="Diginaat Engine"></a>
 <input id="q" placeholder="Search the docs…" autocomplete="off"><div id="res"></div>
@@ -161,7 +161,7 @@ def landing():
     cards = "".join(f'<div class="card"><h3>{t}{f"<span class=tag>{tag}</span>" if tag else ""}</h3><p>{d}</p><a class="more" href="wiki/{p}.html">{l} →</a></div>' for t,d,p,l,tag in CARDS)
     return head(f"{NAME}: ray traced, GPU-driven, physics-rich", "") + f"""
 <section class="hero"><img class="logo" src="images/logo/diginaat-engine-logo-black.png" alt="Diginaat Engine logo"><h1 class="sr">Diginaat Engine</h1>
-<p>A community fork of Godot Engine with ray traced lighting, NVIDIA DLSS, PhysX 5, a GPU-driven renderer for big worlds, native weather and a sharper editor.</p>
+<p>A community fork of Godot Engine with DDGI ray traced lighting, NVIDIA DLSS, PhysX 5, a GPU-driven renderer for big worlds, native weather and a sharper editor.</p>
 <a class="btn p" href="{REPO}/releases">Download</a><a class="btn" href="wiki/Getting-Started.html">Get started</a><a class="btn" href="wiki/What-Is-Different.html">What is different?</a></section>
 <figure class="shot"><img src="images/editor/split_live_subway.jpg" alt="The Diginaat Engine editor: the game runs in the split panel while the 3D editor follows it with the Live Runtime view"><figcaption>The editor: the Modern Compact theme, the game in the split workspace, and the 3D editor following it with the Live Runtime view. Scene: the Godot 4 Overgrown Subway demo (ivy assets by Jaanus Jaggo, CC BY-NC).</figcaption></figure>
 <div class="stats"><div><b>6x</b><span>faster frames in a 200k-node city</span></div><div><b>10.7x</b><span>faster scene instancing</span></div><div><b>86%</b><span>fewer shader variants (120-material test)</span></div><div><b>MIT</b><span>licensed code</span></div></div>

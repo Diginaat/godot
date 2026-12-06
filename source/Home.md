@@ -3,7 +3,7 @@
 # Welcome to Diginaat Engine
 
 **Diginaat Engine** is a community fork of [Godot Engine](https://github.com/godotengine/godot) (based on 4.8-beta) that adds
-ray traced lighting, NVIDIA DLSS, PhysX 5 physics, a much faster renderer for big worlds, a native weather
+DDGI ray traced lighting, NVIDIA DLSS, PhysX 5 physics, a much faster renderer for big worlds, a native weather
 system, and a more comfortable editor.
 
 This wiki teaches you **what each new tool does, how to turn it on, and when it is the right choice.**
