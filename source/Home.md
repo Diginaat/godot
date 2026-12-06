@@ -6,6 +6,8 @@
 DDGI, a path tracer, NVIDIA DLSS, PhysX 5 physics, a much faster renderer for big worlds, a native weather
 system, and a more comfortable editor.
 
+*Made in Vibe Code Paradise.*
+
 This wiki teaches you **what each new tool does, how to turn it on, and when it is the right choice.**
 It only covers what is in the main branch, `godot-diginaat-main`.
 
