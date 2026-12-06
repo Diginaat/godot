@@ -33,7 +33,7 @@ footer{border-top:1px solid var(--line);padding:22px;text-align:center;color:var
 .hero h1{font-size:clamp(2.4rem,6vw,4rem);margin:0;letter-spacing:-.02em}
 .hero h1 span{background:linear-gradient(90deg,var(--acc),var(--acc2));-webkit-background-clip:text;background-clip:text;color:transparent}
 .hero p{font-size:1.2rem;color:var(--dim);max-width:680px;margin:18px auto}
-.hero .made{font-size:.95rem;letter-spacing:.16em;text-transform:uppercase;color:var(--acc2);margin:-4px auto 22px}
+.hero .made{font-size:.82rem;color:var(--dim);margin:-6px auto 22px}
 .btn{display:inline-block;margin:6px;padding:11px 22px;border-radius:10px;font-weight:600;border:1px solid var(--line);color:var(--text)}
 .btn.p{background:var(--acc);color:#fff;border-color:var(--acc)}.btn:hover{text-decoration:none;filter:brightness(1.1)}
 .grid{max-width:1080px;margin:10px auto 40px;padding:0 24px;display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:16px}

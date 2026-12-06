@@ -61,7 +61,7 @@ footer{border-top:1px solid var(--line);padding:22px;text-align:center;color:var
 .hero h1{font-size:clamp(2.4rem,6vw,4rem);margin:0;letter-spacing:-.02em}
 .hero h1 span{background:linear-gradient(90deg,var(--acc),var(--acc2));-webkit-background-clip:text;background-clip:text;color:transparent}
 .hero p{font-size:1.2rem;color:var(--dim);max-width:680px;margin:18px auto}
-.hero .made{font-size:.95rem;letter-spacing:.16em;text-transform:uppercase;color:var(--acc2);margin:-4px auto 22px}
+.hero .made{font-size:.82rem;color:var(--dim);margin:-6px auto 22px}
 .btn{display:inline-block;margin:6px;padding:11px 22px;border-radius:10px;font-weight:600;border:1px solid var(--line);color:var(--text)}
 .btn.p{background:var(--acc);color:#fff;border-color:var(--acc)}.btn:hover{text-decoration:none;filter:brightness(1.1)}
 .grid{max-width:1080px;margin:10px auto 40px;padding:0 24px;display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:16px}
@@ -163,7 +163,7 @@ def landing():
     return head(f"{NAME}: ray traced, GPU-driven, physics-rich", "") + f"""
 <section class="hero"><img class="logo" src="images/logo/diginaat-engine-logo-black.png" alt="Diginaat Engine logo"><h1 class="sr">Diginaat Engine</h1>
 <p>A community fork of Godot Engine with DDGI, a path tracer, NVIDIA DLSS, PhysX 5, a GPU-driven renderer for big worlds, native weather and a sharper editor.</p>
-<p class="made">Made in Vibe Code Paradise</p>
+<p class="made">Disclaimer: made in Vibe Code Paradise.</p>
 <a class="btn p" href="{REPO}/releases">Download</a><a class="btn" href="wiki/Getting-Started.html">Get started</a><a class="btn" href="wiki/What-Is-Different.html">What is different?</a></section>
 <figure class="shot"><img src="images/editor/split_live_subway.jpg" alt="The Diginaat Engine editor: the game runs in the split panel while the 3D editor follows it with the Live Runtime view"><figcaption>The editor: the Modern Compact theme, the game in the split workspace, and the 3D editor following it with the Live Runtime view. Scene: the Godot 4 Overgrown Subway demo (ivy assets by Jaanus Jaggo, CC BY-NC).</figcaption></figure>
 <div class="stats"><div><b>6x</b><span>faster frames in a 200k-node city</span></div><div><b>10.7x</b><span>faster scene instancing</span></div><div><b>86%</b><span>fewer shader variants (120-material test)</span></div><div><b>MIT</b><span>licensed code</span></div></div>
