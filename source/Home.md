@@ -46,13 +46,13 @@ The fork combines three sources in one tree, then adds its own work on top.
 
 ## Licenses
 
-The code is MIT licensed. PhysX, Blast and Flow are BSD-3-Clause, and NVIDIA's DLSS files are not included and stay under NVIDIA's own terms. Every component and its license is listed in the [third-party licenses](https://github.com/Diginaat/godot/blob/godot-diginaat-main/THIRD_PARTY_LICENSES.md).
+The code is MIT licensed. PhysX, Blast and Flow are BSD-3-Clause, and NVIDIA's DLSS files are not included and stay under NVIDIA's own terms. The Godot logo is copyright 2017 Andrea Calabró, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). "Godot" is a trademark of the Godot Foundation. Every component and its license is listed in the [third-party licenses](https://github.com/Diginaat/godot/blob/godot-diginaat-main/THIRD_PARTY_LICENSES.md).
 
 ## Credits
 
-- **[Godot Engine](https://godotengine.org)** ([source](https://github.com/godotengine/godot), [documentation](https://docs.godotengine.org)): the engine this fork is built on, made by the Godot Foundation and its contributors.
-- **NVIDIA RTX branch** ([NVIDIA-RTX/godot](https://github.com/NVIDIA-RTX/godot), branch [`nvidia-pt-dlss`](https://github.com/NVIDIA-RTX/godot/tree/nvidia-pt-dlss)): the path tracer, DLSS Super Resolution, DLSS Ray Reconstruction, NVIDIA Reflex and Nsight Aftermath, built on the [NVIDIA Streamline SDK](https://github.com/NVIDIA-RTX/Streamline) ([product page](https://developer.nvidia.com/rtx/streamline)).
+- <img src="images/credits/godot-icon.svg" alt="Godot Engine logo" width="28" align="absmiddle"> **[Godot Engine](https://godotengine.org)** ([source](https://github.com/godotengine/godot), [documentation](https://docs.godotengine.org)): the engine this fork is built on, made by the Godot Foundation and its contributors.
 - **PhysX module:** made by **[Wild Ox Studios](https://www.youtube.com/@WildOxStudios)** ([uno1982](https://github.com/uno1982)). See [[PhysX Physics]] for their links.
+- **NVIDIA RTX branch** ([NVIDIA-RTX/godot](https://github.com/NVIDIA-RTX/godot), branch [`nvidia-pt-dlss`](https://github.com/NVIDIA-RTX/godot/tree/nvidia-pt-dlss)): the path tracer, DLSS Super Resolution, DLSS Ray Reconstruction, NVIDIA Reflex and Nsight Aftermath, built on the [NVIDIA Streamline SDK](https://github.com/NVIDIA-RTX/Streamline) ([product page](https://developer.nvidia.com/rtx/streamline)).
 - **[Snesmocha](https://github.com/Snesmocha)** (mocha): for all the help with the core optimization of this fork, including the GPU and core engine improvements.
 
 ## Experimental features
