@@ -72,4 +72,4 @@ clean image from a low sample count. Preset: `rendering/streamline/dlss_ray_reco
 - **Nsight Aftermath** GPU crash dumps (build option `use_aftermath=yes`).
 - Command-line flags: `--gpu-markers`, `--debug-shaders`, `--raytracing-validation`.
 
-> DLSS files are not in the download. See [[Getting Started]] for the one-click installer.
+> DLSS files are not in the download. See [[Getting Started]] for the one-click installer. License details are in the [third-party licenses](https://github.com/Diginaat/godot/blob/godot-diginaat-main/THIRD_PARTY_LICENSES.md).

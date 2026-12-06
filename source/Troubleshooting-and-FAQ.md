@@ -14,7 +14,7 @@ shading at grazing angles. See [[What Is Different]].
 **Do I need an NVIDIA GPU?** No, for the editor and most features. You need an RTX-class GPU for DLSS and Ray Reconstruction, ray
 tracing hardware for the path tracer, DDGI live rays and OSC-GI, and CUDA for PhysX GPU dynamics.
 
-**Why is DLSS missing?** NVIDIA's license does not allow shipping it. Use **Get NVIDIA DLSS...** in the editor.
+**Why is DLSS missing?** NVIDIA's license does not allow shipping it. Use **Get NVIDIA DLSS...** in the editor. All component licenses are in the [third-party licenses](https://github.com/Diginaat/godot/blob/godot-diginaat-main/THIRD_PARTY_LICENSES.md).
 
 **Is it Windows only?** The prebuilt downloads are Windows. Linux builds work for development, but PhysX GPU on Linux is unverified.
 

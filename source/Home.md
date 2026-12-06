@@ -44,6 +44,10 @@ The fork combines three sources in one tree, then adds its own work on top.
 | PhysX 5 module | [uno1982/godot](https://github.com/uno1982/godot/tree/feature/physx5-module) (Wild Ox Studios) | GPU physics, fluids, cloth, destruction, vehicles, water |
 | **This fork's own work** | Diginaat | DDGI, reflections, lighting and color science, atmosphere, GPU-driven rendering, faster scene tree, weather, level streaming, OSC-GI, editor upgrades |
 
+## Licenses
+
+The code is MIT licensed. PhysX, Blast and Flow are BSD-3-Clause, and NVIDIA's DLSS files are not included and stay under NVIDIA's own terms. Every component and its license is listed in the [third-party licenses](https://github.com/Diginaat/godot/blob/godot-diginaat-main/THIRD_PARTY_LICENSES.md).
+
 ## Credits
 
 The PhysX 5 module is made by **[Wild Ox Studios](https://www.youtube.com/@WildOxStudios)**

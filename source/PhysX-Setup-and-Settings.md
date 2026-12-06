@@ -153,6 +153,8 @@ import had 313 shaders where 192 did the same). Nothing looks different afterwar
 - **NVIDIA PhysX 5, Blast and Flow** are BSD-3-Clause. The static PhysX libraries are compiled into the binary, so any binary you distribute must carry the PhysX notice (`PHYSX-LICENSE.md`). The editor ships `PHYSX-LICENSE.txt` next to exported games for you.
 - **Alembic and Imath** (hair importer, editor builds only) are BSD-3-Clause. Their notice (`ALEMBIC-LICENSE.md`) is copied next to the editor. Exported games need nothing extra.
 
+The complete list of every component and license is in the [third-party licenses](https://github.com/Diginaat/godot/blob/godot-diginaat-main/THIRD_PARTY_LICENSES.md).
+
 ## Where things live in the source
 
 | Folder | Contents |

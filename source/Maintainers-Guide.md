@@ -69,4 +69,4 @@ Never publish a zip that contains NVIDIA's DLSS files (`-WithNvidiaRuntime` is f
 ## Licenses
 
 Godot and the fork's changes: MIT. PhysX, Blast and Flow: BSD-3-Clause. Streamline headers: MIT. DLSS and Reflex runtime DLLs:
-not included, under NVIDIA's terms. See `THIRD_PARTY_LICENSES.md`.
+not included, under NVIDIA's terms. See the full list of [third-party licenses](https://github.com/Diginaat/godot/blob/godot-diginaat-main/THIRD_PARTY_LICENSES.md).

@@ -41,6 +41,8 @@ accept NVIDIA's license, checks the file's SHA-256, installs the DLLs next to th
 and copy its **release** DLLs (not the `development` ones) next to the editor. The full file list is in the
 README.
 
+Every component and its license is listed in the [third-party licenses](https://github.com/Diginaat/godot/blob/godot-diginaat-main/THIRD_PARTY_LICENSES.md).
+
 ## 4. Open or create a project
 
 - **New projects** use the **Vulkan** driver by default, because the path tracer needs it.

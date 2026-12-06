@@ -95,7 +95,7 @@ def head(title, root):
 <link rel="icon" type="image/png" href="{root}images/logo/favicon.png"><link rel="stylesheet" href="{root}style.css"></head><body>
 <header class="top"><a class="brand" href="{root}index.html"><img src="{root}images/logo/diginaat-engine-logo-white-transparent.png" alt="Diginaat Engine"></a>
 <input id="q" placeholder="Search the docs…" autocomplete="off"><div id="res"></div>
-<nav><a href="{root}wiki/Home.html">Docs</a><a href="{root}wiki/Getting-Started.html">Get started</a><a href="{REPO}/releases">Download</a><a href="{REPO}">GitHub</a></nav></header>
+<nav><a href="{root}wiki/Home.html">Docs</a><a href="{root}wiki/Getting-Started.html">Get started</a><a href="{REPO}/releases">Download</a><a href="{REPO}/blob/godot-diginaat-main/THIRD_PARTY_LICENSES.md">Licenses</a><a href="{REPO}">GitHub</a></nav></header>
 <div class="warn"><b>Back up your project first.</b> Opening a project with this engine can break it, and it may not work in official Godot afterwards. <a href="{root}wiki/Getting-Started.html">Read more</a></div>"""
 
 def foot(root):
