@@ -61,7 +61,7 @@ footer{border-top:1px solid var(--line);padding:22px;text-align:center;color:var
 .hero h1{font-size:clamp(2.4rem,6vw,4rem);margin:0;letter-spacing:-.02em}
 .hero h1 span{background:linear-gradient(90deg,var(--acc),var(--acc2));-webkit-background-clip:text;background-clip:text;color:transparent}
 .hero p{font-size:1.2rem;color:var(--dim);max-width:680px;margin:18px auto}
-.hero .made{font-size:.82rem;color:var(--dim);margin:-6px auto 22px}
+.hero .made{font-size:.82rem;color:var(--dim);margin:-6px auto 22px;max-width:640px;line-height:1.5}
 .btn{display:inline-block;margin:6px;padding:11px 22px;border-radius:10px;font-weight:600;border:1px solid var(--line);color:var(--text)}
 .btn.p{background:var(--acc);color:#fff;border-color:var(--acc)}.btn:hover{text-decoration:none;filter:brightness(1.1)}
 .grid{max-width:1080px;margin:10px auto 40px;padding:0 24px;display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:16px}
@@ -100,7 +100,7 @@ def head(title, root):
 <div class="warn"><b>Back up your project first.</b> Opening a project with this engine can break it, and it may not work in official Godot afterwards. <a href="{root}wiki/Getting-Started.html">Read more</a></div>"""
 
 def foot(root):
-    return f"""<footer>{NAME} is an independent community fork of Godot Engine. Not affiliated with or endorsed by the Godot Foundation or NVIDIA.
+    return f"""<footer>{NAME} is an independent community fork of Godot Engine, meant as a base to fork and build on. Not affiliated with or endorsed by the Godot Foundation or NVIDIA.
 "Godot" is a trademark of the Godot Foundation. "NVIDIA", "DLSS", "RTX" and "PhysX" are trademarks of NVIDIA Corporation, used only to describe compatibility.
 Code is MIT licensed; see <a href="{REPO}/blob/godot-diginaat-main/THIRD_PARTY_LICENSES.md">third-party licenses</a>.</footer>
 <script>const ROOT="{root}";{SEARCH_JS}</script></body></html>"""
@@ -164,7 +164,7 @@ def landing():
     return head(f"{NAME}: ray traced, GPU-driven, physics-rich", "") + f"""
 <section class="hero"><img class="logo" src="images/logo/diginaat-engine-logo-black.png" alt="Diginaat Engine logo"><h1 class="sr">Diginaat Engine</h1>
 <p>A community fork of Godot Engine with DDGI, a path tracer, NVIDIA DLSS, PhysX 5, a GPU-driven renderer for big worlds, native weather and a sharper editor.</p>
-<p class="made">Disclaimer: made in Vibe Code Paradise.</p>
+<p class="made">Disclaimer: made in Vibe Code Paradise. I cannot support everyone, so I want developers to fork this, use it as a base to start from, and fix bugs and keep developing it themselves.</p>
 <a class="btn p" href="{REPO}/releases">Download</a><a class="btn" href="wiki/Getting-Started.html">Get started</a><a class="btn" href="wiki/What-Is-Different.html">What is different?</a></section>
 <figure class="shot"><img src="images/editor/split_live_subway.jpg" alt="The Diginaat Engine editor: the game runs in the split panel while the 3D editor follows it with the Live Runtime view"><figcaption>The editor: the Modern Compact theme, the game in the split workspace, and the 3D editor following it with the Live Runtime view. Scene: the Godot 4 Overgrown Subway demo (ivy assets by Jaanus Jaggo, CC BY-NC).</figcaption></figure>
 <div class="stats"><div><b>6x</b><span>faster frames in a 200k-node city</span></div><div><b>10.7x</b><span>faster scene instancing</span></div><div><b>86%</b><span>fewer shader variants (120-material test)</span></div><div><b>MIT</b><span>licensed code</span></div></div>
@@ -182,6 +182,7 @@ def landing():
 <div class="card" style="margin-top:16px"><div class="mono" style="color:#76b900">RTX</div><div><h3>NVIDIA RTX branch: DLSS and the path tracer</h3><p>The real-time <b>path tracer</b>, <b>DLSS</b> Super Resolution and <b>Ray Reconstruction</b>, NVIDIA Reflex and Nsight Aftermath crash dumps come from NVIDIA's RTX fork of Godot (<code>nvidia-pt-dlss</code>), built on the NVIDIA Streamline SDK. This fork merges it and adds to the path tracer.</p>
 <div class="links"><a href="https://github.com/NVIDIA-RTX/godot">NVIDIA-RTX/godot</a><a href="https://github.com/NVIDIA-RTX/godot/tree/nvidia-pt-dlss">nvidia-pt-dlss branch</a><a href="https://github.com/NVIDIA-RTX/Streamline">Streamline SDK</a><a href="https://developer.nvidia.com/rtx/streamline">Streamline page</a></div></div></div>
 <div class="card" style="margin-top:16px"><div class="mono">SM</div><div><h3>Snesmocha</h3><p>Thank you to Snesmocha (mocha) for all the help with the core optimization of this fork, including the GPU and core engine improvements.</p><div class="links"><a href="https://github.com/Snesmocha">GitHub: Snesmocha</a></div></div></div></div>
+<h2 class="c">Fork it and make it yours</h2><div class="grid" style="grid-template-columns:1fr"><div class="card" style="border-color:#5aa2ff88"><h3>A base for you to build on</h3><p>I will not be able to support all the people who use this, so I want developers to <b>fork it and take it as their own base</b>. It is a good place to start from: ray traced lighting, a path tracer, GPU-driven rendering, PhysX and weather already work together on top of a recent Godot. Fix the bugs you find, add what you need, and keep developing it yourself. Bug reports and pull requests are welcome, but I cannot promise answers or fixes.</p><p style="margin-top:10px"><a class="more" href="{REPO}/fork">Fork it on GitHub →</a> <a class="more" href="wiki/Maintainers-Guide.html" style="margin-left:14px">How to keep a fork up to date →</a></p></div></div>
 <h2 class="c">Before you start</h2><div class="grid" style="grid-template-columns:1fr"></div>
 <h2 class="c">Start in one minute</h2><div class="grid" style="grid-template-columns:1fr"><div class="card"><p>Download the editor from the releases page, create a project (it uses <b>Vulkan</b> by default), add a <code>WorldEnvironment</code> and a <code>DDGIVolume</code>, and your room has ray traced bounce light. Then explore the docs to turn on the rest.</p></div></div>
 """ + foot("")

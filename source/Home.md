@@ -6,7 +6,7 @@
 DDGI, a path tracer, NVIDIA DLSS, PhysX 5 physics, a much faster renderer for big worlds, a native weather
 system, and a more comfortable editor.
 
-<sub>*Disclaimer: made in Vibe Code Paradise.*</sub>
+<sub>*Disclaimer: made in Vibe Code Paradise. I cannot support everyone, so I want developers to fork this, use it as a base to start from, and fix bugs and keep developing it themselves.*</sub>
 
 This wiki teaches you **what each new tool does, how to turn it on, and when it is the right choice.**
 It only covers what is in the main branch, `godot-diginaat-main`.
@@ -67,6 +67,12 @@ not build a shipping game on them yet.
 | `PXTGI3D` (PhysX global illumination) | [[PhysX Visual Effects]] |
 | `PhysXGroom3D` (strand hair) | [[PhysX Cloth and Hair]] |
 | Level streaming (`LevelStreamer3D`) | [[Level Streaming]] |
+
+## Fork it and make it yours
+
+> **This is a base for you to build on.** I will not be able to support all the people who use it. I want developers to **fork it, take it as their own starting point, and fix bugs and keep developing it themselves.** It is a good base: ray traced lighting, a path tracer, GPU-driven rendering, PhysX and weather already work together on a recent Godot. Bug reports and pull requests are welcome, but I cannot promise answers or fixes.
+>
+> To keep your fork current, read the [[Maintainers Guide]].
 
 ## Three rules to remember
 

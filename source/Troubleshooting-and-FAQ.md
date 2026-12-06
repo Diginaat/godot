@@ -38,6 +38,10 @@ tracing hardware for the path tracer, DDGI live rays and OSC-GI, and CUDA for Ph
 | Build fails in Git Bash | Run SCons from PowerShell or cmd |
 | Link error "Access is denied" | Close the running editor from `bin\` first |
 
+## About support
+
+This project has one maintainer, and I **cannot support everyone**. It is meant as a **base to fork**: take it, fix the bugs you hit, and keep developing your own version. See [[Maintainers Guide]] for how to keep a fork in sync. Questions and bug reports are welcome, but I cannot promise a reply or a fix.
+
 ## Where to get help
 
 - Open an issue on the [Diginaat/godot](https://github.com/Diginaat/godot) repository. Include your GPU, driver, renderer, and a

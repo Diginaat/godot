@@ -1,5 +1,8 @@
 # Maintainers Guide
 
+> **Fork it.** This project is a base for you to build on. I cannot support everyone, so developers are encouraged to fork it, fix the bugs they find and develop it further themselves. This guide shows how to keep a fork in sync.
+
+
 For people who build, update or release the fork. The full runbook is `CUSTOM_BUILD.md`. This is the friendly summary.
 
 > **Tell your users to back up their projects first.** Projects opened with this fork can break and may not work in official Godot
