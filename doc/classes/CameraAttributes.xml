@@ -12,15 +12,28 @@
 	<tutorials>
 	</tutorials>
 	<members>
+		<member name="auto_exposure_darker_speed" type="float" setter="set_auto_exposure_darker_speed" getter="get_auto_exposure_darker_speed" default="0.5">
+			With [constant AUTO_EXPOSURE_METERING_HISTOGRAM], the adaptation speed toward a darker scene, in the same units as [member auto_exposure_speed]. Eyes and cameras usually adapt to darkness more slowly than to brightness, so a value below [member auto_exposure_speed] gives that behavior.
+		</member>
 		<member name="auto_exposure_enabled" type="bool" setter="set_auto_exposure_enabled" getter="is_auto_exposure_enabled" default="false">
 			If [code]true[/code], enables the tonemapping auto exposure mode of the scene renderer. If [code]true[/code], the renderer will automatically determine the exposure setting to adapt to the scene's illumination and the observed light.
 			[b]Note:[/b] Auto-exposure is only supported in the Forward+ rendering method, not Mobile or Compatibility.
+		</member>
+		<member name="auto_exposure_high_percent" type="float" setter="set_auto_exposure_high_percent" getter="get_auto_exposure_high_percent" default="90.0">
+			With [constant AUTO_EXPOSURE_METERING_HISTOGRAM], the brightest pixels above this percentile are ignored when metering. Lower it to let small bright areas, such as the sun, lamps or specular highlights, affect the exposure less.
+		</member>
+		<member name="auto_exposure_low_percent" type="float" setter="set_auto_exposure_low_percent" getter="get_auto_exposure_low_percent" default="10.0">
+			With [constant AUTO_EXPOSURE_METERING_HISTOGRAM], the darkest pixels below this percentile are ignored when metering. Raise it to let small dark areas, such as deep shadows, affect the exposure less.
+		</member>
+		<member name="auto_exposure_metering" type="int" setter="set_auto_exposure_metering" getter="get_auto_exposure_metering" enum="CameraAttributes.AutoExposureMetering" default="1">
+			How the scene luminance that auto exposure adapts to is measured. See [enum AutoExposureMetering].
 		</member>
 		<member name="auto_exposure_scale" type="float" setter="set_auto_exposure_scale" getter="get_auto_exposure_scale" default="0.4">
 			The scale of the auto exposure effect. Affects the intensity of auto exposure.
 		</member>
 		<member name="auto_exposure_speed" type="float" setter="set_auto_exposure_speed" getter="get_auto_exposure_speed" default="0.5">
 			The speed of the auto exposure effect. Affects the time needed for the camera to perform auto exposure.
+			With [constant AUTO_EXPOSURE_METERING_HISTOGRAM], this is the speed toward a brighter scene: each second the remaining difference in exposure, in stops, shrinks by a factor of [code]exp(-speed)[/code], independent of the frame rate. [member auto_exposure_darker_speed] sets the speed toward a darker scene.
 		</member>
 		<member name="exposure_multiplier" type="float" setter="set_exposure_multiplier" getter="get_exposure_multiplier" default="1.0">
 			Multiplier for the exposure amount. A higher value results in a brighter image.
@@ -31,4 +44,12 @@
 			[b]Note:[/b] Only available when [member ProjectSettings.rendering/lights_and_shadows/use_physical_light_units] is enabled.
 		</member>
 	</members>
+	<constants>
+		<constant name="AUTO_EXPOSURE_METERING_AVERAGE" value="0" enum="AutoExposureMetering">
+			Meters the average of each pixel's brightest color channel and moves toward it linearly. This is Godot's original behavior. Small, very bright areas can darken the whole image.
+		</constant>
+		<constant name="AUTO_EXPOSURE_METERING_HISTOGRAM" value="1" enum="AutoExposureMetering">
+			Meters the average logarithm of the luminance of the pixels between [member auto_exposure_low_percent] and [member auto_exposure_high_percent], from a luminance histogram, and adapts in stops at a rate independent of the frame rate. Small bright or dark areas do not change the exposure. Falls back to [constant AUTO_EXPOSURE_METERING_AVERAGE] where compute shaders are not used.
+		</constant>
+	</constants>
 </class>

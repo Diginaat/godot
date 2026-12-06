@@ -229,6 +229,146 @@ float RendererEnvironmentStorage::environment_get_exposure(RID p_env) const {
 	return env->exposure;
 }
 
+// Piecewise power curve tonemapper: Hable, "Filmic Tonemapping with
+// Piecewise Power Curves", 2017. Written for this engine from the published
+// method; the user parameters map to the curve as in its reference code
+// (johnhable/fw-public, CC0), with a mid-section gamma of 1. The curve is
+// solved in x / W with W mapped to 1; the normalization and the final scale
+// are folded into the eight values the shader reads, so each segment
+// evaluates directly on the scene value. Returns W, the scene value that
+// reaches display white.
+static float _tonemap_piecewise_curve(float p_toe_strength, float p_toe_length, float p_shoulder_strength, float p_shoulder_length, float p_shoulder_angle, RendererEnvironmentStorage::TonemapParameters *r_params) {
+	const float toe_length = Math::pow(CLAMP(p_toe_length, 0.0f, 1.0f), 2.2f); // Perceptual spacing, as in the reference.
+	const float toe_strength = CLAMP(p_toe_strength, 0.0f, 1.0f);
+	const float shoulder_length = MAX(1e-5f, CLAMP(p_shoulder_length, 0.0f, 1.0f));
+	const float shoulder_strength = MAX(0.0f, p_shoulder_strength); // Stops of extra range above the linear section.
+	const float shoulder_angle = CLAMP(p_shoulder_angle, 0.0f, 1.0f);
+
+	// Direct parameters. The line from (x0, y0) to (x1, y1) has slope 1.
+	const float x0 = toe_length * 0.5f;
+	const float y0 = (1.0f - toe_strength) * x0;
+	const float remaining_y = 1.0f - y0;
+	const float y1_offset = (1.0f - shoulder_length) * remaining_y;
+	const float x1 = x0 + y1_offset;
+	const float y1 = y0 + y1_offset;
+	const float w = x0 + remaining_y + Math::pow(2.0f, shoulder_strength) - 1.0f;
+	// Overshoot of the shoulder's mirror point, x already divided by W.
+	const float overshoot_x = 2.0f * shoulder_angle * shoulder_strength;
+	const float overshoot_y = 0.5f * shoulder_angle * shoulder_strength;
+
+	// Normalized space: u = x / W.
+	const float u0 = x0 / w;
+	const float u1 = x1 / w;
+	const float slope = u1 > u0 ? (y1 - y0) / (u1 - u0) : 1.0f;
+	const float offset = y0 - u0 * slope;
+	// Each power curve y = A * u^B meets the line with the line's slope:
+	// B = slope * u / y at the joint.
+	const float toe_power = slope * u0 / MAX(1e-5f, y0);
+	const float shoulder_u = MAX(1e-6f, 1.0f + overshoot_x - u1);
+	const float shoulder_y = 1.0f + overshoot_y - MAX(1e-5f, y1);
+	const float shoulder_power = slope * shoulder_u / shoulder_y;
+	// The shoulder's value at u = 1; dividing by it maps W to 1.
+	const float scale = 1.0f + overshoot_y - shoulder_y * Math::pow(overshoot_x / shoulder_u, shoulder_power);
+
+	r_params->toe_end = x0;
+	r_params->linear_end = x1;
+	r_params->linear_slope = slope / (w * scale);
+	r_params->linear_offset = offset / scale;
+	r_params->shoulder_end = (1.0f + overshoot_x) * w;
+	r_params->shoulder_end_value = (1.0f + overshoot_y) / scale;
+	r_params->toe_power = toe_power;
+	r_params->shoulder_power = shoulder_power;
+	return w;
+}
+
+void RendererEnvironmentStorage::environment_set_tonemap_piecewise(RID p_env, float p_toe_strength, float p_toe_length, float p_shoulder_strength, float p_shoulder_length, float p_shoulder_angle) {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL(env);
+	env->tonemap_toe_strength = p_toe_strength;
+	env->tonemap_toe_length = p_toe_length;
+	env->tonemap_shoulder_strength = p_shoulder_strength;
+	env->tonemap_shoulder_length = p_shoulder_length;
+	env->tonemap_shoulder_angle = p_shoulder_angle;
+}
+
+// Atmosphere
+
+Vector3 RendererEnvironmentStorage::AtmosphereSettings::transmittance(const Vector3 &p_world, const Vector3 &p_direction) const {
+	const double bottom = planet_radius;
+	const double top = planet_radius + MAX(height, 0.001f);
+	const Vector3 p = planet_position(p_world);
+	const double px = p.x, py = p.y, pz = p.z;
+	Vector3 d = p_direction.normalized();
+	const double dx = d.x, dy = d.y, dz = d.z;
+
+	const double r = Math::sqrt(px * px + py * py + pz * pz);
+	const double b = px * dx + py * dy + pz * dz;
+	// The planet: (r - R)(r + R) keeps the precision near the surface.
+	const double c_bottom = (r - bottom) * (r + bottom);
+	if (b < 0.0 && b * b - c_bottom >= 0.0) {
+		return Vector3();
+	}
+	const double c_top = (r - top) * (r + top);
+	const double disc = b * b - c_top;
+	if (disc < 0.0) {
+		return Vector3(1, 1, 1); // Misses the atmosphere.
+	}
+	const double t_far = -b + Math::sqrt(disc);
+	const double t_near = MAX(-b - Math::sqrt(disc), 0.0);
+	if (t_far <= t_near) {
+		return Vector3(1, 1, 1);
+	}
+
+	const int steps = 256;
+	const double dt = (t_far - t_near) / steps;
+	double depth[3] = { 0.0, 0.0, 0.0 };
+	for (int i = 0; i < steps; i++) {
+		const double t = t_near + (i + 0.5) * dt;
+		const double x = px + dx * t, y = py + dy * t, z = pz + dz * t;
+		const double h = MAX(Math::sqrt(x * x + y * y + z * z) - bottom, 0.0);
+		const double rayleigh = Math::exp(-h / rayleigh_scale_height);
+		const double mie = Math::exp(-h / mie_scale_height);
+		const double ozone = MAX(0.0, 1.0 - Math::abs(h - OZONE_CENTER) / OZONE_HALF_WIDTH);
+		for (int k = 0; k < 3; k++) {
+			depth[k] += (rayleigh_scattering[k] * rayleigh + (mie_scattering[k] + mie_absorption[k]) * mie + ozone_absorption[k] * ozone) * dt;
+		}
+	}
+	return Vector3(Math::exp(-depth[0]), Math::exp(-depth[1]), Math::exp(-depth[2]));
+}
+
+void RendererEnvironmentStorage::environment_set_atmosphere(RID p_env, bool p_enable, float p_planet_radius, float p_height, const Vector3 &p_rayleigh_scattering, float p_rayleigh_scale_height, const Vector3 &p_mie_scattering, const Vector3 &p_mie_absorption, float p_mie_scale_height, float p_mie_anisotropy, const Vector3 &p_ozone_absorption, const Color &p_ground_albedo, bool p_sun_transmittance) {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL(env);
+	AtmosphereSettings &a = env->atmosphere;
+	// The API takes coefficients in 1/Mm (the usual unit for these values);
+	// they are stored in 1/km.
+	a.enabled = p_enable;
+	a.planet_radius = MAX(p_planet_radius, 1.0f);
+	a.height = MAX(p_height, 0.1f);
+	a.rayleigh_scattering = p_rayleigh_scattering.maxf(0.0) * 0.001;
+	a.rayleigh_scale_height = MAX(p_rayleigh_scale_height, 0.01f);
+	a.mie_scattering = p_mie_scattering.maxf(0.0) * 0.001;
+	a.mie_absorption = p_mie_absorption.maxf(0.0) * 0.001;
+	a.mie_scale_height = MAX(p_mie_scale_height, 0.01f);
+	a.mie_anisotropy = CLAMP(p_mie_anisotropy, -0.999f, 0.999f);
+	a.ozone_absorption = p_ozone_absorption.maxf(0.0) * 0.001;
+	Color albedo = p_ground_albedo.srgb_to_linear();
+	a.ground_albedo = Vector3(albedo.r, albedo.g, albedo.b);
+	a.sun_transmittance = p_sun_transmittance;
+}
+
+bool RendererEnvironmentStorage::environment_get_atmosphere_enabled(RID p_env) const {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL_V(env, false);
+	return env->atmosphere.enabled;
+}
+
+const RendererEnvironmentStorage::AtmosphereSettings *RendererEnvironmentStorage::environment_get_atmosphere(RID p_env) const {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL_V(env, nullptr);
+	return &env->atmosphere;
+}
+
 float RendererEnvironmentStorage::environment_get_white(RID p_env, bool p_limit_agx_white, float p_output_max_value) const {
 	Environment *env = environment_owner.get_or_null(p_env);
 	ERR_FAIL_NULL_V(env, 1.0);
@@ -241,6 +381,15 @@ float RendererEnvironmentStorage::environment_get_white(RID p_env, bool p_limit_
 		// Filmic and ACES only support SDR; their white is stable regardless
 		// of output_max_value.
 		return MAX(1.0, env->white);
+	} else if (env->tone_mapper == RSE::ENV_TONE_MAPPER_ACES_REFERENCE) {
+		// The ACES reference transform has a fixed white: neutral scene
+		// values reach display white at 0.18 * 2^6.5, the top of its output
+		// tone scale. Only glow uses this value.
+		return 16.29174;
+	} else if (env->tone_mapper == RSE::ENV_TONE_MAPPER_PIECEWISE) {
+		// The curve's own white point; only glow uses this value.
+		TonemapParameters unused;
+		return _tonemap_piecewise_curve(env->tonemap_toe_strength, env->tonemap_toe_length, env->tonemap_shoulder_strength, env->tonemap_shoulder_length, env->tonemap_shoulder_angle, &unused);
 	} else if (env->tone_mapper == RSE::ENV_TONE_MAPPER_AGX) {
 		// AgX works best with a high white. 2.0 is the minimum required for
 		// good behavior with Mobile rendering method.
@@ -340,6 +489,8 @@ RendererEnvironmentStorage::TonemapParameters RendererEnvironmentStorage::enviro
 		tonemap_parameters.awp_toe_a = awp_toe_a;
 		tonemap_parameters.awp_slope = awp_slope;
 		tonemap_parameters.awp_w = awp_w;
+	} else if (env->tone_mapper == RSE::ENV_TONE_MAPPER_PIECEWISE) {
+		_tonemap_piecewise_curve(env->tonemap_toe_strength, env->tonemap_toe_length, env->tonemap_shoulder_strength, env->tonemap_shoulder_length, env->tonemap_shoulder_angle, &tonemap_parameters);
 	}
 
 	return tonemap_parameters;

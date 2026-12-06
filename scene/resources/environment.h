@@ -69,6 +69,8 @@ public:
 		TONE_MAPPER_FILMIC,
 		TONE_MAPPER_ACES,
 		TONE_MAPPER_AGX,
+		TONE_MAPPER_ACES_REFERENCE,
+		TONE_MAPPER_PIECEWISE,
 	};
 
 	enum SDFGIYScale {
@@ -157,7 +159,13 @@ private:
 	float tonemap_white = 1.0;
 	float tonemap_agx_white = 16.29; // Default to Blender's AgX white.
 	float tonemap_agx_contrast = 1.25; // Default to approximately Blender's AgX contrast.
+	float tonemap_toe_strength = 0.5;
+	float tonemap_toe_length = 0.5;
+	float tonemap_shoulder_strength = 2.0;
+	float tonemap_shoulder_length = 0.5;
+	float tonemap_shoulder_angle = 0.0;
 	void _update_tonemap();
+	void _update_tonemap_piecewise();
 
 	// SSR
 	bool ssr_enabled = false;
@@ -248,6 +256,21 @@ private:
 	float glow_map_strength = 0.8f;
 	Ref<Texture> glow_map;
 	void _update_glow();
+
+	// Atmosphere
+	bool atmosphere_enabled = false;
+	float atmosphere_planet_radius = 6360.0;
+	float atmosphere_height = 100.0;
+	Vector3 atmosphere_rayleigh_scattering = Vector3(5.802, 13.558, 33.1);
+	float atmosphere_rayleigh_scale_height = 8.0;
+	Vector3 atmosphere_mie_scattering = Vector3(3.996, 3.996, 3.996);
+	Vector3 atmosphere_mie_absorption = Vector3(0.444, 0.444, 0.444);
+	float atmosphere_mie_scale_height = 1.2;
+	float atmosphere_mie_anisotropy = 0.8;
+	Vector3 atmosphere_ozone_absorption = Vector3(0.650, 1.881, 0.085);
+	Color atmosphere_ground_albedo = Color(0.584, 0.584, 0.584);
+	bool atmosphere_sun_transmittance = true;
+	void _update_atmosphere();
 
 	// Fog
 	bool fog_enabled = false;
@@ -349,6 +372,16 @@ public:
 	float get_tonemap_agx_white() const;
 	void set_tonemap_agx_contrast(float p_agx_contrast);
 	float get_tonemap_agx_contrast() const;
+	void set_tonemap_toe_strength(float p_value);
+	float get_tonemap_toe_strength() const;
+	void set_tonemap_toe_length(float p_value);
+	float get_tonemap_toe_length() const;
+	void set_tonemap_shoulder_strength(float p_value);
+	float get_tonemap_shoulder_strength() const;
+	void set_tonemap_shoulder_length(float p_value);
+	float get_tonemap_shoulder_length() const;
+	void set_tonemap_shoulder_angle(float p_value);
+	float get_tonemap_shoulder_angle() const;
 
 	// SSR
 	void set_ssr_enabled(bool p_enabled);
@@ -495,6 +528,33 @@ public:
 	float get_glow_map_strength() const;
 	void set_glow_map(Ref<Texture> p_glow_map);
 	Ref<Texture> get_glow_map() const;
+
+	// Atmosphere
+
+	void set_atmosphere_enabled(bool p_value);
+	bool is_atmosphere_enabled() const;
+	void set_atmosphere_planet_radius(float p_value);
+	float get_atmosphere_planet_radius() const;
+	void set_atmosphere_height(float p_value);
+	float get_atmosphere_height() const;
+	void set_atmosphere_rayleigh_scattering(const Vector3 &p_value);
+	Vector3 get_atmosphere_rayleigh_scattering() const;
+	void set_atmosphere_rayleigh_scale_height(float p_value);
+	float get_atmosphere_rayleigh_scale_height() const;
+	void set_atmosphere_mie_scattering(const Vector3 &p_value);
+	Vector3 get_atmosphere_mie_scattering() const;
+	void set_atmosphere_mie_absorption(const Vector3 &p_value);
+	Vector3 get_atmosphere_mie_absorption() const;
+	void set_atmosphere_mie_scale_height(float p_value);
+	float get_atmosphere_mie_scale_height() const;
+	void set_atmosphere_mie_anisotropy(float p_value);
+	float get_atmosphere_mie_anisotropy() const;
+	void set_atmosphere_ozone_absorption(const Vector3 &p_value);
+	Vector3 get_atmosphere_ozone_absorption() const;
+	void set_atmosphere_ground_albedo(const Color &p_value);
+	Color get_atmosphere_ground_albedo() const;
+	void set_atmosphere_sun_transmittance(bool p_value);
+	bool is_atmosphere_sun_transmittance() const;
 
 	// Fog
 

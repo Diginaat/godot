@@ -78,6 +78,11 @@ layout(constant_id = 14) const bool glow_mode_screen = false;
 layout(constant_id = 15) const bool glow_mode_softlight = false;
 layout(constant_id = 16) const bool glow_mode_replace = false;
 layout(constant_id = 17) const bool glow_mode_mix = false;
+layout(constant_id = 18) const bool tonemapper_aces_reference = false;
+layout(constant_id = 19) const bool tonemapper_piecewise = false;
+
+#include "tonemap_aces_reference_inc.glsl"
+#include "tonemap_piecewise_inc.glsl"
 
 layout(push_constant, std430) uniform Params {
 	vec3 bcs;
@@ -95,6 +100,8 @@ layout(push_constant, std430) uniform Params {
 
 	float output_max_value;
 	float pad[3];
+
+	vec4 tonemapper_params2;
 }
 params;
 
@@ -263,6 +270,10 @@ vec3 apply_tonemapping(vec3 color) { // inputs are LINEAR
 		return tonemap_filmic(color);
 	} else if (tonemapper_aces) {
 		return tonemap_aces(color);
+	} else if (tonemapper_aces_reference) {
+		return tonemap_aces_reference(color);
+	} else if (tonemapper_piecewise) {
+		return tonemap_piecewise(color, params.tonemapper_params, params.tonemapper_params2);
 	} else { // tonemapper_agx
 		return tonemap_agx(color);
 	}

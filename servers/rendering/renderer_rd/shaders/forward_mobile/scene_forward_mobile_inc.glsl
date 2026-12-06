@@ -221,6 +221,12 @@ bool sc_directional_light_blend_split(uint i) {
 	return ((sc_packed_1() >> (23 + i)) & 1U) != 0;
 }
 
+// The sized-light shading is always compiled in on Mobile; Forward+ makes it a
+// specialization constant (sc_use_light_size) for point-light performance.
+bool sc_use_light_size() {
+	return true;
+}
+
 bool sc_use_lightmap_specular() {
 	return ((sc_packed_1() >> 31) & 1U) != 0;
 }

@@ -36,6 +36,12 @@
 class CameraAttributes : public Resource {
 	GDCLASS(CameraAttributes, Resource);
 
+public:
+	enum AutoExposureMetering {
+		AUTO_EXPOSURE_METERING_AVERAGE,
+		AUTO_EXPOSURE_METERING_HISTOGRAM,
+	};
+
 private:
 	RID camera_attributes;
 
@@ -54,6 +60,12 @@ protected:
 	float auto_exposure_scale = 0.4;
 	virtual void _update_auto_exposure() {}
 
+	AutoExposureMetering auto_exposure_metering = AUTO_EXPOSURE_METERING_HISTOGRAM;
+	float auto_exposure_low_percent = 10.0;
+	float auto_exposure_high_percent = 90.0;
+	float auto_exposure_darker_speed = 0.5;
+	void _update_auto_exposure_metering();
+
 public:
 	virtual RID get_rid() const override;
 	virtual float calculate_exposure_normalization() const { return 1.0; }
@@ -70,9 +82,20 @@ public:
 	void set_auto_exposure_scale(float p_auto_exposure_scale);
 	float get_auto_exposure_scale() const;
 
+	void set_auto_exposure_metering(AutoExposureMetering p_metering);
+	AutoExposureMetering get_auto_exposure_metering() const;
+	void set_auto_exposure_low_percent(float p_percent);
+	float get_auto_exposure_low_percent() const;
+	void set_auto_exposure_high_percent(float p_percent);
+	float get_auto_exposure_high_percent() const;
+	void set_auto_exposure_darker_speed(float p_speed);
+	float get_auto_exposure_darker_speed() const;
+
 	CameraAttributes();
 	~CameraAttributes();
 };
+
+VARIANT_ENUM_CAST(CameraAttributes::AutoExposureMetering);
 
 class CameraAttributesPractical : public CameraAttributes {
 	GDCLASS(CameraAttributesPractical, CameraAttributes);

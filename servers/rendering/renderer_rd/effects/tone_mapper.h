@@ -98,7 +98,9 @@ private:
 		TONEMAP_MOBILE_FLAG_GLOW_MODE_SOFTLIGHT = (1 << 15),
 		TONEMAP_MOBILE_FLAG_GLOW_MODE_REPLACE = (1 << 16),
 		TONEMAP_MOBILE_FLAG_GLOW_MODE_MIX = (1 << 17),
-		TONEMAP_MOBILE_ADRENO_BUG = (1 << 18), // Needs to be last so we force the pipeline cache to specify specializations for all variants.
+		TONEMAP_MOBILE_FLAG_TONEMAPPER_ACES_REFERENCE = (1 << 18),
+		TONEMAP_MOBILE_FLAG_TONEMAPPER_PIECEWISE = (1 << 19),
+		TONEMAP_MOBILE_ADRENO_BUG = (1 << 20), // Needs to be last so we force the pipeline cache to specify specializations for all variants.
 	};
 
 	struct TonemapPushConstant {
@@ -122,6 +124,8 @@ private:
 		float luminance_multiplier; //  4 - 96
 
 		float tonemapper_params[4]; //  16 - 112
+
+		float tonemapper_params2[4]; //  16 - 128 (the guaranteed push constant limit)
 	};
 
 	struct TonemapPushConstantMobile {
@@ -139,6 +143,8 @@ private:
 		float tonemapper_params[4]; //  16 - 64
 		float output_max_value; //  4 - 68
 		float pad[3]; //  12 - 80
+
+		float tonemapper_params2[4]; //  16 - 96
 	};
 
 	/* tonemap actually writes to a framebuffer, which is
@@ -175,7 +181,7 @@ public:
 		RID glow_map;
 
 		RSE::EnvironmentToneMapper tonemap_mode = RSE::ENV_TONE_MAPPER_LINEAR;
-		float tonemapper_params[4] = { 0.0, 0.0, 0.0, 0.0 };
+		float tonemapper_params[8] = { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };
 		float exposure = 1.0;
 		float white = 1.0;
 		float max_value = 1.0;

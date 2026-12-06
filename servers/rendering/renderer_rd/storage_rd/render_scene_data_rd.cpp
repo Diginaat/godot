@@ -229,6 +229,12 @@ void RenderSceneDataRD::update_ubo(RID p_uniform_buffer, RSE::ViewportDebugDraw 
 		}
 
 		ubo.flags |= render_scene_render->environment_get_fog_enabled(p_env) ? SCENE_DATA_FLAGS_USE_FOG : 0;
+		// Aerial perspective of the physically based atmosphere (Forward+, SkyRD::update_atmosphere).
+		ubo.atmosphere_inv_ap_distance = 0.0f;
+		if (render_scene_render->environment_get_atmosphere_enabled(p_env)) {
+			ubo.flags |= SCENE_DATA_FLAGS_USE_ATMOSPHERE;
+			ubo.atmosphere_inv_ap_distance = 1.0f / RendererEnvironmentStorage::AtmosphereSettings::aerial_perspective_distance(z_far);
+		}
 		if (render_scene_render->environment_get_fog_mode(p_env) == RSE::ENV_FOG_MODE_DEPTH) {
 			ubo.flags |= SCENE_DATA_FLAGS_USE_DEPTH_FOG;
 		}

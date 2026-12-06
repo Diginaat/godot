@@ -264,6 +264,22 @@ float RendererSceneRender::environment_get_tonemap_agx_contrast(RID p_env) const
 	return environment_storage.environment_get_tonemap_agx_contrast(p_env);
 }
 
+void RendererSceneRender::environment_set_tonemap_piecewise(RID p_env, float p_toe_strength, float p_toe_length, float p_shoulder_strength, float p_shoulder_length, float p_shoulder_angle) {
+	environment_storage.environment_set_tonemap_piecewise(p_env, p_toe_strength, p_toe_length, p_shoulder_strength, p_shoulder_length, p_shoulder_angle);
+}
+
+void RendererSceneRender::environment_set_atmosphere(RID p_env, bool p_enable, float p_planet_radius, float p_height, const Vector3 &p_rayleigh_scattering, float p_rayleigh_scale_height, const Vector3 &p_mie_scattering, const Vector3 &p_mie_absorption, float p_mie_scale_height, float p_mie_anisotropy, const Vector3 &p_ozone_absorption, const Color &p_ground_albedo, bool p_sun_transmittance) {
+	environment_storage.environment_set_atmosphere(p_env, p_enable, p_planet_radius, p_height, p_rayleigh_scattering, p_rayleigh_scale_height, p_mie_scattering, p_mie_absorption, p_mie_scale_height, p_mie_anisotropy, p_ozone_absorption, p_ground_albedo, p_sun_transmittance);
+}
+
+bool RendererSceneRender::environment_get_atmosphere_enabled(RID p_env) const {
+	return environment_storage.environment_get_atmosphere_enabled(p_env);
+}
+
+const RendererEnvironmentStorage::AtmosphereSettings *RendererSceneRender::environment_get_atmosphere(RID p_env) const {
+	return environment_storage.environment_get_atmosphere(p_env);
+}
+
 RendererEnvironmentStorage::TonemapParameters RendererSceneRender::environment_get_tonemap_parameters(RID p_env, bool p_limit_agx_white, float p_output_max_value) const {
 	return environment_storage.environment_get_tonemap_parameters(p_env, p_limit_agx_white, p_output_max_value);
 }

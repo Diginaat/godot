@@ -91,6 +91,7 @@ public:
 	LocalVector<int> shadows;
 	LocalVector<int> directional_shadows;
 	LocalVector<int> contact_shadows;
+	LocalVector<RID> positional_contact_shadows; // Light instances; layers follow the directional ones.
 
 	/* GI info */
 	const RendererSceneRender::RenderSDFGIData *render_sdfgi_regions = nullptr;

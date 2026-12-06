@@ -79,9 +79,73 @@ layout(set = 0, binding = 2, std140) uniform SkySceneData {
 	float z_far; // 4 - 52
 	uint directional_light_count; // 4 - 56
 	bool fog_use_legacy_blending; // 4 - 60
-	uint pad1; // 4 - 64
+	bool atmosphere_enabled; // 4 - 64
 }
 sky_scene_data;
+
+// Physically based atmosphere (docs/rendering/ATMOSPHERE.md). The macro
+// `atmosphere` is undefined after the functions, so it cannot clash with
+// names in the sky shader's code.
+#include "atmosphere_data_inc.glsl"
+
+layout(set = 0, binding = ATMOSPHERE_BINDING_FIRST_INDEX + 0, std140) uniform SkyAtmosphereBlock {
+	AtmosphereData data;
+}
+sky_atmosphere_block;
+
+layout(set = 0, binding = ATMOSPHERE_BINDING_FIRST_INDEX + 1) uniform texture2D sky_atmosphere_transmittance;
+layout(set = 0, binding = ATMOSPHERE_BINDING_FIRST_INDEX + 2) uniform texture2D sky_atmosphere_sky_view;
+
+#define atmosphere sky_atmosphere_block.data
+#include "atmosphere_inc.glsl"
+
+// Transmittance from the camera to space along p_dir (world), 0 through the planet.
+vec3 sky_atmosphere_view_transmittance(vec3 p_dir) {
+	vec3 origin = atmosphere.camera_position;
+	if (atmosphere_ray_hits_ground(origin, p_dir)) {
+		return vec3(0.0);
+	}
+	float r = length(origin);
+	float mu = dot(origin, p_dir) / r;
+	if (r > atmosphere.top_radius && mu >= 0.0) {
+		return vec3(1.0); // Above the atmosphere, looking away from it.
+	}
+	if (r > atmosphere.top_radius) {
+		// Enter the atmosphere first: the table holds rays starting inside it.
+		float t;
+		float t1;
+		bool ground;
+		if (!atmosphere_ray_range(origin, p_dir, t, t1, ground)) {
+			return vec3(1.0);
+		}
+		origin += p_dir * t;
+		r = length(origin);
+		mu = dot(origin, p_dir) / r;
+	}
+	return textureLod(sampler2D(sky_atmosphere_transmittance, SAMPLER_LINEAR_CLAMP), atmosphere_transmittance_uv(r, mu), 0.0).rgb;
+}
+
+// Sky luminance seen along p_dir (world): the in-scattering and lit ground
+// from the sky-view table, the transmitted background p_background, and on
+// the background pass, the disks of the lights.
+vec3 sky_atmosphere_apply(vec3 p_dir, vec3 p_background, bool p_disks) {
+	vec3 transmittance = sky_atmosphere_view_transmittance(p_dir);
+	vec3 result = p_background * transmittance;
+	if (p_disks) {
+		for (uint i = 0; i < atmosphere.light_count; i++) {
+			vec4 dir_cos = atmosphere.light_direction[i];
+			if (dot(p_dir, dir_cos.xyz) >= dir_cos.w) {
+				// Uniform disk of the light's illuminance: luminance E / solid angle.
+				result += atmosphere.light_illuminance[i].rgb * atmosphere.light_illuminance[i].w * transmittance;
+			}
+		}
+	}
+	vec2 uv = atmosphere_sky_view_uv(p_dir, length(atmosphere.camera_position));
+	result += textureLod(sampler2D(sky_atmosphere_sky_view, SAMPLER_LINEAR_REPEAT), uv, 0.0).rgb;
+	return result;
+}
+
+#undef atmosphere
 
 struct DirectionalLightData {
 	vec4 direction_energy;
@@ -275,6 +339,16 @@ void main() {
 
 	// Apply environment 'brightness' setting separately before fog to ensure consistent luminance.
 	frag_color.rgb = frag_color.rgb * params.brightness_multiplier;
+
+	// The atmosphere's luminance is in the units of the lights (already
+	// exposure normalized), so it is added after the brightness. The sky
+	// shader's color is the background seen through the atmosphere (space).
+	// The disks are left out of the radiance map, where they would add a
+	// second specular highlight to the light's own.
+	if (sky_scene_data.atmosphere_enabled && !AT_HALF_RES_PASS && !AT_QUARTER_RES_PASS) {
+		vec3 world_dir = normalize(mat3(sky_atmosphere_block.data.sky_to_world) * cube_normal);
+		frag_color.rgb = sky_atmosphere_apply(world_dir, frag_color.rgb, !AT_CUBEMAP_PASS);
+	}
 
 #if !defined(DISABLE_FOG)
 

@@ -1,5 +1,18 @@
 # Mistakes
 
+* [Analyzing whole frames with GDScript pixel loops](/mistakes/gdscript-pixel-loops-for-frame-analysis.md) - runs hit the timeout; dump raw float frames and analyze in numpy
+* [Sky-view horizon placed with acos instead of asin](/mistakes/horizon-acos-for-asin.md) - plausible pictures, 20-140 % errors near the horizon; check angle formulas at a limiting case and compare against a reference
+
+* [Doctool rewrote the working tree](/mistakes/doctool-rewrites-tree.md) - --doctool on this fork deleted builtin class files and changed module docs; parse XML and match bindings instead
+
+* [Constant view vector assumed for an orthogonal camera](/mistakes/ortho-view-vector-assumed-constant.md) - Godot's shader aims view at the camera position; derive fixture inputs from what the shader computes
+
+* [Fork-only enum in the shared test script](/mistakes/fork-enum-in-shared-test-script.md) - the baseline binary could not parse it and hung; write fork-only values as literals, set new properties with set()
+
+* [Test colors in a uniform array; Compatibility suspected wrongly](/mistakes/uniform-array-fixture-in-compatibility.md) - run the identity case and one stock mode on every renderer before reading a new transform's result
+
+* [Guessed a shader regression's cause before compiling code out](/mistakes/guessed-regression-cause-before-compile-out.md) - bisect with compiled-out variants interleaved with the baseline; never clear a suspect from one run
+
 * [Warm shader A/B skewed by the driver disk cache](/mistakes/driver-disk-cache-per-executable.md) - NVIDIA keeps it per executable; run shader A/Bs with __GL_SHADER_DISK_CACHE=0
 
 * [Validated upload data by reading the mapped buffer back](/mistakes/validated-through-write-combined-memory.md) - write-combined memory reads are very slow; compare in CPU arrays, restore OR-ed state before a rerun
@@ -78,3 +91,6 @@ What worked is in [successes](/successes/).
 * [SDK build outside the developer shell](/mistakes/sdk-build-outside-the-dev-shell.md) - build PhysX/Blast/Flow inside vcvars64 -vcvars_ver=14.44; CUDA 12.8 rejects v145
 * [The path traced reference was the mean of tonemapped noisy frames](/mistakes/averaged-tonemapped-noisy-reference.md) - 16 spp frames averaged after tonemapping were ~6% too dark; make references at 128 spp and check that more spp does not brighten them
 * [Flat-colored test scenes hid that OSC-GI's rays ignored textures and alpha](/mistakes/flat-test-scenes-hid-texture-gap.md) - all views used plain colors; a textured, alpha-scissor view went from 24.9 to 31.3 dB once hits read textures and alpha test
+* [A per-pixel cache in globals made every light slower](/mistakes/per-pixel-cache-register-pressure.md) - LTC LUT cache raised point lights 2.17 to 2.27 ms (register pressure); measure the paths that do not use the optimization
+* [Closed-form GPU math checked only in float64](/mistakes/float32-precision-in-closed-forms.md) - LTC eigenvectors gave NaN, a quadric form lost precision; sweep a float32 emulation first
+* [pkill -f matched its own shell](/mistakes/pkill-pattern-killed-own-shell.md) - use pgrep -af, then kill the listed PIDs

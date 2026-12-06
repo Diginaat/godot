@@ -13,6 +13,7 @@
 #define SCENE_DATA_FLAGS_USE_PANCAKE_SHADOWS (1 << 7)
 #define SCENE_DATA_FLAGS_IN_SHADOW_PASS (1 << 8)
 #define SCENE_DATA_FLAGS_USE_DEPTH_FOG (1 << 9)
+#define SCENE_DATA_FLAGS_USE_ATMOSPHERE (1 << 10)
 
 struct SceneData {
 	mat4 projection_matrix;
@@ -63,7 +64,7 @@ struct SceneData {
 	vec4 ambient_light_color_energy;
 
 	vec3 reflection_color;
-	uint pad;
+	float atmosphere_inv_ap_distance; // 1 / km.
 
 	float ambient_color_sky_mix;
 	float fog_density;

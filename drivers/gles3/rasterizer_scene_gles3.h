@@ -483,6 +483,7 @@ private:
 			int32_t pad = 0;
 			int32_t pad2 = 0;
 			float tonemapper_params[4] = { 0.0, 0.0, 0.0, 0.0 };
+			float tonemapper_params2[4] = { 0.0, 0.0, 0.0, 0.0 };
 			float brightness = 1.0;
 			float contrast = 1.0;
 			float saturation = 1.0;

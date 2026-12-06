@@ -1476,6 +1476,8 @@ public:
 	// Tonemap
 	PASS4(environment_set_tonemap, RID, RSE::EnvironmentToneMapper, float, float)
 	PASS2(environment_set_tonemap_agx_contrast, RID, float)
+	PASS6(environment_set_tonemap_piecewise, RID, float, float, float, float, float)
+	PASS13(environment_set_atmosphere, RID, bool, float, float, const Vector3 &, float, const Vector3 &, const Vector3 &, float, float, const Vector3 &, const Color &, bool)
 	PASS1RC(RSE::EnvironmentToneMapper, environment_get_tone_mapper, RID)
 	PASS1RC(float, environment_get_exposure, RID)
 	PASS3RC(float, environment_get_white, RID, bool, float)

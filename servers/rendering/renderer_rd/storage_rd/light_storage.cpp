@@ -797,12 +797,18 @@ void LightStorage::update_light_buffers(RenderDataRD *p_render_data, const Paged
 	omni_light_count = 0;
 	spot_light_count = 0;
 	area_light_count = 0;
+	sized_lights_used = false;
 	for (LocalVector<LightInstanceDepthSort> &candidates : light_candidates) {
 		candidates.clear();
 	}
 	uint32_t directional_contact_shadows_count = 0;
 
 	r_directional_light_soft_shadows = false;
+
+	const RendererEnvironmentStorage::AtmosphereSettings *atmosphere = RendererSceneRenderRD::get_singleton()->is_environment(p_render_data->environment) ? RendererSceneRenderRD::get_singleton()->environment_get_atmosphere(p_render_data->environment) : nullptr;
+	if (atmosphere && !atmosphere->enabled) {
+		atmosphere = nullptr;
+	}
 
 	for (int i = 0; i < (int)p_lights.size(); i++) {
 		LightInstance *light_instance = light_instance_owner.get_or_null(p_lights[i]);
@@ -844,6 +850,15 @@ void LightStorage::update_light_buffers(RenderDataRD *p_render_data, const Paged
 				}
 
 				Color linear_col = light->linear_color;
+				if (light->directional_sky_mode == RSE::LIGHT_DIRECTIONAL_SKY_MODE_LIGHT_AND_SKY && atmosphere && atmosphere->sun_transmittance) {
+					// The light's energy is its illuminance above the atmosphere; it
+					// reaches the camera through the atmosphere's transmittance
+					// (docs/rendering/ATMOSPHERE.md).
+					Vector3 t = atmosphere->transmittance(p_camera_transform.origin, light_transform.basis.xform(Vector3(0, 0, 1)).normalized());
+					linear_col.r *= t.x;
+					linear_col.g *= t.y;
+					linear_col.b *= t.z;
+				}
 				light_data.color[0] = linear_col.r;
 				light_data.color[1] = linear_col.g;
 				light_data.color[2] = linear_col.b;
@@ -855,6 +870,7 @@ void LightStorage::update_light_buffers(RenderDataRD *p_render_data, const Paged
 				float size = light->param[RSE::LIGHT_PARAM_SIZE];
 
 				light_data.size = 1.0 - Math::cos(Math::deg_to_rad(size)); //angle to cosine offset
+				sized_lights_used = sized_lights_used || light_data.size > 0.0f;
 
 				light_data.shadow_opacity = (p_using_shadows && light->shadow)
 						? light->param[RSE::LIGHT_PARAM_SHADOW_OPACITY]
@@ -1142,6 +1158,9 @@ void LightStorage::update_light_buffers(RenderDataRD *p_render_data, const Paged
 		float size = light->param[RSE::LIGHT_PARAM_SIZE];
 
 		light_data.size = size;
+		if (type != RSE::LIGHT_AREA) {
+			sized_lights_used = sized_lights_used || size > 0.0f;
+		}
 
 		light_data.inv_spot_attenuation = 1.0f / light->param[RSE::LIGHT_PARAM_SPOT_ATTENUATION];
 		float spot_angle = light->param[RSE::LIGHT_PARAM_SPOT_ANGLE];
@@ -1302,6 +1321,10 @@ void LightStorage::update_light_buffers(RenderDataRD *p_render_data, const Paged
 		} else {
 			light_data.shadow_opacity = 0.0;
 		}
+
+		light_data.sscs_index = (light_instance->contact_shadow_pass == contact_shadow_pass && light_data.shadow_opacity > 0.0f)
+				? light_instance->contact_shadow_layer
+				: 0xFFFFFFFF;
 
 		light_instance->cull_mask = light->cull_mask;
 

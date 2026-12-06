@@ -32,6 +32,12 @@ GPU-driven renderer work (Forward+ modernization) is tracked in
 links to the architecture audit, roadmap and benchmarks. Read it before
 working on it and update it at the end of each session.
 
+Lighting, material response and color science work (energy split, sized
+lights, tone mapping, exposure, atmosphere) is tracked in
+[docs/rendering/](docs/rendering/IMPLEMENTATION_ROADMAP.md): research,
+validation, performance and roadmap. Validate changes with
+`misc/lighting_test_project` against the archived baseline.
+
 Everything the project learns (research, findings, decisions, improvement
 ideas, measurements) goes into the knowledge base in [kb/](kb/index.md), an
 Open Knowledge Format (OKF) v0.2 bundle. Read [kb/kb-howto.md](kb/kb-howto.md),

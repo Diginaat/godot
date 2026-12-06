@@ -188,3 +188,18 @@ uint64_t RendererCameraAttributes::camera_attributes_get_auto_exposure_version(R
 	ERR_FAIL_NULL_V(cam_attributes, 0);
 	return cam_attributes->auto_exposure_version;
 }
+
+void RendererCameraAttributes::camera_attributes_set_auto_exposure_metering(RID p_camera_attributes, RSE::CameraAttributesAutoExposureMetering p_metering, float p_low_percent, float p_high_percent, float p_darker_speed) {
+	CameraAttributes *cam_attributes = camera_attributes_owner.get_or_null(p_camera_attributes);
+	ERR_FAIL_NULL(cam_attributes);
+	cam_attributes->auto_exposure_metering.mode = p_metering;
+	cam_attributes->auto_exposure_metering.low_percent = CLAMP(p_low_percent, 0.0f, 100.0f);
+	cam_attributes->auto_exposure_metering.high_percent = CLAMP(p_high_percent, 0.0f, 100.0f);
+	cam_attributes->auto_exposure_metering.darker_speed = MAX(p_darker_speed, 0.0f);
+}
+
+RendererCameraAttributes::AutoExposureMetering RendererCameraAttributes::camera_attributes_get_auto_exposure_metering(RID p_camera_attributes) {
+	CameraAttributes *cam_attributes = camera_attributes_owner.get_or_null(p_camera_attributes);
+	ERR_FAIL_NULL_V(cam_attributes, AutoExposureMetering());
+	return cam_attributes->auto_exposure_metering;
+}

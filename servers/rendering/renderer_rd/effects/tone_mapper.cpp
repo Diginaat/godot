@@ -148,10 +148,10 @@ void ToneMapper::tonemapper(RID p_source_color, RID p_dst_framebuffer, const Ton
 	}
 
 	tonemap.push_constant.tonemapper = p_settings.tonemap_mode;
-	tonemap.push_constant.tonemapper_params[0] = p_settings.tonemapper_params[0];
-	tonemap.push_constant.tonemapper_params[1] = p_settings.tonemapper_params[1];
-	tonemap.push_constant.tonemapper_params[2] = p_settings.tonemapper_params[2];
-	tonemap.push_constant.tonemapper_params[3] = p_settings.tonemapper_params[3];
+	for (int i = 0; i < 4; i++) {
+		tonemap.push_constant.tonemapper_params[i] = p_settings.tonemapper_params[i];
+		tonemap.push_constant.tonemapper_params2[i] = p_settings.tonemapper_params[i + 4];
+	}
 	tonemap.push_constant.flags |= p_settings.use_auto_exposure ? TONEMAP_FLAG_USE_AUTO_EXPOSURE : 0;
 	tonemap.push_constant.exposure = p_settings.exposure;
 	tonemap.push_constant.white = p_settings.white;
@@ -245,10 +245,10 @@ void ToneMapper::tonemapper_mobile(RID p_source_color, RID p_dst_framebuffer, co
 	tonemap_mobile.push_constant.luminance_multiplier = p_settings.luminance_multiplier;
 	tonemap_mobile.push_constant.output_max_value = MAX(p_settings.max_value, 1.0f);
 
-	tonemap_mobile.push_constant.tonemapper_params[0] = p_settings.tonemapper_params[0];
-	tonemap_mobile.push_constant.tonemapper_params[1] = p_settings.tonemapper_params[1];
-	tonemap_mobile.push_constant.tonemapper_params[2] = p_settings.tonemapper_params[2];
-	tonemap_mobile.push_constant.tonemapper_params[3] = p_settings.tonemapper_params[3];
+	for (int i = 0; i < 4; i++) {
+		tonemap_mobile.push_constant.tonemapper_params[i] = p_settings.tonemapper_params[i];
+		tonemap_mobile.push_constant.tonemapper_params2[i] = p_settings.tonemapper_params[i + 4];
+	}
 
 	uint32_t spec_constant = 0;
 	spec_constant |= p_settings.use_bcs ? TONEMAP_MOBILE_FLAG_USE_BCS : 0;
@@ -264,6 +264,8 @@ void ToneMapper::tonemapper_mobile(RID p_source_color, RID p_dst_framebuffer, co
 	spec_constant |= p_settings.tonemap_mode == RSE::ENV_TONE_MAPPER_FILMIC ? TONEMAP_MOBILE_FLAG_TONEMAPPER_FILMIC : 0;
 	spec_constant |= p_settings.tonemap_mode == RSE::ENV_TONE_MAPPER_ACES ? TONEMAP_MOBILE_FLAG_TONEMAPPER_ACES : 0;
 	spec_constant |= p_settings.tonemap_mode == RSE::ENV_TONE_MAPPER_AGX ? TONEMAP_MOBILE_FLAG_TONEMAPPER_AGX : 0;
+	spec_constant |= p_settings.tonemap_mode == RSE::ENV_TONE_MAPPER_ACES_REFERENCE ? TONEMAP_MOBILE_FLAG_TONEMAPPER_ACES_REFERENCE : 0;
+	spec_constant |= p_settings.tonemap_mode == RSE::ENV_TONE_MAPPER_PIECEWISE ? TONEMAP_MOBILE_FLAG_TONEMAPPER_PIECEWISE : 0;
 	spec_constant |= p_settings.glow_mode == RSE::ENV_GLOW_BLEND_MODE_ADDITIVE ? TONEMAP_MOBILE_FLAG_GLOW_MODE_ADD : 0;
 	spec_constant |= p_settings.glow_mode == RSE::ENV_GLOW_BLEND_MODE_SCREEN ? TONEMAP_MOBILE_FLAG_GLOW_MODE_SCREEN : 0;
 	spec_constant |= p_settings.glow_mode == RSE::ENV_GLOW_BLEND_MODE_SOFTLIGHT ? TONEMAP_MOBILE_FLAG_GLOW_MODE_SOFTLIGHT : 0;
@@ -336,10 +338,10 @@ void ToneMapper::tonemapper_subpass(RD::DrawListID p_subpass_draw_list, RID p_so
 	tonemap_mobile.push_constant.luminance_multiplier = p_settings.luminance_multiplier;
 	tonemap_mobile.push_constant.output_max_value = MAX(p_settings.max_value, 1.0f);
 
-	tonemap_mobile.push_constant.tonemapper_params[0] = p_settings.tonemapper_params[0];
-	tonemap_mobile.push_constant.tonemapper_params[1] = p_settings.tonemapper_params[1];
-	tonemap_mobile.push_constant.tonemapper_params[2] = p_settings.tonemapper_params[2];
-	tonemap_mobile.push_constant.tonemapper_params[3] = p_settings.tonemapper_params[3];
+	for (int i = 0; i < 4; i++) {
+		tonemap_mobile.push_constant.tonemapper_params[i] = p_settings.tonemapper_params[i];
+		tonemap_mobile.push_constant.tonemapper_params2[i] = p_settings.tonemapper_params[i + 4];
+	}
 
 	uint32_t spec_constant = TONEMAP_MOBILE_ADRENO_BUG;
 	spec_constant |= p_settings.use_bcs ? TONEMAP_MOBILE_FLAG_USE_BCS : 0;
@@ -354,6 +356,8 @@ void ToneMapper::tonemapper_subpass(RD::DrawListID p_subpass_draw_list, RID p_so
 	spec_constant |= p_settings.tonemap_mode == RSE::ENV_TONE_MAPPER_FILMIC ? TONEMAP_MOBILE_FLAG_TONEMAPPER_FILMIC : 0;
 	spec_constant |= p_settings.tonemap_mode == RSE::ENV_TONE_MAPPER_ACES ? TONEMAP_MOBILE_FLAG_TONEMAPPER_ACES : 0;
 	spec_constant |= p_settings.tonemap_mode == RSE::ENV_TONE_MAPPER_AGX ? TONEMAP_MOBILE_FLAG_TONEMAPPER_AGX : 0;
+	spec_constant |= p_settings.tonemap_mode == RSE::ENV_TONE_MAPPER_ACES_REFERENCE ? TONEMAP_MOBILE_FLAG_TONEMAPPER_ACES_REFERENCE : 0;
+	spec_constant |= p_settings.tonemap_mode == RSE::ENV_TONE_MAPPER_PIECEWISE ? TONEMAP_MOBILE_FLAG_TONEMAPPER_PIECEWISE : 0;
 	//spec_constant |= p_settings.glow_mode == RSE::ENV_GLOW_BLEND_MODE_ADDITIVE ? TONEMAP_MOBILE_FLAG_GLOW_MODE_ADD : 0;
 	//spec_constant |= p_settings.glow_mode == RSE::ENV_GLOW_BLEND_MODE_SCREEN ? TONEMAP_MOBILE_FLAG_GLOW_MODE_SCREEN : 0;
 	//spec_constant |= p_settings.glow_mode == RSE::ENV_GLOW_BLEND_MODE_SOFTLIGHT ? TONEMAP_MOBILE_FLAG_GLOW_MODE_SOFTLIGHT : 0;

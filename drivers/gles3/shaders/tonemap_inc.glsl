@@ -4,6 +4,7 @@ layout(std140) uniform TonemapData { //ubo:0
 	int pad;
 	int pad2;
 	vec4 tonemapper_params;
+	vec4 tonemapper_params2;
 	float brightness;
 	float contrast;
 	float saturation;
@@ -174,6 +175,11 @@ vec3 tonemap_agx(vec3 color) {
 #define TONEMAPPER_FILMIC 2
 #define TONEMAPPER_ACES 3
 #define TONEMAPPER_AGX 4
+#define TONEMAPPER_ACES_REFERENCE 5
+#define TONEMAPPER_PIECEWISE 6
+
+#include "../../../servers/rendering/renderer_rd/shaders/effects/tonemap_aces_reference_inc.glsl"
+#include "../../../servers/rendering/renderer_rd/shaders/effects/tonemap_piecewise_inc.glsl"
 
 vec3 apply_tonemapping(vec3 color) { // inputs are LINEAR
 	if (tonemapper == TONEMAPPER_LINEAR) {
@@ -190,6 +196,10 @@ vec3 apply_tonemapping(vec3 color) { // inputs are LINEAR
 		return tonemap_filmic(color);
 	} else if (tonemapper == TONEMAPPER_ACES) {
 		return tonemap_aces(color);
+	} else if (tonemapper == TONEMAPPER_ACES_REFERENCE) {
+		return tonemap_aces_reference(color);
+	} else if (tonemapper == TONEMAPPER_PIECEWISE) {
+		return tonemap_piecewise(color, tonemapper_params, tonemapper_params2);
 	} else { // TONEMAPPER_AGX
 		return tonemap_agx(color);
 	}

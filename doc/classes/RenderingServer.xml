@@ -63,6 +63,17 @@
 				Sets the parameters to use with the auto-exposure effect. These parameters take on the same meaning as their counterparts in [CameraAttributes] and [CameraAttributesPractical].
 			</description>
 		</method>
+		<method name="camera_attributes_set_auto_exposure_metering">
+			<return type="void" />
+			<param index="0" name="camera_attributes" type="RID" />
+			<param index="1" name="metering" type="int" enum="RenderingServer.CameraAttributesAutoExposureMetering" />
+			<param index="2" name="low_percent" type="float" />
+			<param index="3" name="high_percent" type="float" />
+			<param index="4" name="darker_speed" type="float" />
+			<description>
+				Sets how auto exposure meters the scene. These parameters take on the same meaning as [member CameraAttributes.auto_exposure_metering], [member CameraAttributes.auto_exposure_low_percent], [member CameraAttributes.auto_exposure_high_percent] and [member CameraAttributes.auto_exposure_darker_speed].
+			</description>
+		</method>
 		<method name="camera_attributes_set_dof_blur">
 			<return type="void" />
 			<param index="0" name="camera_attributes" type="RID" />
@@ -1321,6 +1332,25 @@
 				Sets the values to be used for ambient light rendering. See [Environment] for more details.
 			</description>
 		</method>
+		<method name="environment_set_atmosphere">
+			<return type="void" />
+			<param index="0" name="env" type="RID" />
+			<param index="1" name="enable" type="bool" />
+			<param index="2" name="planet_radius" type="float" />
+			<param index="3" name="height" type="float" />
+			<param index="4" name="rayleigh_scattering" type="Vector3" />
+			<param index="5" name="rayleigh_scale_height" type="float" />
+			<param index="6" name="mie_scattering" type="Vector3" />
+			<param index="7" name="mie_absorption" type="Vector3" />
+			<param index="8" name="mie_scale_height" type="float" />
+			<param index="9" name="mie_anisotropy" type="float" />
+			<param index="10" name="ozone_absorption" type="Vector3" />
+			<param index="11" name="ground_albedo" type="Color" />
+			<param index="12" name="sun_transmittance" type="bool" />
+			<description>
+				Sets the physically based atmosphere of the environment. Distances are in kilometers and coefficients in 1/Mm. See the [code]atmosphere_*[/code] properties of [Environment] for details.
+			</description>
+		</method>
 		<method name="environment_set_background">
 			<return type="void" />
 			<param index="0" name="env" type="RID" />
@@ -1625,6 +1655,18 @@
 			<param index="1" name="agx_contrast" type="float" />
 			<description>
 				See [member Environment.tonemap_agx_contrast] for more details.
+			</description>
+		</method>
+		<method name="environment_set_tonemap_piecewise">
+			<return type="void" />
+			<param index="0" name="env" type="RID" />
+			<param index="1" name="toe_strength" type="float" />
+			<param index="2" name="toe_length" type="float" />
+			<param index="3" name="shoulder_strength" type="float" />
+			<param index="4" name="shoulder_length" type="float" />
+			<param index="5" name="shoulder_angle" type="float" />
+			<description>
+				Sets the curve of the [constant ENV_TONE_MAPPER_PIECEWISE] tonemapper. See [member Environment.tonemap_toe_strength], [member Environment.tonemap_toe_length], [member Environment.tonemap_shoulder_strength], [member Environment.tonemap_shoulder_length] and [member Environment.tonemap_shoulder_angle].
 			</description>
 		</method>
 		<method name="environment_set_volumetric_fog">
@@ -6093,6 +6135,14 @@
 		<constant name="ENV_TONE_MAPPER_AGX" value="4" enum="EnvironmentToneMapper">
 			Uses an adjustable film-like tonemapping curve and desaturates bright values for a more realistic appearance. Better than other tonemappers at maintaining the hue of colors as they become brighter. The slowest tonemapping option.
 		</constant>
+		<constant name="ENV_TONE_MAPPER_ACES_REFERENCE" value="5" enum="EnvironmentToneMapper">
+			Uses the ACES 1.x reference output transform: the Reference Rendering Transform (RRT) and the Output Device Transform for sRGB/Rec.709 displays at 100 nits, evaluated exactly instead of the curve fit used by [constant ENV_TONE_MAPPER_ACES]. Includes the RRT's glow and red modifier and the ODT's dim surround compensation. Middle gray (0.18) is displayed at about 10% of display white, darker than [constant ENV_TONE_MAPPER_ACES], which multiplies its input by 1.8; raise [member Environment.tonemap_exposure] to match. [member Environment.tonemap_white] has no effect: neutral values reach display white at about 16.3.
+			[b]Note:[/b] This tonemapper does not support HDR output because it produces output in the SDR range. It is recommended to use a different tonemapper when rendering to an HDR screen.
+		</constant>
+		<constant name="ENV_TONE_MAPPER_PIECEWISE" value="6" enum="EnvironmentToneMapper">
+			Uses Hable's piecewise power curve (2017): a power-curve toe, a linear section and a power-curve shoulder, joined with matching slope and applied to each color channel. Shaped by [member Environment.tonemap_toe_strength], [member Environment.tonemap_toe_length], [member Environment.tonemap_shoulder_strength], [member Environment.tonemap_shoulder_length] and [member Environment.tonemap_shoulder_angle]; [member Environment.tonemap_white] has no effect, since the shoulder settings set the white point. With the default settings, middle gray (0.18) is displayed at about 13% of display white and neutral values reach display white at about 4.05. Like [constant ENV_TONE_MAPPER_FILMIC], bright saturated colors move toward the display primaries and secondaries instead of white.
+			[b]Note:[/b] This tonemapper does not support HDR output because it produces output in the SDR range. It is recommended to use a different tonemapper when rendering to an HDR screen.
+		</constant>
 		<constant name="ENV_SSR_ROUGHNESS_QUALITY_DISABLED" value="0" enum="EnvironmentSSRRoughnessQuality">
 			Lowest quality of roughness filter for screen-space reflections. Rough materials will not have blurrier screen-space reflections compared to smooth (non-rough) materials. This is the fastest option.
 		</constant>
@@ -6224,6 +6274,12 @@
 		</constant>
 		<constant name="SUB_SURFACE_SCATTERING_QUALITY_HIGH" value="3" enum="SubSurfaceScatteringQuality">
 			High subsurface scattering quality. This has the highest GPU requirements.
+		</constant>
+		<constant name="CAMERA_ATTRIBUTES_AUTO_EXPOSURE_METERING_AVERAGE" value="0" enum="CameraAttributesAutoExposureMetering">
+			Auto exposure meters the average of each pixel's brightest channel. See [constant CameraAttributes.AUTO_EXPOSURE_METERING_AVERAGE].
+		</constant>
+		<constant name="CAMERA_ATTRIBUTES_AUTO_EXPOSURE_METERING_HISTOGRAM" value="1" enum="CameraAttributesAutoExposureMetering">
+			Auto exposure meters a trimmed logarithmic average from a luminance histogram. See [constant CameraAttributes.AUTO_EXPOSURE_METERING_HISTOGRAM].
 		</constant>
 		<constant name="DOF_BOKEH_BOX" value="0" enum="DOFBokehShape">
 			Calculate the DOF blur using a box filter. The fastest option, but results in obvious lines in blur pattern.

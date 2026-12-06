@@ -120,6 +120,7 @@ private:
 		SCENE_DATA_FLAGS_USE_PANCAKE_SHADOWS = 1 << 7,
 		SCENE_DATA_FLAGS_IN_SHADOW_PASS = 1 << 8, // Only used by Forward+ renderer.
 		SCENE_DATA_FLAGS_USE_DEPTH_FOG = 1 << 9,
+		SCENE_DATA_FLAGS_USE_ATMOSPHERE = 1 << 10, // Only used by Forward+ renderer.
 		SCENE_DATA_FLAGS_MAX
 	};
 
@@ -170,7 +171,7 @@ private:
 		float ambient_light_color_energy[4];
 
 		float reflection_color[3];
-		uint32_t pad;
+		float atmosphere_inv_ap_distance; // 1 / km.
 
 		float ambient_color_sky_mix;
 		float fog_density;

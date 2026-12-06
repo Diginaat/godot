@@ -605,10 +605,20 @@ void RendererSceneRenderRD::_render_buffers_post_process_and_tonemap(const Rende
 		bool set_immediate = auto_exposure_version != rb->get_auto_exposure_version();
 		rb->set_auto_exposure_version(auto_exposure_version);
 
-		double step = RSG::camera_attributes->camera_attributes_get_auto_exposure_adjust_speed(p_render_data->camera_attributes) * time_step;
+		float speed = RSG::camera_attributes->camera_attributes_get_auto_exposure_adjust_speed(p_render_data->camera_attributes);
 		float auto_exposure_min_sensitivity = RSG::camera_attributes->camera_attributes_get_auto_exposure_min_sensitivity(p_render_data->camera_attributes);
 		float auto_exposure_max_sensitivity = RSG::camera_attributes->camera_attributes_get_auto_exposure_max_sensitivity(p_render_data->camera_attributes);
-		luminance->luminance_reduction(rb->get_internal_texture(0), rb->get_internal_size(), luminance_buffers, auto_exposure_min_sensitivity, auto_exposure_max_sensitivity, step, set_immediate);
+		RendererCameraAttributes::AutoExposureMetering metering = RSG::camera_attributes->camera_attributes_get_auto_exposure_metering(p_render_data->camera_attributes);
+		// Histogram metering needs compute; the raster path (Mobile) keeps average metering.
+		if (metering.mode == RSE::CAMERA_ATTRIBUTES_AUTO_EXPOSURE_METERING_HISTOGRAM && can_use_storage) {
+			// Exponential approach in log2 space, independent of the frame rate.
+			float adapt_brighter = 1.0 - Math::exp(-speed * time_step);
+			float adapt_darker = 1.0 - Math::exp(-metering.darker_speed * time_step);
+			luminance->luminance_histogram_metering(rb->get_internal_texture(0), rb->get_internal_size(), luminance_buffers, auto_exposure_min_sensitivity, auto_exposure_max_sensitivity, metering.low_percent * 0.01f, metering.high_percent * 0.01f, adapt_brighter, adapt_darker, set_immediate);
+		} else {
+			double step = speed * time_step;
+			luminance->luminance_reduction(rb->get_internal_texture(0), rb->get_internal_size(), luminance_buffers, auto_exposure_min_sensitivity, auto_exposure_max_sensitivity, step, set_immediate);
+		}
 
 		// Swap final reduce with prev luminance.
 
@@ -778,10 +788,9 @@ void RendererSceneRenderRD::_render_buffers_post_process_and_tonemap(const Rende
 
 			tonemap.tonemap_mode = environment_get_tone_mapper(p_render_data->environment);
 			RendererEnvironmentStorage::TonemapParameters params = environment_get_tonemap_parameters(p_render_data->environment, limit_agx_white, max_value);
-			tonemap.tonemapper_params[0] = params.tonemapper_params[0];
-			tonemap.tonemapper_params[1] = params.tonemapper_params[1];
-			tonemap.tonemapper_params[2] = params.tonemapper_params[2];
-			tonemap.tonemapper_params[3] = params.tonemapper_params[3];
+			for (int i = 0; i < 8; i++) {
+				tonemap.tonemapper_params[i] = params.tonemapper_params[i];
+			}
 			tonemap.white = environment_get_white(p_render_data->environment, limit_agx_white, max_value);
 			tonemap.exposure = environment_get_exposure(p_render_data->environment);
 			tonemap.max_value = max_value;
@@ -975,10 +984,9 @@ void RendererSceneRenderRD::_post_process_subpass(RID p_source_texture, RID p_fr
 
 		tonemap.tonemap_mode = environment_get_tone_mapper(p_render_data->environment);
 		RendererEnvironmentStorage::TonemapParameters params = environment_get_tonemap_parameters(p_render_data->environment, limit_agx_white, max_value);
-		tonemap.tonemapper_params[0] = params.tonemapper_params[0];
-		tonemap.tonemapper_params[1] = params.tonemapper_params[1];
-		tonemap.tonemapper_params[2] = params.tonemapper_params[2];
-		tonemap.tonemapper_params[3] = params.tonemapper_params[3];
+		for (int i = 0; i < 8; i++) {
+			tonemap.tonemapper_params[i] = params.tonemapper_params[i];
+		}
 		tonemap.exposure = environment_get_exposure(p_render_data->environment);
 		tonemap.white = environment_get_white(p_render_data->environment, limit_agx_white, max_value);
 		tonemap.max_value = max_value;

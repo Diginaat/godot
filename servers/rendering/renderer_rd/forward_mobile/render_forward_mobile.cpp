@@ -1091,6 +1091,9 @@ void RenderForwardMobile::_render_scene(RenderDataRD *p_render_data, const Color
 
 	RD::get_singleton()->draw_command_end_label(); // Render Setup
 
+	// The atmosphere's tables, for the sky (the Mobile renderer has no aerial perspective).
+	sky.update_atmosphere(p_render_data);
+
 	// setup environment
 	RID radiance_texture;
 	bool draw_sky = false;

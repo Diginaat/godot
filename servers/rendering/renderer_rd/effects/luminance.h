@@ -31,6 +31,7 @@
 #pragma once
 
 #include "servers/rendering/renderer_rd/pipeline_cache_rd.h"
+#include "servers/rendering/renderer_rd/shaders/effects/luminance_histogram.glsl.gen.h"
 #include "servers/rendering/renderer_rd/shaders/effects/luminance_reduce.glsl.gen.h"
 #include "servers/rendering/renderer_rd/shaders/effects/luminance_reduce_raster.glsl.gen.h"
 #include "servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.h"
@@ -86,6 +87,35 @@ private:
 		PipelineCacheRD pipelines[LUMINANCE_REDUCE_FRAGMENT_MAX];
 	} luminance_reduce_raster;
 
+	// Histogram metering (compute only; auto exposure runs on Forward+ only).
+	enum LuminanceHistogramMode {
+		LUMINANCE_HISTOGRAM_BUILD,
+		LUMINANCE_HISTOGRAM_RESOLVE,
+		LUMINANCE_HISTOGRAM_MAX
+	};
+
+	struct LuminanceHistogramBuildPushConstant {
+		int32_t source_size[2];
+		int32_t pad[2];
+	};
+
+	struct LuminanceHistogramResolvePushConstant {
+		float low_fraction;
+		float high_fraction;
+		float min_luminance;
+		float max_luminance;
+		float adapt_brighter;
+		float adapt_darker;
+		uint32_t set_immediate;
+		uint32_t pad;
+	};
+
+	struct LuminanceHistogram {
+		LuminanceHistogramShaderRD shader;
+		RID shader_version;
+		RID pipelines[LUMINANCE_HISTOGRAM_MAX];
+	} luminance_histogram;
+
 public:
 	class LuminanceBuffers : public RenderBufferCustomDataRD {
 		GDCLASS(LuminanceBuffers, RenderBufferCustomDataRD);
@@ -96,6 +126,7 @@ public:
 	public:
 		Vector<RID> reduce;
 		RID current;
+		RID histogram; // Storage buffer for histogram metering, cleared by its resolve pass.
 
 		virtual void configure(RenderSceneBuffersRD *p_render_buffers) override;
 		virtual void free_data() override;
@@ -106,6 +137,9 @@ public:
 	Ref<LuminanceBuffers> get_luminance_buffers(Ref<RenderSceneBuffersRD> p_render_buffers);
 	RID get_current_luminance_buffer(Ref<RenderSceneBuffersRD> p_render_buffers);
 	void luminance_reduction(RID p_source_texture, const Size2i p_source_size, Ref<LuminanceBuffers> p_luminance_buffers, float p_min_luminance, float p_max_luminance, float p_adjust, bool p_set = false);
+	// Trimmed log2 average between two percentiles of a luminance histogram,
+	// adapted in log2 space. p_adapt_* are 1 - exp(-speed * dt).
+	void luminance_histogram_metering(RID p_source_texture, const Size2i p_source_size, Ref<LuminanceBuffers> p_luminance_buffers, float p_min_luminance, float p_max_luminance, float p_low_fraction, float p_high_fraction, float p_adapt_brighter, float p_adapt_darker, bool p_set);
 
 	Luminance(bool p_prefer_raster_effects);
 	~Luminance();

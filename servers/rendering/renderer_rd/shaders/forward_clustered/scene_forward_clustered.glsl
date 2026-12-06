@@ -1076,6 +1076,21 @@ layout(location = 2) out vec2 motion_vector;
 #endif
 
 #include "../scene_forward_gi_inc.glsl"
+// Contact shadow of a positional light from its screen-space layer.
+#define USE_POSITIONAL_CONTACT_SHADOWS
+half positional_contact_shadow(uint p_index, vec2 p_screen_uv, float p_opacity) {
+	if (p_index == 0xFFFFFFFFu || !bool(implementation_data.ss_effects_flags & SCREEN_SPACE_EFFECTS_FLAGS_USE_SSCS)) {
+		return half(1.0);
+	}
+#ifdef USE_MULTIVIEW
+	float layer = float(p_index * 2u + uint(ViewIndex));
+#else
+	float layer = float(p_index);
+#endif
+	float shadow = textureLod(sampler2DArray(sscs_buffer, SAMPLER_LINEAR_CLAMP), vec3(p_screen_uv, layer), 0.0).r;
+	return half(mix(1.0, shadow, p_opacity));
+}
+
 #include "../scene_forward_lights_inc.glsl"
 
 #endif //!defined(MODE_RENDER_DEPTH) && !defined(MODE_UNSHADED)
@@ -1544,8 +1559,24 @@ void fragment_shader(in SceneData scene_data) {
 	fog.a = 1.0 - fog.a;
 #endif //!CUSTOM_FOG_USED
 
+	// Aerial perspective of the atmosphere, behind the fog, with per channel
+	// transmittance: (color * ap_t + ap_l) * fog.a + fog.rgb.
+	vec3 fog_transmittance = vec3(fog.a);
+	if (bool(scene_data.flags & SCENE_DATA_FLAGS_USE_ATMOSPHERE)) {
+		vec3 ap_luminance;
+		vec3 ap_transmittance;
+#ifdef USE_MULTIVIEW
+		atmosphere_aerial_perspective_process(combined_uv, length(vertex) * 0.001, ap_luminance, ap_transmittance);
+#else
+		atmosphere_aerial_perspective_process(screen_uv, length(vertex) * 0.001, ap_luminance, ap_transmittance);
+#endif
+		fog.rgb += fog_transmittance * ap_luminance;
+		fog_transmittance *= ap_transmittance;
+	}
+
 	uint fog_rg = packHalf2x16(fog.rg);
-	uint fog_ba = packHalf2x16(fog.ba);
+	uint fog_ba = packHalf2x16(vec2(fog.b, fog_transmittance.r));
+	uint fog_t_gb = packHalf2x16(fog_transmittance.gb);
 
 #endif //!FOG_DISABLED
 #endif //!MODE_RENDER_DEPTH
@@ -1694,6 +1725,7 @@ void fragment_shader(in SceneData scene_data) {
 	vec3 direct_specular_light = vec3(0.0, 0.0, 0.0);
 	vec3 indirect_specular_light = vec3(0.0, 0.0, 0.0);
 	vec3 diffuse_light = vec3(0.0, 0.0, 0.0);
+	vec3 diffuse_response = vec3(1.0);
 	vec3 ambient_light = vec3(0.0, 0.0, 0.0);
 #ifndef MODE_UNSHADED
 	// Used in regular draw pass and when drawing SDFs for SDFGI and materials for VoxelGI.
@@ -2323,13 +2355,14 @@ void fragment_shader(in SceneData scene_data) {
 		float specular_occlusion = area / (M_TAU * (1.0 - cos_a_s));
 		indirect_specular_light *= specular_occlusion;
 #else // BENT_NORMAL_MAP_USED
-		float specular_occlusion = (ambient_light.r * 0.3 + ambient_light.g * 0.59 + ambient_light.b * 0.11) * 2.0; // Luminance of ambient light.
-		specular_occlusion = min(specular_occlusion * 4.0, 1.0); // This multiplication preserves speculars on bright areas.
-
-		float reflective_f = (1.0 - roughness) * metallic;
-		// 10.0 is a magic number, it gives the intended effect in most scenarios.
-		// Low enough for occlusion, high enough for reaction to lights and shadows.
-		specular_occlusion = max(min(reflective_f * specular_occlusion * 10.0, 1.0), specular_occlusion);
+		// Fraction of the GGX lobe's reflected light that a cone of visibility
+		// around the normal lets through, with ao = sin^2 of the cone's
+		// half-angle (the visibility model of Jimenez et al. 2016). The table
+		// holds the exact integral over N.V, roughness and the cone's cosine
+		// (specular_occlusion_lut.h); texel centres sit at 0 and 1.
+		vec3 so_coord = vec3(clamp(dot(normal, view), 0.0, 1.0), roughness, sqrt(clamp(1.0 - ao, 0.0, 1.0)));
+		so_coord = so_coord * (31.0 / 32.0) + (0.5 / 32.0);
+		float specular_occlusion = textureLod(sampler3D(specular_occlusion_lut, SAMPLER_LINEAR_CLAMP), so_coord, 0.0).r;
 		indirect_specular_light *= specular_occlusion;
 #endif // BENT_NORMAL_MAP_USED
 #endif // SPECULAR_OCCLUSION_DISABLED
@@ -2417,13 +2450,16 @@ void fragment_shader(in SceneData scene_data) {
 	f0 = mix(f0, f0_Clear_Coat_To_Surface(f0), clearcoat);
 #endif
 
-#ifndef AMBIENT_LIGHT_DISABLED
+	// Directional albedo of the specular lobe for this view, from the DFG LUT, with
+	// multiple scattering. It scales image based reflections, and the light it
+	// reflects never reaches the diffuse layer underneath: diffuse_response is what
+	// is left for diffuse, for direct and indirect light alike.
+	// Evaluated once per pixel, also when ambient light is disabled, so direct
+	// lights get the same multiple scattering compensation in every material.
+	// See docs/rendering/MATERIAL_RESPONSE.md, "Diffuse and specular energy split".
+#if !defined(DIFFUSE_TOON)
+	vec3 specular_albedo;
 	{
-#if defined(DIFFUSE_TOON)
-		//simplify for toon, as
-		indirect_specular_light *= specular * metallic * albedo * 2.0;
-#else
-		// Base Layer
 		float NdotV = clamp(dot(normal, view), 0.0001, 1.0);
 		vec2 envBRDF = prefiltered_dfg(roughness, NdotV);
 		// Multiscattering
@@ -2431,7 +2467,20 @@ void fragment_shader(in SceneData scene_data) {
 
 		// cheap luminance approximation
 		float f90 = clamp(50.0 * f0.g, metallic, 1.0);
-		indirect_specular_light *= energy_compensation * ((f90 - f0) * envBRDF.x + f0 * envBRDF.y);
+		specular_albedo = energy_compensation * ((f90 - f0) * envBRDF.x + f0 * envBRDF.y);
+		diffuse_response = clamp(1.0 - specular_albedo, vec3(0.0), vec3(1.0));
+	}
+#endif
+
+#ifndef AMBIENT_LIGHT_DISABLED
+	{
+#if defined(DIFFUSE_TOON)
+		//simplify for toon, as
+		indirect_specular_light *= specular * metallic * albedo * 2.0;
+#else
+		// Base Layer
+		indirect_specular_light *= specular_albedo;
+		ambient_light *= diffuse_response;
 
 #ifdef LIGHT_CLEARCOAT_USED
 		float geo_NdotV = max(dot(geo_normal, view), 0.0001); // We want to use geometric normal, not normal_map
@@ -2846,7 +2895,8 @@ void fragment_shader(in SceneData scene_data) {
 			shadow = 1.0;
 #endif
 
-			float size_A = sc_use_directional_soft_shadows() ? directional_lights.data[i].size : 0.0;
+			// sin^2 of the sun's angular radius: size holds 1 - cos(angular diameter), and sin^2(d / 2) = (1 - cos(d)) / 2.
+			float size_A = directional_lights.data[i].size * 0.5;
 
 			light_compute(normal, directional_lights.data[i].direction, normalize(view), size_A,
 #ifndef DEBUG_DRAW_PSSM_SPLITS
@@ -3232,6 +3282,14 @@ void fragment_shader(in SceneData scene_data) {
 
 	// multiply by albedo
 	diffuse_light *= albedo; // ambient must be multiplied by albedo at the end
+#if !defined(LIGHT_CODE_USED) && !defined(DIFFUSE_BURLEY) && !defined(DIFFUSE_TOON) && !defined(SPECULAR_TOON)
+	// Direct light reaching the diffuse layer leaves it toward the viewer through the
+	// specular interface, which keeps the part it reflects: the same diffuse_response as
+	// ambient light. Applied once here instead of per light, so the light loop carries no
+	// extra state. Burley models this loss itself, toon is not energy based, and a user
+	// light() function owns its own result.
+	diffuse_light *= diffuse_response;
+#endif
 
 	// apply direct light AO
 	diffuse_light *= ao;
@@ -3244,6 +3302,7 @@ void fragment_shader(in SceneData scene_data) {
 #ifndef FOG_DISABLED
 	//restore fog
 	fog = vec4(unpackHalf2x16(fog_rg), unpackHalf2x16(fog_ba));
+	fog_transmittance = vec3(fog.a, unpackHalf2x16(fog_t_gb));
 #endif //!FOG_DISABLED
 
 #ifdef MODE_SEPARATE_SPECULAR
@@ -3262,8 +3321,8 @@ void fragment_shader(in SceneData scene_data) {
 #endif
 
 #ifndef FOG_DISABLED
-	diffuse_buffer.rgb = diffuse_buffer.rgb * fog.a + fog.rgb;
-	specular_buffer.rgb = specular_buffer.rgb * fog.a;
+	diffuse_buffer.rgb = diffuse_buffer.rgb * fog_transmittance + fog.rgb;
+	specular_buffer.rgb = specular_buffer.rgb * fog_transmittance;
 #endif //!FOG_DISABLED
 
 #else //MODE_SEPARATE_SPECULAR
@@ -3278,7 +3337,7 @@ void fragment_shader(in SceneData scene_data) {
 #endif //USE_NO_SHADING
 
 #ifndef FOG_DISABLED
-	frag_color.rgb = frag_color.rgb * fog.a + fog.rgb;
+	frag_color.rgb = frag_color.rgb * fog_transmittance + fog.rgb;
 #endif //!FOG_DISABLED
 
 #if defined(PREMUL_ALPHA_USED) && !defined(MODE_RENDER_DEPTH)

@@ -1,5 +1,70 @@
 # Update log
 
+## 2026-12-06 (lighting: contact shadows from all lights)
+
+* **Implemented**: [contact shadows for omni, spot and area lights](/project/contact-shadows-all-lights.md),
+  Forward+; precision 95-97 % against the shadow-map shadow for every light type; 0.48 ms per full-screen light at 3.7 MP.
+* **Found**: [area-light shadows vanish on coarse meshes](/project/area-light-paraboloid-shadows.md) (pre-existing, open).
+* **Mistake**: [frame analysis with GDScript pixel loops](/mistakes/gdscript-pixel-loops-for-frame-analysis.md).
+  **Success**: [one light per color channel](/successes/one-light-per-color-channel.md).
+* **Tools**: `contact` view (`--light`, `--range`, `--perf`), `tools/contact_check.py`, raw float frame dumps.
+
+## 2026-12-06 (lighting: atmosphere)
+
+* **Implemented**: [physically based atmosphere](/project/physical-atmosphere.md), Hillaire 2020,
+  Forward+ and Mobile; vs an independent reference max 2.5 % by day, 9.8 % at twilight; +0.095 ms at 3.7 MP.
+* **Mistake**: [sky-view horizon placed with acos instead of asin](/mistakes/horizon-acos-for-asin.md).
+  **Success**: [independent numpy integration as the atmosphere oracle](/successes/independent-numeric-atmosphere-reference.md).
+* **Tools**: `atmosphere` view (`--shot`, `--scenery`, `--perf`), `tools/atmosphere_check.py`.
+
+## 2026-12-06 (lighting: piecewise tonemapper)
+
+* **Implemented**: [piecewise tonemapper](/project/piecewise-tonemapper.md), Hable 2017,
+  validated on Forward+ and Mobile against a reference evaluation (max 8e-4).
+* **Mistake**: [doctool rewrote the working tree](/mistakes/doctool-rewrites-tree.md).
+* **Tools**: `tools/piecewise_check.py`; tonemap view `--tonemap=piecewise` and curve arguments.
+
+## 2026-12-06 (lighting: specular occlusion)
+
+* **Implemented**: [specular occlusion table](/project/specular-occlusion-lut.md) on Forward+,
+  GPU vs exact integral 0.0016 mean (roughness 0.3); the Lagarde fit and
+  cone-cone measured and rejected (0.19, 0.13 mean).
+* **Mistake**: [constant view vector assumed for an orthogonal camera](/mistakes/ortho-view-vector-assumed-constant.md).
+* **Tools**: `specocc` view, `tools/make_specular_occlusion_lut.py`, `tools/specocc_check.py`.
+
+## 2026-12-06 (lighting: auto exposure histogram metering)
+
+* **Implemented**: [auto exposure histogram metering](/project/auto-exposure-histogram-metering.md),
+  default metering on Forward+; a 3 % spot at 1000x leaves exposure exact
+  (average metering: 39x); 0.062 ms at 1.95 MP vs 0.155 ms (RTX 3060).
+* **Mistake**: [fork-only enum in the shared test script](/mistakes/fork-enum-in-shared-test-script.md).
+  **Success**: [analytic step response at two frame rates](/successes/analytic-step-response-check.md).
+* **Tool**: `exposure` view in `misc/lighting_test_project` (`--perf=1` for cost).
+
+## 2026-12-06 (lighting: ACES reference output transform)
+
+* **Implemented**: [ACES Reference tonemapper](/project/aces-reference-tonemapper.md),
+  `TONE_MAPPER_ACES_REFERENCE`, analytic instead of the planned LUT; GPU
+  vs OpenColorIO within 6.6e-4, +0.028 ms at 1.95 MP (RTX 3060).
+* **Mistake**: [uniform-array fixture suspected on Compatibility](/mistakes/uniform-array-fixture-in-compatibility.md).
+  **Success**: [two independent references for a GPU transform](/successes/independent-oracle-for-gpu-transform.md).
+* **Tool**: `misc/lighting_test_project/tools/aces_check.py`, `tonemap` view.
+
+## 2026-12-06 (lighting: point-light regression)
+
+* **Fixed**: point lights 5% slower after the sized-light work; sized shading now behind the `use_light_size` specialization constant ([finding](/project/sized-light-ltc-sphere.md)).
+* **Mistake**: [guessed the regression cause before compiling code out](/mistakes/guessed-regression-cause-before-compile-out.md). **Success**: [specialization constant for a rare path](/successes/spec-constant-for-rare-shader-path.md).
+
+## 2026-12-06 (photometric lighting and color, phase A-C)
+
+* **Implemented**: [sized lights with the LTC sphere and an energy split](/project/sized-light-ltc-sphere.md);
+  docs in docs/rendering/ (architecture, material response, color science,
+  research, performance, validation, roadmap).
+* **Research**: [Atom lighting and color in source](/research/o3de-atom-lighting-color.md),
+  [CRYENGINE source access](/research/cryengine-source-access.md).
+* **Mistakes**: per-pixel cache register pressure, float32 closed forms,
+  pkill matching its own shell. **Success**: interleaved in-process A/B.
+
 ## 2026-12-06 (parallel node creation)
 
 * **Measured, not added**: [parallel node creation in instantiate](/project/parallel-node-creation-measured.md):

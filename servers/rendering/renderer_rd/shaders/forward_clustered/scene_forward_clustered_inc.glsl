@@ -178,6 +178,13 @@ bool sc_gpu_instances() {
 	return ((sc_packed_1() >> 10) & 1U) != 0;
 }
 
+// A light in the frame has a size. When false the sized-light shading is
+// compiled out, because its registers slowed point lights down even when
+// no light took that path (docs/rendering/PERFORMANCE.md).
+bool sc_use_light_size() {
+	return ((sc_packed_1() >> 11) & 1U) != 0;
+}
+
 bool sc_material_feedback() {
 	return ((sc_packed_1() >> 7) & 1U) != 0;
 }
@@ -355,6 +362,9 @@ layout(set = 0, binding = 18) uniform texture2D ltc_lut1;
 layout(set = 0, binding = 19) uniform texture2D ltc_lut2;
 
 layout(set = 0, binding = 20) uniform texture2D area_light_atlas;
+
+// Specular occlusion from AO, N.V and roughness (specular_occlusion_lut.h).
+layout(set = 0, binding = 21) uniform texture3D specular_occlusion_lut;
 /* Set 1: Render Pass (changes per render pass) */
 
 layout(set = 1, binding = 0, std140) uniform SceneDataBlock {
@@ -679,6 +689,28 @@ layout(set = 1, binding = 37) uniform texture2DArray sscs_buffer;
 // Planar reflections (pixel-projected, see planar_reflections.glsl); single view only.
 // Color: reflected radiance, alpha = weight. Params: view depth of the reflector
 // plane (0 = no reflector), its thickness, normal distortion, roughness cutoff.
+// Physically based atmosphere: in-scattered luminance and transmittance
+// from the camera, over the view frustum. Slice k holds the value at
+// distance D * ((k + 1) / 32)^2 (SkyRD::update_atmosphere).
+layout(set = 1, binding = 53) uniform texture3D atmosphere_aerial_perspective_luminance;
+layout(set = 1, binding = 54) uniform texture3D atmosphere_aerial_perspective_transmittance;
+
+void atmosphere_aerial_perspective_process(vec2 p_screen_uv, float p_distance_km, out vec3 r_luminance, out vec3 r_transmittance) {
+	const float slices = 32.0;
+	// Slice position: slice k at s = k + 1, the camera at s = 0. Both values grow
+	// about linearly with distance, so neighbor slices are blended by distance
+	// (s^2) rather than by s.
+	float s = min(sqrt(max(p_distance_km * scene_data_block.data.atmosphere_inv_ap_distance, 0.0)) * slices, slices);
+	float k = min(floor(s), slices - 1.0);
+	float f = clamp((s * s - k * k) / (2.0 * k + 1.0), 0.0, 1.0);
+	// Between slices k - 1 and k; in front of slice 0, between the camera (nothing) and slice 0.
+	bool front = k < 0.5;
+	vec3 uvw = vec3(p_screen_uv, (front ? 0.5 : k - 0.5 + f) / slices);
+	float first = front ? f : 1.0;
+	r_luminance = textureLod(sampler3D(atmosphere_aerial_perspective_luminance, SAMPLER_LINEAR_CLAMP), uvw, 0.0).rgb * first;
+	r_transmittance = mix(vec3(1.0), textureLod(sampler3D(atmosphere_aerial_perspective_transmittance, SAMPLER_LINEAR_CLAMP), uvw, 0.0).rgb, first);
+}
+
 layout(set = 1, binding = 40) uniform texture2D planar_reflection_color;
 layout(set = 1, binding = 41) uniform texture2D planar_reflection_params;
 

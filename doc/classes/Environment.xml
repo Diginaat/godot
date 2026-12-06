@@ -64,6 +64,43 @@
 		<member name="ambient_light_source" type="int" setter="set_ambient_source" getter="get_ambient_source" enum="Environment.AmbientSource" default="0">
 			The ambient light source to use for rendering materials and global illumination.
 		</member>
+		<member name="atmosphere_enabled" type="bool" setter="set_atmosphere_enabled" getter="is_atmosphere_enabled" default="false">
+			If [code]true[/code], a physically based atmosphere (Hillaire 2020) is rendered: the sky's light scattering is drawn on top of the background, sky reflections and ambient light include it, and distant opaque surfaces get aerial perspective (haze and extinction along the view ray). Directional lights whose [member DirectionalLight3D.sky_mode] is not [constant DirectionalLight3D.SKY_MODE_LIGHT_ONLY] light the atmosphere (up to 4); their energy is the illuminance at the top of the atmosphere. The planet's surface is at world [code]y = 0[/code]. The background (sky material or color) is treated as space behind the atmosphere and is dimmed by its transmittance, so use a black or star background for a physically based sky.
+			[b]Note:[/b] Only supported in the Forward+ and Mobile renderers. Aerial perspective is only rendered by Forward+. Not supported in the Compatibility renderer.
+		</member>
+		<member name="atmosphere_ground_albedo" type="Color" setter="set_atmosphere_ground_albedo" getter="get_atmosphere_ground_albedo" default="Color(0.584, 0.584, 0.584, 1)">
+			The planet's average surface albedo, used for light the ground reflects back into the atmosphere.
+		</member>
+		<member name="atmosphere_height" type="float" setter="set_atmosphere_height" getter="get_atmosphere_height" default="100.0">
+			Thickness of the atmosphere above the planet's surface, in kilometers.
+		</member>
+		<member name="atmosphere_mie_absorption" type="Vector3" setter="set_atmosphere_mie_absorption" getter="get_atmosphere_mie_absorption" default="Vector3(0.444, 0.444, 0.444)">
+			Aerosol (Mie) absorption coefficients at sea level for red, green and blue, in 1/Mm (per 1000 km).
+		</member>
+		<member name="atmosphere_mie_anisotropy" type="float" setter="set_atmosphere_mie_anisotropy" getter="get_atmosphere_mie_anisotropy" default="0.8">
+			Aerosol phase function asymmetry (Cornette-Shanks [code]g[/code]). Higher values make a brighter, tighter glow around the sun.
+		</member>
+		<member name="atmosphere_mie_scale_height" type="float" setter="set_atmosphere_mie_scale_height" getter="get_atmosphere_mie_scale_height" default="1.2">
+			Altitude, in kilometers, over which aerosol density falls by a factor of [code]e[/code].
+		</member>
+		<member name="atmosphere_mie_scattering" type="Vector3" setter="set_atmosphere_mie_scattering" getter="get_atmosphere_mie_scattering" default="Vector3(3.996, 3.996, 3.996)">
+			Aerosol (Mie) scattering coefficients at sea level for red, green and blue, in 1/Mm (per 1000 km). Higher values give a hazier, whiter sky and stronger aerial perspective.
+		</member>
+		<member name="atmosphere_ozone_absorption" type="Vector3" setter="set_atmosphere_ozone_absorption" getter="get_atmosphere_ozone_absorption" default="Vector3(0.65, 1.881, 0.085)">
+			Ozone absorption coefficients at the peak of the ozone layer (25 km, tent profile 30 km wide) for red, green and blue, in 1/Mm (per 1000 km). Ozone keeps the twilight sky blue.
+		</member>
+		<member name="atmosphere_planet_radius" type="float" setter="set_atmosphere_planet_radius" getter="get_atmosphere_planet_radius" default="6360.0">
+			Radius of the planet, in kilometers.
+		</member>
+		<member name="atmosphere_rayleigh_scale_height" type="float" setter="set_atmosphere_rayleigh_scale_height" getter="get_atmosphere_rayleigh_scale_height" default="8.0">
+			Altitude, in kilometers, over which air (Rayleigh) density falls by a factor of [code]e[/code].
+		</member>
+		<member name="atmosphere_rayleigh_scattering" type="Vector3" setter="set_atmosphere_rayleigh_scattering" getter="get_atmosphere_rayleigh_scattering" default="Vector3(5.802, 13.558, 33.1)">
+			Air molecule (Rayleigh) scattering coefficients at sea level for red, green and blue, in 1/Mm (per 1000 km). The defaults give Earth's blue sky.
+		</member>
+		<member name="atmosphere_sun_transmittance" type="bool" setter="set_atmosphere_sun_transmittance" getter="is_atmosphere_sun_transmittance" default="true">
+			If [code]true[/code], directional lights with [member DirectionalLight3D.sky_mode] set to [constant DirectionalLight3D.SKY_MODE_LIGHT_AND_SKY] are tinted by the atmosphere's transmittance from the camera toward the light, so the sun reddens and dims near the horizon. Set it to [code]false[/code] to keep the light color as set.
+		</member>
 		<member name="background_camera_feed_id" type="int" setter="set_camera_feed_id" getter="get_camera_feed_id" default="1">
 			The ID of the camera feed to show in the background.
 		</member>
@@ -400,6 +437,21 @@
 		<member name="tonemap_mode" type="int" setter="set_tonemapper" getter="get_tonemapper" enum="Environment.ToneMapper" default="0">
 			The tonemapping mode to use. Tonemapping is the process that "converts" HDR values to be suitable for rendering on an LDR display. (Godot doesn't support rendering on HDR displays yet.)
 		</member>
+		<member name="tonemap_shoulder_angle" type="float" setter="set_tonemap_shoulder_angle" getter="get_tonemap_shoulder_angle" default="0.0">
+			How far the shoulder's curve extends past the white point before it flattens, as a fraction of [member tonemap_shoulder_strength]. Higher values give a softer approach to white. Only effective with the [constant TONE_MAPPER_PIECEWISE] tonemapper.
+		</member>
+		<member name="tonemap_shoulder_length" type="float" setter="set_tonemap_shoulder_length" getter="get_tonemap_shoulder_length" default="0.5">
+			The share of the display range above the toe that the shoulder covers. [code]0.0[/code] keeps the curve linear up to white, [code]1.0[/code] starts the shoulder at the end of the toe. Only effective with the [constant TONE_MAPPER_PIECEWISE] tonemapper.
+		</member>
+		<member name="tonemap_shoulder_strength" type="float" setter="set_tonemap_shoulder_strength" getter="get_tonemap_shoulder_strength" default="2.0">
+			The extra scene range, in stops, that the shoulder compresses into the display range. Sets the white point: neutral scene values reach display white at [code]2^tonemap_shoulder_strength[/code] plus about 0.05 with the default toe. Higher values keep detail in brighter highlights. Only effective with the [constant TONE_MAPPER_PIECEWISE] tonemapper.
+		</member>
+		<member name="tonemap_toe_length" type="float" setter="set_tonemap_toe_length" getter="get_tonemap_toe_length" default="0.5">
+			How far the toe extends into the shadows, on a perceptual scale: the toe ends at scene value [code]0.5 * tonemap_toe_length^2.2[/code]. Only effective with the [constant TONE_MAPPER_PIECEWISE] tonemapper.
+		</member>
+		<member name="tonemap_toe_strength" type="float" setter="set_tonemap_toe_strength" getter="get_tonemap_toe_strength" default="0.5">
+			How much the toe darkens the shadows. [code]0.0[/code] leaves them linear, [code]1.0[/code] crushes the end of the toe to black. Only effective with the [constant TONE_MAPPER_PIECEWISE] tonemapper.
+		</member>
 		<member name="tonemap_white" type="float" setter="set_tonemap_white" getter="get_tonemap_white" default="1.0">
 			The white reference value for tonemapping, which indicates where bright white is located in the scale of values provided to the tonemapper. For photorealistic lighting, it is recommended to set [member tonemap_white] to at least [code]6.0[/code]. Higher values result in less blown out highlights, but may make the scene appear lower contrast. [member tonemap_agx_white] will be used instead when using the [constant TONE_MAPPER_AGX] tonemapper. See also [member tonemap_exposure].
 			[b]Note:[/b] [member tonemap_white] must be set to [code]2.0[/code] or lower on the Mobile renderer to produce bright images.
@@ -513,6 +565,14 @@
 		</constant>
 		<constant name="TONE_MAPPER_AGX" value="4" enum="ToneMapper">
 			Uses an adjustable film-like tonemapping curve and desaturates bright values for a more realistic appearance. Better than other tonemappers at maintaining the hue of colors as they become brighter. The slowest tonemapping option.
+		</constant>
+		<constant name="TONE_MAPPER_ACES_REFERENCE" value="5" enum="ToneMapper">
+			Uses the ACES 1.x reference output transform: the Reference Rendering Transform (RRT) and the Output Device Transform for sRGB/Rec.709 displays at 100 nits, evaluated exactly instead of the curve fit used by [constant TONE_MAPPER_ACES]. Includes the RRT's glow and red modifier and the ODT's dim surround compensation. Middle gray (0.18) is displayed at about 10% of display white, darker than [constant TONE_MAPPER_ACES], which multiplies its input by 1.8; raise [member tonemap_exposure] to match. [member tonemap_white] has no effect: neutral values reach display white at about 16.3.
+			[b]Note:[/b] This tonemapper does not support HDR output because it produces output in the SDR range. It is recommended to use a different tonemapper when rendering to an HDR screen.
+		</constant>
+		<constant name="TONE_MAPPER_PIECEWISE" value="6" enum="ToneMapper">
+			Uses Hable's piecewise power curve (2017): a power-curve toe, a linear section and a power-curve shoulder, joined with matching slope and applied to each color channel. Shaped by [member tonemap_toe_strength], [member tonemap_toe_length], [member tonemap_shoulder_strength], [member tonemap_shoulder_length] and [member tonemap_shoulder_angle]; [member tonemap_white] has no effect, since the shoulder settings set the white point. With the default settings, middle gray (0.18) is displayed at about 13% of display white and neutral values reach display white at about 4.05. Like [constant TONE_MAPPER_FILMIC], bright saturated colors move toward the display primaries and secondaries instead of white.
+			[b]Note:[/b] This tonemapper does not support HDR output because it produces output in the SDR range. It is recommended to use a different tonemapper when rendering to an HDR screen.
 		</constant>
 		<constant name="GLOW_BLEND_MODE_ADDITIVE" value="0" enum="GlowBlendMode">
 			Adds the glow effect to the scene.

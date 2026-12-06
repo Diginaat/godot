@@ -56,3 +56,8 @@ ideas; check the license before taking any code.
 
 * [Mesh shaders](/research/mesh-shaders.md) - D3D12/Vulkan/Metal limits, vendor meshlet sizes, culling vs meshlet size, platform coverage, Godot RD PR 88934; D002 still holds
 * [O3DE Atom renderer](/research/o3de-atom-renderer.md) - frame graph transient aliasing and load/store elision, depth-binned tile light culling, CPU auto-instancing, job pipelining, shader variant fallback; ideas for this fork
+
+# Lighting and color (read 2026-12-06)
+
+* [O3DE Atom lighting, materials and color](/research/o3de-atom-lighting-color.md) - ACEScg working space, diffuseResponse split, Karis sphere specular (1.5-3x too bright), PCF/ESM shadows, log2 eye adaptation, ACES RRT+ODT default, Hillaire sky without multi-scattering LUT
+* [CRYENGINE: source not available](/research/cryengine-source-access.md) - source withdrawn or account-only, mirrors not used; manual facts: probe-only ambient, lux calibration against the scene key, filmic curve, SSDO, SVOGI

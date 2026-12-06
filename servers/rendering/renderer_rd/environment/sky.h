@@ -32,6 +32,7 @@
 
 #include "core/templates/rid_owner.h"
 #include "servers/rendering/renderer_rd/pipeline_cache_rd.h"
+#include "servers/rendering/renderer_rd/shaders/environment/atmosphere.glsl.gen.h"
 #include "servers/rendering/renderer_rd/shaders/environment/sky.glsl.gen.h"
 #include "servers/rendering/renderer_rd/storage_rd/material_storage.h"
 #include "servers/rendering/renderer_scene_render.h"
@@ -56,6 +57,7 @@ public:
 	};
 
 	const int SAMPLERS_BINDING_FIRST_INDEX = 4;
+	const int ATMOSPHERE_BINDING_FIRST_INDEX = 16; // After the 12 samplers.
 
 	// Skys need less info from Directional Lights than the normal shaders
 	struct SkyDirectionalLightData {
@@ -136,6 +138,63 @@ private:
 
 	void _render_sky(RD::DrawListID p_list, float p_time, RID p_fb, PipelineCacheRD *p_pipeline, RID p_uniform_set, RID p_texture_set, const Projection &p_projection, const Basis &p_orientation, const Vector3 &p_position, float p_luminance_multiplier, float p_brightness_modifier, float p_border_size = 0.0);
 
+	// Physically based atmosphere (Hillaire 2020), docs/rendering/ATMOSPHERE.md.
+	// Layout of AtmosphereData in atmosphere_data_inc.glsl.
+	struct AtmosphereUBO {
+		float rayleigh_scattering[3];
+		float bottom_radius;
+		float mie_scattering[3];
+		float top_radius;
+		float mie_extinction[3];
+		float rayleigh_density_k;
+		float ozone_absorption[3];
+		float mie_density_k;
+		float ground_albedo[3];
+		float mie_g;
+		float camera_position[3];
+		float ap_distance;
+		float camera_up[3];
+		uint32_t light_count;
+		float camera_east[3];
+		float ozone_center;
+		float camera_north[3];
+		float ozone_inv_half_width;
+		float light_direction[4][4];
+		float light_illuminance[4][4];
+		float ap_inv_projection[16];
+		float ap_view_to_world[16];
+		float sky_to_world[16];
+	};
+	static_assert(sizeof(AtmosphereUBO) == 464);
+
+	enum AtmosphereMode {
+		ATMOSPHERE_MODE_TRANSMITTANCE,
+		ATMOSPHERE_MODE_MULTISCATTER,
+		ATMOSPHERE_MODE_SKY_VIEW,
+		ATMOSPHERE_MODE_AERIAL_PERSPECTIVE,
+		ATMOSPHERE_MODE_MAX
+	};
+
+	struct Atmosphere {
+		AtmosphereShaderRD shader;
+		RID shader_version;
+		RID pipelines[ATMOSPHERE_MODE_MAX];
+		RID uniform_buffer;
+		RID transmittance_lut;
+		RID multiscatter_lut;
+		RID sky_view_lut;
+		RID aerial_perspective_luminance;
+		RID aerial_perspective_transmittance;
+		AtmosphereUBO data = {};
+		bool enabled = false; // In the current render.
+		bool tables_valid = false; // Transmittance and multiple scattering tables match tables_data.
+		AtmosphereUBO tables_data = {};
+		uint32_t sky_hash = 0; // What the sky's radiance depends on.
+	} atmosphere;
+
+	void _atmosphere_init();
+	void _atmosphere_free();
+
 public:
 	struct SkySceneState {
 		struct UBO {
@@ -159,7 +218,7 @@ public:
 			float z_far; // 4 - 340
 			uint32_t directional_light_count; // 4 - 344
 			uint32_t fog_use_legacy_blending; // 4 - 348
-			uint32_t pad1; // 4 - 352
+			uint32_t atmosphere_enabled; // 4 - 352
 		};
 
 		UBO ubo;
@@ -295,6 +354,7 @@ public:
 		float prev_fog_density = 0.0;
 		float prev_fog_sky_affect = 0.0;
 		float prev_fog_light_energy = 0.0;
+		uint32_t prev_atmosphere_hash = 0; // 0: no atmosphere.
 
 		void free_radiance();
 
@@ -325,6 +385,14 @@ public:
 	void init();
 	void set_texture_format(RD::DataFormat p_texture_format);
 	~SkyRD();
+
+	// Computes the atmosphere's tables and aerial perspective volume for this
+	// render (nothing when the environment has no atmosphere). Call before
+	// setup_sky() and the opaque pass.
+	void update_atmosphere(const RenderDataRD *p_render_data);
+	bool atmosphere_is_enabled() const { return atmosphere.enabled; }
+	RID atmosphere_get_aerial_perspective_luminance() const { return atmosphere.aerial_perspective_luminance; }
+	RID atmosphere_get_aerial_perspective_transmittance() const { return atmosphere.aerial_perspective_transmittance; }
 
 	void setup_sky(const RenderDataRD *p_render_data, const Size2i p_screen_size);
 	void update_radiance_buffers(Ref<RenderSceneBuffersRD> p_render_buffers, RID p_env, const Vector3 &p_global_pos, double p_time, float p_luminance_multiplier = 1.0, float p_brightness_multiplier = 1.0);

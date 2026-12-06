@@ -63,9 +63,43 @@ public:
 		uint64_t baked_version = 0;
 	};
 
+	// Physically based atmosphere (Hillaire 2020, see docs/rendering/ATMOSPHERE.md).
+	// Lengths in km, scattering and absorption coefficients in 1/km.
+	// The planet's surface is at world y = 0; one world unit is one meter.
+	struct AtmosphereSettings {
+		bool enabled = false;
+		float planet_radius = 6360.0;
+		float height = 100.0;
+		Vector3 rayleigh_scattering = Vector3(5.802e-3, 13.558e-3, 33.1e-3);
+		float rayleigh_scale_height = 8.0;
+		Vector3 mie_scattering = Vector3(3.996e-3, 3.996e-3, 3.996e-3);
+		Vector3 mie_absorption = Vector3(0.444e-3, 0.444e-3, 0.444e-3);
+		float mie_scale_height = 1.2;
+		float mie_anisotropy = 0.8;
+		Vector3 ozone_absorption = Vector3(0.650e-3, 1.881e-3, 0.085e-3);
+		Vector3 ground_albedo = Vector3(0.3, 0.3, 0.3); // Linear.
+		bool sun_transmittance = true;
+
+		// Ozone layer: a tent profile, density 1 at this altitude, 0 at +-half width.
+		static constexpr float OZONE_CENTER = 25.0;
+		static constexpr float OZONE_HALF_WIDTH = 15.0;
+
+		// Depth of the aerial perspective volume for a camera far plane, in km.
+		static float aerial_perspective_distance(float p_z_far) { return CLAMP(p_z_far * 0.001f, 0.1f, 128.0f); }
+
+		// Camera or light position in the atmosphere's frame (km, planet centered).
+		Vector3 planet_position(const Vector3 &p_world) const {
+			return Vector3(p_world.x * 0.001f, MAX(p_world.y * 0.001f, 0.0f) + planet_radius, p_world.z * 0.001f);
+		}
+
+		// Transmittance from p_world to space along p_direction (zero when the
+		// ray hits the planet), by numerical integration of the extinction.
+		Vector3 transmittance(const Vector3 &p_world, const Vector3 &p_direction) const;
+	};
+
 	union TonemapParameters {
-		// Shader vec4:
-		float tonemapper_params[4];
+		// Shader vec4 tonemapper_params and tonemapper_params2:
+		float tonemapper_params[8];
 
 		// Reinhard:
 		struct {
@@ -83,6 +117,20 @@ public:
 			float awp_toe_a;
 			float awp_slope;
 			float awp_w;
+		};
+
+		// Piecewise (Hable 2017 piecewise power curves), in scene values
+		// after exposure: the toe below toe_end, the line below
+		// linear_end, the mirrored shoulder below shoulder_end.
+		struct {
+			float toe_end;
+			float linear_end;
+			float linear_slope;
+			float linear_offset;
+			float shoulder_end;
+			float shoulder_end_value;
+			float toe_power;
+			float shoulder_power;
 		};
 	};
 
@@ -115,7 +163,15 @@ private:
 		float exposure = 1.0;
 		float white = 1.0;
 		float tonemap_agx_contrast = 1.25; // Default to approximately Blender's AgX contrast
+		float tonemap_toe_strength = 0.5;
+		float tonemap_toe_length = 0.5;
+		float tonemap_shoulder_strength = 2.0;
+		float tonemap_shoulder_length = 0.5;
+		float tonemap_shoulder_angle = 0.0;
 		float max_value = 1.0;
+
+		// Atmosphere
+		AtmosphereSettings atmosphere;
 
 		// Fog
 		bool fog_enabled = false;
@@ -273,7 +329,13 @@ public:
 	float environment_get_white(RID p_env, bool p_limit_agx_white, float p_output_max_value) const;
 	void environment_set_tonemap_agx_contrast(RID p_env, float p_agx_contrast);
 	float environment_get_tonemap_agx_contrast(RID p_env) const;
+	void environment_set_tonemap_piecewise(RID p_env, float p_toe_strength, float p_toe_length, float p_shoulder_strength, float p_shoulder_length, float p_shoulder_angle);
 	TonemapParameters environment_get_tonemap_parameters(RID p_env, bool p_limit_agx_white, float p_output_max_value) const;
+
+	// Atmosphere
+	void environment_set_atmosphere(RID p_env, bool p_enable, float p_planet_radius, float p_height, const Vector3 &p_rayleigh_scattering, float p_rayleigh_scale_height, const Vector3 &p_mie_scattering, const Vector3 &p_mie_absorption, float p_mie_scale_height, float p_mie_anisotropy, const Vector3 &p_ozone_absorption, const Color &p_ground_albedo, bool p_sun_transmittance);
+	bool environment_get_atmosphere_enabled(RID p_env) const;
+	const AtmosphereSettings *environment_get_atmosphere(RID p_env) const;
 
 	// Fog
 	void environment_set_fog(RID p_env, bool p_enable, const Color &p_light_color, float p_light_energy, float p_sun_scatter, float p_density, float p_height, float p_height_density, float p_aerial_perspective, float p_sky_affect, RSE::EnvironmentFogMode p_mode);

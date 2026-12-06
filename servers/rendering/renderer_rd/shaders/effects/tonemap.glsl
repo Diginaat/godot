@@ -84,6 +84,8 @@ layout(push_constant, std430) uniform Params {
 	float luminance_multiplier;
 
 	vec4 tonemapper_params;
+
+	vec4 tonemapper_params2;
 }
 params;
 
@@ -242,6 +244,11 @@ vec3 srgb_to_linear(vec3 color) {
 #define TONEMAPPER_FILMIC 2
 #define TONEMAPPER_ACES 3
 #define TONEMAPPER_AGX 4
+#define TONEMAPPER_ACES_REFERENCE 5
+#define TONEMAPPER_PIECEWISE 6
+
+#include "tonemap_aces_reference_inc.glsl"
+#include "tonemap_piecewise_inc.glsl"
 
 vec3 apply_tonemapping(vec3 color) { // inputs are LINEAR
 	if (params.tonemapper == TONEMAPPER_LINEAR) {
@@ -258,6 +265,10 @@ vec3 apply_tonemapping(vec3 color) { // inputs are LINEAR
 		return tonemap_filmic(color);
 	} else if (params.tonemapper == TONEMAPPER_ACES) {
 		return tonemap_aces(color);
+	} else if (params.tonemapper == TONEMAPPER_ACES_REFERENCE) {
+		return tonemap_aces_reference(color);
+	} else if (params.tonemapper == TONEMAPPER_PIECEWISE) {
+		return tonemap_piecewise(color, params.tonemapper_params, params.tonemapper_params2);
 	} else { // TONEMAPPER_AGX
 		return tonemap_agx(color);
 	}

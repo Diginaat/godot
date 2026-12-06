@@ -18,7 +18,8 @@ Read with: [AGENTS.md](AGENTS.md) (entry point), [CUSTOM_BUILD.md](CUSTOM_BUILD.
 - **Path tracer work goes on `dev-pt`**, so `dev` stays clean. Merge it into
   `dev` only when a step is finished and tested. Merge `dev` into `dev-pt`
   after every sync.
-- **Never push to `origin`** (NVIDIA-RTX). Publish only through the `fork` remote.
+- **Never push to `nvidia`** (NVIDIA-RTX). Publish only through `origin`
+  (the Diginaat fork).
 - **The fork is public.** Before every push, check tracked files for private
   paths and private project names (`git grep`).
 - **One validated part per commit.** Finish a part, update its `.md`/KB records,

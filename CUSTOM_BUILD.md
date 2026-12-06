@@ -9,18 +9,18 @@ for humans and coding agents.
 | Remote | URL | Branch | What it provides |
 | --- | --- | --- | --- |
 | `upstream` | https://github.com/godotengine/godot | `master` | Official Godot 4 engine (the base everything tracks) |
-| `origin` | https://github.com/NVIDIA-RTX/godot | `nvidia-pt-dlss` | DLSS (Streamline), Ray Reconstruction, path tracer, Aftermath |
+| `nvidia` | https://github.com/NVIDIA-RTX/godot | `nvidia-pt-dlss` | DLSS (Streamline), Ray Reconstruction, path tracer, Aftermath |
 | `physx` | https://github.com/uno1982/godot | `feature/physx5-module` | `modules/godot_physx/` (PhysX 5, GPU dynamics, Blast, Flow, water, vehicles) |
 
 Working branch: `nvidia-pt-dlss` (local). Published to the public fork
 **https://github.com/Diginaat/godot**, branch `nvidia-dlss-physx` (the fork's
-default branch), via the `fork` remote. Never push to `origin` (NVIDIA-RTX).
+default branch), via the `origin` remote. Never push to `nvidia` (NVIDIA-RTX).
 
 New work goes on the `dev` branch first (also pushed to the fork as `dev`).
 Merge it into `nvidia-pt-dlss` only after the build and smoke tests pass, so
 the published branch always works. After publishing, fast-forward `dev` to
 `nvidia-pt-dlss` and push both:
-`git push fork nvidia-pt-dlss:nvidia-dlss-physx dev:dev`.
+`git push origin nvidia-pt-dlss:nvidia-dlss-physx dev:dev`.
 
 New path tracer features are tried on `dev-pt` first (branched from `dev`,
 also pushed to the fork). Merge `dev-pt` into `dev` only when the step is
@@ -41,7 +41,7 @@ git remote add fork https://github.com/Diginaat/godot.git
 
 - **Upstream and NVIDIA are merged as git history.** The NVIDIA branch is a few
   commits on top of upstream master (`NVIDIA: Miscellaneous`, `NVIDIA: Dependencies`,
-  `NVIDIA: Pathtracer + DLSS`). Merge `upstream/master` and `origin/nvidia-pt-dlss` into
+  `NVIDIA: Pathtracer + DLSS`). Merge `upstream/master` and `nvidia/nvidia-pt-dlss` into
   the working branch.
 - **PhysX is vendored as a directory, NOT merged.** The `physx` branch is based on
   `4.7-stable`, not master. Merging it would pull hundreds of 4.7 release backports into
@@ -59,7 +59,7 @@ git remote add fork https://github.com/Diginaat/godot.git
 
 Update this table after every sync.
 
-| Date | upstream/master | origin (NVIDIA) | physx module commit | Merge commit |
+| Date | upstream/master | nvidia (NVIDIA) | physx module commit | Merge commit |
 | --- | --- | --- | --- | --- |
 | 2026-10-07 | `e7b12e7492` | `135dff3887` | `2de7ea521f` (Flow builds pipelines on first use) | `4624c40df5` |
 | 2026-10-08 | `e7b12e7492` (no change) | `135dff3887` (no change) | `5681d7519a` (Flow on Linux, MIT license) | on `dev`, see log |
@@ -108,14 +108,14 @@ builds.
 
 1. **Start clean.** `git status` must be empty. Commit or stash first, and save a patch:
    `git diff --binary HEAD > <scratch>/wip.patch`.
-2. **Fetch:** `git fetch upstream master; git fetch origin; git fetch physx feature/physx5-module`.
+2. **Fetch:** `git fetch upstream master; git fetch nvidia; git fetch physx feature/physx5-module`.
 3. **See what's new:**
    - `git rev-list --count HEAD..upstream/master`
-   - `git rev-list --count HEAD..origin/nvidia-pt-dlss`
+   - `git rev-list --count HEAD..nvidia/nvidia-pt-dlss`
    - `git log --oneline <last physx commit>..physx/feature/physx5-module -- modules/godot_physx`
 4. **Back up:** `git branch backup/pre-sync-<date> HEAD`.
 5. **Merge upstream:** `git merge --no-ff upstream/master`.
-6. **Merge NVIDIA** if it has new commits: `git merge --no-ff origin/nvidia-pt-dlss`.
+6. **Merge NVIDIA** if it has new commits: `git merge --no-ff nvidia/nvidia-pt-dlss`.
 7. **Update PhysX** if it has new module commits, 3-way, keeping local adaptations:
    ```
    git diff <last physx commit> physx/feature/physx5-module -- modules/godot_physx > physx.patch
@@ -124,7 +124,7 @@ builds.
 8. **Build with `-k`** and fix all errors in one pass (see Build).
 9. **Smoke test** (see Test). Both must pass before committing.
 10. **Commit,** then update the sync state log above.
-11. **Publish:** `git push fork nvidia-pt-dlss:nvidia-dlss-physx`. Before pushing,
+11. **Publish:** `git push origin nvidia-pt-dlss:nvidia-dlss-physx`. Before pushing,
     check that no private paths or project names are in tracked files
     (`git grep`); the fork is public.
 
@@ -391,6 +391,105 @@ builds.
     to the pipeline loop of `_render_list_template()` must keep "request,
     don't wait" while scanning. See
     [kb/project/deferred-pipeline-waits.md](kb/project/deferred-pipeline-waits.md).
+  - The lighting work (docs/rendering): `diffuse_response` and the light
+    size path in `light_compute()` (`scene_forward_lights_inc.glsl`), the LTC
+    sphere in `area_lights_inc.glsl`, and the Forward+ specialization
+    constant `use_light_size` (`ShaderSpecialization::packed_1` bit 11,
+    `sc_use_light_size()`, set from `LightStorage::has_sized_lights()`). If
+    upstream adds `packed_1` bits, move this one, and port upstream changes
+    to `light_compute()` into both size paths. See
+    [docs/rendering/LIGHTING_ARCHITECTURE.md](docs/rendering/LIGHTING_ARCHITECTURE.md).
+  - The ACES Reference tonemapper: `ENV_TONE_MAPPER_ACES_REFERENCE` /
+    `Environment.TONE_MAPPER_ACES_REFERENCE` (value 5, appended after AgX),
+    `tonemap_aces_reference_inc.glsl` included by `tonemap.glsl`,
+    `tonemap_mobile.glsl` (specialization constant 18,
+    `TONEMAP_MOBILE_FLAG_TONEMAPPER_ACES_REFERENCE`, with
+    `TONEMAP_MOBILE_ADRENO_BUG` after it; it must stay last, now bit 20) and the
+    GLES3 `tonemap_inc.glsl`, plus its white in `environment_get_white()`.
+    If upstream adds a tonemapper, upstream's value wins (stock projects
+    save the number): move this one after it, in the enum, the bindings,
+    the shaders' `TONEMAPPER_ACES_REFERENCE` defines and the class
+    reference, and keep the Mobile flags in order. See
+    [docs/rendering/COLOR_SCIENCE.md](docs/rendering/COLOR_SCIENCE.md).
+  - Auto exposure histogram metering: `effects/luminance_histogram.glsl`,
+    `Luminance::luminance_histogram_metering()` and the `histogram`
+    storage buffer in `LuminanceBuffers`, the metering branch at the
+    `luminance_reduction()` call in `renderer_scene_render_rd.cpp` (gated on
+    `can_use_storage`), `RS::camera_attributes_set_auto_exposure_metering`
+    with enum `CameraAttributesAutoExposureMetering`, the storage's
+    `AutoExposureMetering`, and `CameraAttributes.auto_exposure_metering`,
+    `_low_percent`, `_high_percent`, `_darker_speed` (default metering
+    Histogram). Keep the stock average path intact as the Average mode; if
+    upstream changes `luminance_reduction()` or its call, port the change
+    to that path and keep the histogram path writing the same 1×1 texture.
+    See [docs/rendering/COLOR_SCIENCE.md](docs/rendering/COLOR_SCIENCE.md).
+  - The Piecewise tonemapper (Hable 2017): `ENV_TONE_MAPPER_PIECEWISE` /
+    `Environment.TONE_MAPPER_PIECEWISE` (value 6, after ACES Reference),
+    the five `tonemap_toe_*` / `tonemap_shoulder_*` Environment properties
+    and `RS::environment_set_tonemap_piecewise`, the curve solve
+    `_tonemap_piecewise_curve()` in `environment_storage.cpp`, and
+    `tonemap_piecewise_inc.glsl` included by `tonemap.glsl`,
+    `tonemap_mobile.glsl` (spec constant 19, flag `1 << 19`; the Adreno
+    flag moved to `1 << 20`) and the GLES3 `tonemap_inc.glsl`.
+    `TonemapParameters` holds eight floats, sent as `tonemapper_params`
+    plus `tonemapper_params2`: the Forward+ tonemap push constant is 128
+    bytes, the guaranteed limit. If upstream adds a field there, move the
+    curve into a uniform buffer rather than drop it; if upstream adds a
+    tonemapper, renumber ours after it in every place listed. See
+    [docs/rendering/COLOR_SCIENCE.md](docs/rendering/COLOR_SCIENCE.md#piecewise-tonemapper-implemented).
+  - Physically based atmosphere (Hillaire 2020): the twelve
+    `Environment.atmosphere_*` properties and
+    `RS::environment_set_atmosphere` (pass-throughs in `rendering_server.h`,
+    `rendering_server_default.h`, `rendering_method.h`,
+    `renderer_scene_cull.h`, `renderer_scene_render.h/.cpp`),
+    `AtmosphereSettings` with the CPU `transmittance()` in
+    `environment_storage.h/.cpp`; the `Atmosphere` tables and
+    `update_atmosphere()` in `sky.h/.cpp` (called from both
+    `render_forward_clustered.cpp` and `render_forward_mobile.cpp` before the
+    sky is set up) with `atmosphere.glsl`, `atmosphere_data_inc.glsl`,
+    `atmosphere_inc.glsl`; the sky shader's set 0 bindings 16-18
+    (`ATMOSPHERE_BINDING_FIRST_INDEX`) and composite after the brightness
+    multiply in `sky.glsl`; Forward+ render-pass bindings 53/54 (aerial
+    perspective, both in the normal and the SDFGI uniform set) with
+    `atmosphere_aerial_perspective_process()` in
+    `scene_forward_clustered_inc.glsl` and the per-channel fog
+    transmittance (`fog_t_gb`) in `scene_forward_clustered.glsl`;
+    `SCENE_DATA_FLAGS_USE_ATMOSPHERE` (`1 << 10`) and
+    `atmosphere_inv_ap_distance` (was `pad`) in `scene_data_inc.glsl` and
+    `render_scene_data_rd.h/.cpp`; the sun transmittance tint in
+    `LightStorage::update_light_buffers()`. If upstream takes binding 53/54
+    or flag bit 10, move ours. See
+    [docs/rendering/ATMOSPHERE.md](docs/rendering/ATMOSPHERE.md).
+  - Contact shadows from omni, spot and area lights (Forward+): the
+    positional light list (8 nearest by distance minus range) in
+    `RenderForwardClustered::_pre_opaque_render` and its extra layers and
+    passes in `_process_sscs`; `RenderDataRD::positional_contact_shadows`;
+    `LightInstance::contact_shadow_layer/contact_shadow_pass` with
+    `contact_shadows_begin()` and `light_instance_set_contact_shadow_layer()`
+    in `light_storage.h`, written to `LightData::sscs_index` (was `pad[0]`, C++
+    and `light_data_inc.glsl`) in `update_light_buffers()`;
+    `SSEffects::screen_space_contact_shadows()` taking a view-space `Vector4`
+    light (w = 0 direction, w = 1 position) and a range, with the clip
+    rectangle (`clip_rect` in the push constant and the shader's early exit)
+    and the shrunk dispatch; `positional_contact_shadow()` and
+    `USE_POSITIONAL_CONTACT_SHADOWS` in `scene_forward_clustered.glsl`, used
+    in the omni, spot and area shadow blocks of
+    `scene_forward_lights_inc.glsl`; the contact shadow properties no longer
+    hidden for non-directional lights in `Light3D::_validate_property`. If
+    upstream extends contact shadows to positional lights itself, take theirs
+    and keep the clip. See
+    [docs/rendering/CONTACT_SHADOWS.md](docs/rendering/CONTACT_SHADOWS.md).
+  - Forward+ specular occlusion table: the non-bent-normal branch of
+    `SPECULAR_OCCLUSION_DISABLED` in `scene_forward_clustered.glsl` samples
+    `specular_occlusion_lut` (`set = 0, binding = 21` in
+    `scene_forward_clustered_inc.glsl`), created from
+    `servers/rendering/storage/specular_occlusion_lut.h` in
+    `_update_render_base_uniform_set()` and freed in the destructor. The
+    header is generated by
+    `misc/lighting_test_project/tools/make_specular_occlusion_lut.py`.
+    If upstream takes binding 21, move ours; if upstream changes the stock
+    luminance heuristic, keep the table. See
+    [docs/rendering/MATERIAL_RESPONSE.md](docs/rendering/MATERIAL_RESPONSE.md#specular-occlusion).
   - The weather module (`modules/weather/`: wind, `Weather`, profiles, effects),
     the wind in `GrassField3D`'s default material and
     `PhysXCloth3D.use_global_wind`. See [WEATHER.md](WEATHER.md).

@@ -1581,6 +1581,7 @@ void main() {
 	hvec3 indirect_specular_light = hvec3(0.0);
 	hvec3 direct_specular_light = hvec3(0.0);
 	hvec3 diffuse_light = hvec3(0.0);
+	hvec3 diffuse_response = hvec3(1.0);
 	hvec3 ambient_light = hvec3(0.0);
 
 #ifndef MODE_UNSHADED
@@ -1948,15 +1949,13 @@ void main() {
 	f0 = mix(f0, f0_Clear_Coat_To_Surface(f0), clearcoat);
 #endif
 
-#ifndef AMBIENT_LIGHT_DISABLED
+	// Directional albedo of the specular lobe for this view. It scales image based
+	// reflections, and the light it reflects never reaches the diffuse layer:
+	// diffuse_response is what is left for diffuse, for direct and indirect light.
+	// See docs/rendering/MATERIAL_RESPONSE.md, "Diffuse and specular energy split".
+#if !defined(DIFFUSE_TOON)
+	hvec3 specular_albedo;
 	{
-#if defined(DIFFUSE_TOON)
-		//simplify for toon, as
-		indirect_specular_light *= specular * metallic * albedo * half(2.0);
-#else
-
-		// scales the specular reflections, needs to be computed before lighting happens,
-		// but after environment, GI, and reflection probes are added
 		// Environment brdf approximation (Lazarov 2013)
 		// see https://www.unrealengine.com/en-US/blog/physically-based-shading-on-mobile
 		const hvec4 c0 = hvec4(-1.0, -0.0275, -0.572, 0.022);
@@ -1966,7 +1965,21 @@ void main() {
 		half a004 = min(r.x * r.x, exp2(half(-9.28) * ndotv)) * r.x + r.y;
 		hvec2 env = hvec2(-1.04, 1.04) * a004 + r.zw;
 
-		indirect_specular_light *= env.x * f0 + env.y * clamp(half(50.0) * f0.g, metallic, half(1.0));
+		specular_albedo = env.x * f0 + env.y * clamp(half(50.0) * f0.g, metallic, half(1.0));
+		diffuse_response = clamp(hvec3(1.0) - specular_albedo, hvec3(0.0), hvec3(1.0));
+	}
+#endif
+
+#ifndef AMBIENT_LIGHT_DISABLED
+	{
+#if defined(DIFFUSE_TOON)
+		//simplify for toon, as
+		indirect_specular_light *= specular * metallic * albedo * half(2.0);
+#else
+		// scales the specular reflections, needs to be computed before lighting happens,
+		// but after environment, GI, and reflection probes are added
+		indirect_specular_light *= specular_albedo;
+		ambient_light *= diffuse_response;
 
 #ifdef LIGHT_CLEARCOAT_USED
 		half geo_NdotV = max(dot(geo_normal, view), half(0.0001)); // We want to use geometric normal, not normal_map
@@ -2202,7 +2215,8 @@ void main() {
 			shadow = half(1.0);
 #endif
 
-			float size_A = sc_use_light_soft_shadows() ? directional_lights.data[i].size : 0.0;
+			// sin^2 of the sun's angular radius: size holds 1 - cos(angular diameter), and sin^2(d / 2) = (1 - cos(d)) / 2.
+			float size_A = directional_lights.data[i].size * 0.5;
 
 			light_compute(normal, hvec3(directional_lights.data[i].direction), view, saturateHalf(size_A),
 					hvec3(directional_lights.data[i].color * directional_lights.data[i].energy * tint),
@@ -2379,6 +2393,11 @@ void main() {
 
 	// multiply by albedo
 	diffuse_light *= albedo; // ambient must be multiplied by albedo at the end
+#if !defined(LIGHT_CODE_USED) && !defined(DIFFUSE_BURLEY) && !defined(DIFFUSE_TOON) && !defined(SPECULAR_TOON)
+	// Same energy split as ambient light, applied once instead of per light.
+	// See the Forward+ shader and docs/rendering/MATERIAL_RESPONSE.md.
+	diffuse_light *= diffuse_response;
+#endif
 
 	// apply direct light AO
 	diffuse_light *= ao;

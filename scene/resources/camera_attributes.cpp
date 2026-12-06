@@ -94,6 +94,49 @@ float CameraAttributes::get_auto_exposure_scale() const {
 	return auto_exposure_scale;
 }
 
+void CameraAttributes::set_auto_exposure_metering(AutoExposureMetering p_metering) {
+	auto_exposure_metering = p_metering;
+	_update_auto_exposure_metering();
+	notify_property_list_changed();
+}
+
+CameraAttributes::AutoExposureMetering CameraAttributes::get_auto_exposure_metering() const {
+	return auto_exposure_metering;
+}
+
+void CameraAttributes::set_auto_exposure_low_percent(float p_percent) {
+	auto_exposure_low_percent = p_percent;
+	_update_auto_exposure_metering();
+}
+
+float CameraAttributes::get_auto_exposure_low_percent() const {
+	return auto_exposure_low_percent;
+}
+
+void CameraAttributes::set_auto_exposure_high_percent(float p_percent) {
+	auto_exposure_high_percent = p_percent;
+	_update_auto_exposure_metering();
+}
+
+float CameraAttributes::get_auto_exposure_high_percent() const {
+	return auto_exposure_high_percent;
+}
+
+void CameraAttributes::set_auto_exposure_darker_speed(float p_speed) {
+	auto_exposure_darker_speed = p_speed;
+	_update_auto_exposure_metering();
+}
+
+float CameraAttributes::get_auto_exposure_darker_speed() const {
+	return auto_exposure_darker_speed;
+}
+
+void CameraAttributes::_update_auto_exposure_metering() {
+	RS::get_singleton()->camera_attributes_set_auto_exposure_metering(camera_attributes, RSE::CameraAttributesAutoExposureMetering(auto_exposure_metering),
+			auto_exposure_low_percent, auto_exposure_high_percent, auto_exposure_darker_speed);
+	emit_changed();
+}
+
 RID CameraAttributes::get_rid() const {
 	return camera_attributes;
 }
@@ -111,6 +154,12 @@ void CameraAttributes::_validate_property(PropertyInfo &p_property) const {
 		p_property.usage = PROPERTY_USAGE_NO_EDITOR | PROPERTY_USAGE_INTERNAL;
 		return;
 	}
+
+	if ((p_property.name == "auto_exposure_low_percent" || p_property.name == "auto_exposure_high_percent" || p_property.name == "auto_exposure_darker_speed") &&
+			auto_exposure_metering != AUTO_EXPOSURE_METERING_HISTOGRAM) {
+		p_property.usage = PROPERTY_USAGE_NO_EDITOR;
+		return;
+	}
 }
 
 void CameraAttributes::_bind_methods() {
@@ -125,6 +174,14 @@ void CameraAttributes::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_auto_exposure_speed"), &CameraAttributes::get_auto_exposure_speed);
 	ClassDB::bind_method(D_METHOD("set_auto_exposure_scale", "exposure_grey"), &CameraAttributes::set_auto_exposure_scale);
 	ClassDB::bind_method(D_METHOD("get_auto_exposure_scale"), &CameraAttributes::get_auto_exposure_scale);
+	ClassDB::bind_method(D_METHOD("set_auto_exposure_metering", "metering"), &CameraAttributes::set_auto_exposure_metering);
+	ClassDB::bind_method(D_METHOD("get_auto_exposure_metering"), &CameraAttributes::get_auto_exposure_metering);
+	ClassDB::bind_method(D_METHOD("set_auto_exposure_low_percent", "percent"), &CameraAttributes::set_auto_exposure_low_percent);
+	ClassDB::bind_method(D_METHOD("get_auto_exposure_low_percent"), &CameraAttributes::get_auto_exposure_low_percent);
+	ClassDB::bind_method(D_METHOD("set_auto_exposure_high_percent", "percent"), &CameraAttributes::set_auto_exposure_high_percent);
+	ClassDB::bind_method(D_METHOD("get_auto_exposure_high_percent"), &CameraAttributes::get_auto_exposure_high_percent);
+	ClassDB::bind_method(D_METHOD("set_auto_exposure_darker_speed", "speed"), &CameraAttributes::set_auto_exposure_darker_speed);
+	ClassDB::bind_method(D_METHOD("get_auto_exposure_darker_speed"), &CameraAttributes::get_auto_exposure_darker_speed);
 
 	ADD_GROUP("Exposure", "exposure_");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "exposure_sensitivity", PROPERTY_HINT_RANGE, "0.1,32000.0,0.1,suffix:ISO"), "set_exposure_sensitivity", "get_exposure_sensitivity");
@@ -134,10 +191,18 @@ void CameraAttributes::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "auto_exposure_enabled", PROPERTY_HINT_GROUP_ENABLE), "set_auto_exposure_enabled", "is_auto_exposure_enabled");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "auto_exposure_scale", PROPERTY_HINT_RANGE, "0.01,64,0.01"), "set_auto_exposure_scale", "get_auto_exposure_scale");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "auto_exposure_speed", PROPERTY_HINT_RANGE, "0.01,64,0.01"), "set_auto_exposure_speed", "get_auto_exposure_speed");
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "auto_exposure_metering", PROPERTY_HINT_ENUM, "Average,Histogram"), "set_auto_exposure_metering", "get_auto_exposure_metering");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "auto_exposure_low_percent", PROPERTY_HINT_RANGE, "0,100,0.1,suffix:%"), "set_auto_exposure_low_percent", "get_auto_exposure_low_percent");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "auto_exposure_high_percent", PROPERTY_HINT_RANGE, "0,100,0.1,suffix:%"), "set_auto_exposure_high_percent", "get_auto_exposure_high_percent");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "auto_exposure_darker_speed", PROPERTY_HINT_RANGE, "0.01,64,0.01"), "set_auto_exposure_darker_speed", "get_auto_exposure_darker_speed");
+
+	BIND_ENUM_CONSTANT(AUTO_EXPOSURE_METERING_AVERAGE);
+	BIND_ENUM_CONSTANT(AUTO_EXPOSURE_METERING_HISTOGRAM);
 }
 
 CameraAttributes::CameraAttributes() {
 	camera_attributes = RS::get_singleton()->camera_attributes_create();
+	_update_auto_exposure_metering();
 }
 
 CameraAttributes::~CameraAttributes() {

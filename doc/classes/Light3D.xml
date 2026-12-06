@@ -121,6 +121,7 @@
 		</member>
 		<member name="shadow_contact_shadows_allow" type="bool" setter="set_allow_contact_shadows" getter="get_allow_contact_shadows" default="true">
 			Enables screen-space contact shadows for this light. Only used when [member ProjectSettings.rendering/lights_and_shadows/contact_shadow/enabled] is enabled.
+			[b]Note:[/b] Only used when [member shadow_enabled] is [code]true[/code]. For omni, spot and area lights, only the 8 lights whose range is nearest to the camera get contact shadows.
 		</member>
 		<member name="shadow_contact_shadows_blur" type="float" setter="set_param" getter="get_param" default="1.0">
 			Blurs the edges of the contact shadow. [code]0.0[/code] produces sharp shadows; higher values increase the noise magnitude. Only used when [member shadow_contact_shadows_allow] is enabled.

@@ -900,6 +900,8 @@ public:
 
 	FUNC4(environment_set_tonemap, RID, RSE::EnvironmentToneMapper, float, float)
 	FUNC2(environment_set_tonemap_agx_contrast, RID, float)
+	FUNC6(environment_set_tonemap_piecewise, RID, float, float, float, float, float)
+	FUNC13(environment_set_atmosphere, RID, bool, float, float, const Vector3 &, float, const Vector3 &, const Vector3 &, float, float, const Vector3 &, const Color &, bool)
 
 	FUNC7(environment_set_adjustment, RID, bool, float, float, float, bool, RID)
 
@@ -952,6 +954,7 @@ public:
 	FUNC8(camera_attributes_set_dof_blur, RID, bool, float, float, bool, float, float, float)
 	FUNC3(camera_attributes_set_exposure, RID, float, float)
 	FUNC6(camera_attributes_set_auto_exposure, RID, bool, float, float, float, float)
+	FUNC5(camera_attributes_set_auto_exposure_metering, RID, RSE::CameraAttributesAutoExposureMetering, float, float, float)
 
 	/* SCENARIO API */
 

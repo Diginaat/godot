@@ -250,6 +250,55 @@ float Environment::get_tonemap_agx_contrast() const {
 	return tonemap_agx_contrast;
 }
 
+void Environment::set_tonemap_toe_strength(float p_value) {
+	tonemap_toe_strength = p_value;
+	_update_tonemap_piecewise();
+}
+
+float Environment::get_tonemap_toe_strength() const {
+	return tonemap_toe_strength;
+}
+
+void Environment::set_tonemap_toe_length(float p_value) {
+	tonemap_toe_length = p_value;
+	_update_tonemap_piecewise();
+}
+
+float Environment::get_tonemap_toe_length() const {
+	return tonemap_toe_length;
+}
+
+void Environment::set_tonemap_shoulder_strength(float p_value) {
+	tonemap_shoulder_strength = p_value;
+	_update_tonemap_piecewise();
+}
+
+float Environment::get_tonemap_shoulder_strength() const {
+	return tonemap_shoulder_strength;
+}
+
+void Environment::set_tonemap_shoulder_length(float p_value) {
+	tonemap_shoulder_length = p_value;
+	_update_tonemap_piecewise();
+}
+
+float Environment::get_tonemap_shoulder_length() const {
+	return tonemap_shoulder_length;
+}
+
+void Environment::set_tonemap_shoulder_angle(float p_value) {
+	tonemap_shoulder_angle = p_value;
+	_update_tonemap_piecewise();
+}
+
+float Environment::get_tonemap_shoulder_angle() const {
+	return tonemap_shoulder_angle;
+}
+
+void Environment::_update_tonemap_piecewise() {
+	RS::get_singleton()->environment_set_tonemap_piecewise(environment, tonemap_toe_strength, tonemap_toe_length, tonemap_shoulder_strength, tonemap_shoulder_length, tonemap_shoulder_angle);
+}
+
 void Environment::_update_tonemap() {
 	RS::get_singleton()->environment_set_tonemap(
 			environment,
@@ -997,6 +1046,120 @@ void Environment::_update_glow() {
 
 // Fog
 
+// Atmosphere
+
+void Environment::set_atmosphere_enabled(bool p_value) {
+	atmosphere_enabled = p_value;
+	_update_atmosphere();
+}
+
+bool Environment::is_atmosphere_enabled() const {
+	return atmosphere_enabled;
+}
+
+void Environment::set_atmosphere_planet_radius(float p_value) {
+	atmosphere_planet_radius = p_value;
+	_update_atmosphere();
+}
+
+float Environment::get_atmosphere_planet_radius() const {
+	return atmosphere_planet_radius;
+}
+
+void Environment::set_atmosphere_height(float p_value) {
+	atmosphere_height = p_value;
+	_update_atmosphere();
+}
+
+float Environment::get_atmosphere_height() const {
+	return atmosphere_height;
+}
+
+void Environment::set_atmosphere_rayleigh_scattering(const Vector3 &p_value) {
+	atmosphere_rayleigh_scattering = p_value;
+	_update_atmosphere();
+}
+
+Vector3 Environment::get_atmosphere_rayleigh_scattering() const {
+	return atmosphere_rayleigh_scattering;
+}
+
+void Environment::set_atmosphere_rayleigh_scale_height(float p_value) {
+	atmosphere_rayleigh_scale_height = p_value;
+	_update_atmosphere();
+}
+
+float Environment::get_atmosphere_rayleigh_scale_height() const {
+	return atmosphere_rayleigh_scale_height;
+}
+
+void Environment::set_atmosphere_mie_scattering(const Vector3 &p_value) {
+	atmosphere_mie_scattering = p_value;
+	_update_atmosphere();
+}
+
+Vector3 Environment::get_atmosphere_mie_scattering() const {
+	return atmosphere_mie_scattering;
+}
+
+void Environment::set_atmosphere_mie_absorption(const Vector3 &p_value) {
+	atmosphere_mie_absorption = p_value;
+	_update_atmosphere();
+}
+
+Vector3 Environment::get_atmosphere_mie_absorption() const {
+	return atmosphere_mie_absorption;
+}
+
+void Environment::set_atmosphere_mie_scale_height(float p_value) {
+	atmosphere_mie_scale_height = p_value;
+	_update_atmosphere();
+}
+
+float Environment::get_atmosphere_mie_scale_height() const {
+	return atmosphere_mie_scale_height;
+}
+
+void Environment::set_atmosphere_mie_anisotropy(float p_value) {
+	atmosphere_mie_anisotropy = p_value;
+	_update_atmosphere();
+}
+
+float Environment::get_atmosphere_mie_anisotropy() const {
+	return atmosphere_mie_anisotropy;
+}
+
+void Environment::set_atmosphere_ozone_absorption(const Vector3 &p_value) {
+	atmosphere_ozone_absorption = p_value;
+	_update_atmosphere();
+}
+
+Vector3 Environment::get_atmosphere_ozone_absorption() const {
+	return atmosphere_ozone_absorption;
+}
+
+void Environment::set_atmosphere_ground_albedo(const Color &p_value) {
+	atmosphere_ground_albedo = p_value;
+	_update_atmosphere();
+}
+
+Color Environment::get_atmosphere_ground_albedo() const {
+	return atmosphere_ground_albedo;
+}
+
+void Environment::set_atmosphere_sun_transmittance(bool p_value) {
+	atmosphere_sun_transmittance = p_value;
+	_update_atmosphere();
+}
+
+bool Environment::is_atmosphere_sun_transmittance() const {
+	return atmosphere_sun_transmittance;
+}
+
+void Environment::_update_atmosphere() {
+	RS::get_singleton()->environment_set_atmosphere(environment, atmosphere_enabled, atmosphere_planet_radius, atmosphere_height, atmosphere_rayleigh_scattering, atmosphere_rayleigh_scale_height, atmosphere_mie_scattering, atmosphere_mie_absorption, atmosphere_mie_scale_height, atmosphere_mie_anisotropy, atmosphere_ozone_absorption, atmosphere_ground_albedo, atmosphere_sun_transmittance);
+}
+
 void Environment::set_fog_enabled(bool p_enabled) {
 	fog_enabled = p_enabled;
 	_update_fog();
@@ -1374,7 +1537,7 @@ void Environment::_validate_property(PropertyInfo &p_property) const {
 	}
 
 	if (p_property.name == "tonemap_white") {
-		if (tone_mapper == TONE_MAPPER_LINEAR || tone_mapper == TONE_MAPPER_AGX) {
+		if (tone_mapper == TONE_MAPPER_LINEAR || tone_mapper == TONE_MAPPER_AGX || tone_mapper == TONE_MAPPER_ACES_REFERENCE || tone_mapper == TONE_MAPPER_PIECEWISE) {
 			p_property.usage = PROPERTY_USAGE_NO_EDITOR;
 		}
 		return;
@@ -1382,6 +1545,13 @@ void Environment::_validate_property(PropertyInfo &p_property) const {
 
 	if (p_property.name == "tonemap_agx_white") {
 		if (tone_mapper != TONE_MAPPER_AGX) {
+			p_property.usage = PROPERTY_USAGE_NO_EDITOR;
+		}
+		return;
+	}
+
+	if (p_property.name.begins_with("tonemap_toe_") || p_property.name.begins_with("tonemap_shoulder_")) {
+		if (tone_mapper != TONE_MAPPER_PIECEWISE) {
 			p_property.usage = PROPERTY_USAGE_NO_EDITOR;
 		}
 		return;
@@ -1539,13 +1709,28 @@ void Environment::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_tonemap_agx_white"), &Environment::get_tonemap_agx_white);
 	ClassDB::bind_method(D_METHOD("set_tonemap_agx_contrast", "contrast"), &Environment::set_tonemap_agx_contrast);
 	ClassDB::bind_method(D_METHOD("get_tonemap_agx_contrast"), &Environment::get_tonemap_agx_contrast);
+	ClassDB::bind_method(D_METHOD("set_tonemap_toe_strength", "value"), &Environment::set_tonemap_toe_strength);
+	ClassDB::bind_method(D_METHOD("get_tonemap_toe_strength"), &Environment::get_tonemap_toe_strength);
+	ClassDB::bind_method(D_METHOD("set_tonemap_toe_length", "value"), &Environment::set_tonemap_toe_length);
+	ClassDB::bind_method(D_METHOD("get_tonemap_toe_length"), &Environment::get_tonemap_toe_length);
+	ClassDB::bind_method(D_METHOD("set_tonemap_shoulder_strength", "value"), &Environment::set_tonemap_shoulder_strength);
+	ClassDB::bind_method(D_METHOD("get_tonemap_shoulder_strength"), &Environment::get_tonemap_shoulder_strength);
+	ClassDB::bind_method(D_METHOD("set_tonemap_shoulder_length", "value"), &Environment::set_tonemap_shoulder_length);
+	ClassDB::bind_method(D_METHOD("get_tonemap_shoulder_length"), &Environment::get_tonemap_shoulder_length);
+	ClassDB::bind_method(D_METHOD("set_tonemap_shoulder_angle", "value"), &Environment::set_tonemap_shoulder_angle);
+	ClassDB::bind_method(D_METHOD("get_tonemap_shoulder_angle"), &Environment::get_tonemap_shoulder_angle);
 
 	ADD_GROUP("Tonemap", "tonemap_");
-	ADD_PROPERTY(PropertyInfo(Variant::INT, "tonemap_mode", PROPERTY_HINT_ENUM, "Linear,Reinhard,Filmic,ACES,AgX"), "set_tonemapper", "get_tonemapper");
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "tonemap_mode", PROPERTY_HINT_ENUM, "Linear,Reinhard,Filmic,ACES,AgX,ACES Reference,Piecewise"), "set_tonemapper", "get_tonemapper");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "tonemap_exposure", PROPERTY_HINT_RANGE, "0,4,0.01,or_greater"), "set_tonemap_exposure", "get_tonemap_exposure");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "tonemap_white", PROPERTY_HINT_RANGE, "1,16,0.01,or_greater"), "set_tonemap_white", "get_tonemap_white");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "tonemap_agx_white", PROPERTY_HINT_RANGE, "2,16.5,0.01,or_greater"), "set_tonemap_agx_white", "get_tonemap_agx_white");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "tonemap_agx_contrast", PROPERTY_HINT_RANGE, "1.0,2.0,0.01,or_greater"), "set_tonemap_agx_contrast", "get_tonemap_agx_contrast");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "tonemap_toe_strength", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_tonemap_toe_strength", "get_tonemap_toe_strength");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "tonemap_toe_length", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_tonemap_toe_length", "get_tonemap_toe_length");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "tonemap_shoulder_strength", PROPERTY_HINT_RANGE, "0,10,0.01,or_greater,suffix:stops"), "set_tonemap_shoulder_strength", "get_tonemap_shoulder_strength");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "tonemap_shoulder_length", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_tonemap_shoulder_length", "get_tonemap_shoulder_length");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "tonemap_shoulder_angle", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_tonemap_shoulder_angle", "get_tonemap_shoulder_angle");
 
 	// SSR
 
@@ -1821,6 +2006,45 @@ void Environment::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_fog_depth_end", "end"), &Environment::set_fog_depth_end);
 	ClassDB::bind_method(D_METHOD("get_fog_depth_end"), &Environment::get_fog_depth_end);
 
+	ClassDB::bind_method(D_METHOD("set_atmosphere_enabled", "value"), &Environment::set_atmosphere_enabled);
+	ClassDB::bind_method(D_METHOD("is_atmosphere_enabled"), &Environment::is_atmosphere_enabled);
+	ClassDB::bind_method(D_METHOD("set_atmosphere_planet_radius", "value"), &Environment::set_atmosphere_planet_radius);
+	ClassDB::bind_method(D_METHOD("get_atmosphere_planet_radius"), &Environment::get_atmosphere_planet_radius);
+	ClassDB::bind_method(D_METHOD("set_atmosphere_height", "value"), &Environment::set_atmosphere_height);
+	ClassDB::bind_method(D_METHOD("get_atmosphere_height"), &Environment::get_atmosphere_height);
+	ClassDB::bind_method(D_METHOD("set_atmosphere_rayleigh_scattering", "value"), &Environment::set_atmosphere_rayleigh_scattering);
+	ClassDB::bind_method(D_METHOD("get_atmosphere_rayleigh_scattering"), &Environment::get_atmosphere_rayleigh_scattering);
+	ClassDB::bind_method(D_METHOD("set_atmosphere_rayleigh_scale_height", "value"), &Environment::set_atmosphere_rayleigh_scale_height);
+	ClassDB::bind_method(D_METHOD("get_atmosphere_rayleigh_scale_height"), &Environment::get_atmosphere_rayleigh_scale_height);
+	ClassDB::bind_method(D_METHOD("set_atmosphere_mie_scattering", "value"), &Environment::set_atmosphere_mie_scattering);
+	ClassDB::bind_method(D_METHOD("get_atmosphere_mie_scattering"), &Environment::get_atmosphere_mie_scattering);
+	ClassDB::bind_method(D_METHOD("set_atmosphere_mie_absorption", "value"), &Environment::set_atmosphere_mie_absorption);
+	ClassDB::bind_method(D_METHOD("get_atmosphere_mie_absorption"), &Environment::get_atmosphere_mie_absorption);
+	ClassDB::bind_method(D_METHOD("set_atmosphere_mie_scale_height", "value"), &Environment::set_atmosphere_mie_scale_height);
+	ClassDB::bind_method(D_METHOD("get_atmosphere_mie_scale_height"), &Environment::get_atmosphere_mie_scale_height);
+	ClassDB::bind_method(D_METHOD("set_atmosphere_mie_anisotropy", "value"), &Environment::set_atmosphere_mie_anisotropy);
+	ClassDB::bind_method(D_METHOD("get_atmosphere_mie_anisotropy"), &Environment::get_atmosphere_mie_anisotropy);
+	ClassDB::bind_method(D_METHOD("set_atmosphere_ozone_absorption", "value"), &Environment::set_atmosphere_ozone_absorption);
+	ClassDB::bind_method(D_METHOD("get_atmosphere_ozone_absorption"), &Environment::get_atmosphere_ozone_absorption);
+	ClassDB::bind_method(D_METHOD("set_atmosphere_ground_albedo", "value"), &Environment::set_atmosphere_ground_albedo);
+	ClassDB::bind_method(D_METHOD("get_atmosphere_ground_albedo"), &Environment::get_atmosphere_ground_albedo);
+	ClassDB::bind_method(D_METHOD("set_atmosphere_sun_transmittance", "value"), &Environment::set_atmosphere_sun_transmittance);
+	ClassDB::bind_method(D_METHOD("is_atmosphere_sun_transmittance"), &Environment::is_atmosphere_sun_transmittance);
+
+	ADD_GROUP("Atmosphere", "atmosphere_");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "atmosphere_enabled", PROPERTY_HINT_GROUP_ENABLE), "set_atmosphere_enabled", "is_atmosphere_enabled");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "atmosphere_planet_radius", PROPERTY_HINT_RANGE, "1,100000,1,or_greater,suffix:km"), "set_atmosphere_planet_radius", "get_atmosphere_planet_radius");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "atmosphere_height", PROPERTY_HINT_RANGE, "0.1,1000,0.1,or_greater,suffix:km"), "set_atmosphere_height", "get_atmosphere_height");
+	ADD_PROPERTY(PropertyInfo(Variant::VECTOR3, "atmosphere_rayleigh_scattering", PROPERTY_HINT_RANGE, "0,1000,0.001,or_greater,suffix:1/Mm"), "set_atmosphere_rayleigh_scattering", "get_atmosphere_rayleigh_scattering");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "atmosphere_rayleigh_scale_height", PROPERTY_HINT_RANGE, "0.01,100,0.01,or_greater,suffix:km"), "set_atmosphere_rayleigh_scale_height", "get_atmosphere_rayleigh_scale_height");
+	ADD_PROPERTY(PropertyInfo(Variant::VECTOR3, "atmosphere_mie_scattering", PROPERTY_HINT_RANGE, "0,1000,0.001,or_greater,suffix:1/Mm"), "set_atmosphere_mie_scattering", "get_atmosphere_mie_scattering");
+	ADD_PROPERTY(PropertyInfo(Variant::VECTOR3, "atmosphere_mie_absorption", PROPERTY_HINT_RANGE, "0,1000,0.001,or_greater,suffix:1/Mm"), "set_atmosphere_mie_absorption", "get_atmosphere_mie_absorption");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "atmosphere_mie_scale_height", PROPERTY_HINT_RANGE, "0.01,100,0.01,or_greater,suffix:km"), "set_atmosphere_mie_scale_height", "get_atmosphere_mie_scale_height");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "atmosphere_mie_anisotropy", PROPERTY_HINT_RANGE, "-0.999,0.999,0.001"), "set_atmosphere_mie_anisotropy", "get_atmosphere_mie_anisotropy");
+	ADD_PROPERTY(PropertyInfo(Variant::VECTOR3, "atmosphere_ozone_absorption", PROPERTY_HINT_RANGE, "0,1000,0.001,or_greater,suffix:1/Mm"), "set_atmosphere_ozone_absorption", "get_atmosphere_ozone_absorption");
+	ADD_PROPERTY(PropertyInfo(Variant::COLOR, "atmosphere_ground_albedo", PROPERTY_HINT_COLOR_NO_ALPHA), "set_atmosphere_ground_albedo", "get_atmosphere_ground_albedo");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "atmosphere_sun_transmittance", PROPERTY_HINT_NONE), "set_atmosphere_sun_transmittance", "is_atmosphere_sun_transmittance");
+
 	ADD_GROUP("Fog", "fog_");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "fog_enabled", PROPERTY_HINT_GROUP_ENABLE), "set_fog_enabled", "is_fog_enabled");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "fog_mode", PROPERTY_HINT_ENUM, "Exponential,Depth"), "set_fog_mode", "get_fog_mode");
@@ -1925,6 +2149,8 @@ void Environment::_bind_methods() {
 	BIND_ENUM_CONSTANT(TONE_MAPPER_FILMIC);
 	BIND_ENUM_CONSTANT(TONE_MAPPER_ACES);
 	BIND_ENUM_CONSTANT(TONE_MAPPER_AGX);
+	BIND_ENUM_CONSTANT(TONE_MAPPER_ACES_REFERENCE);
+	BIND_ENUM_CONSTANT(TONE_MAPPER_PIECEWISE);
 
 	BIND_ENUM_CONSTANT(GLOW_BLEND_MODE_ADDITIVE);
 	BIND_ENUM_CONSTANT(GLOW_BLEND_MODE_SCREEN);
@@ -1989,6 +2215,7 @@ Environment::Environment() {
 
 	_update_ambient_light();
 	_update_tonemap();
+	_update_tonemap_piecewise();
 	_update_ssr();
 	_update_ssao();
 	_update_ssil();
@@ -1997,6 +2224,7 @@ Environment::Environment() {
 	_update_ddgi();
 	_update_glow();
 	_update_fog();
+	_update_atmosphere();
 	_update_adjustment();
 	_update_volumetric_fog();
 	_update_bg_energy();

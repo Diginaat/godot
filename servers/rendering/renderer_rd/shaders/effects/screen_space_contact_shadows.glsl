@@ -13,9 +13,11 @@ layout(push_constant, std430) uniform Params {
 	ivec2 screen_size;
 	ivec2 light_offset;
 	vec4 light_coordinate;
+	vec4 clip_rect; // min x, min y, max x, max y in pixels; the screen for directional lights
 	float surface_thickness;
 	float blur;
 	float taa_frame_count;
+	float pad;
 }
 params;
 
@@ -115,10 +117,10 @@ void main() {
 		organise_groups_orthogonal(light, group_id, group_offset, thread_id, x_major_axis, group_start, group_end, group_delta, pixel_distance, pixel_pos);
 	}
 
-	bvec2 group_below_zero = lessThan(max(group_start, group_end), vec2(0.0));
-	bvec2 group_above_screen = greaterThan(min(group_start, group_end), params.screen_size);
+	bvec2 group_below_zero = lessThan(max(group_start, group_end), params.clip_rect.xy);
+	bvec2 group_above_screen = greaterThan(min(group_start, group_end), params.clip_rect.zw);
 
-	// Groups entirely offscreen can exit early
+	// Groups entirely offscreen, or outside a positional light's range, can exit early
 	if (any(group_below_zero) || any(group_above_screen)) {
 		return;
 	}

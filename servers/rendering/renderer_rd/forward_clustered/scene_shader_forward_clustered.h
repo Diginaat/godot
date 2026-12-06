@@ -146,6 +146,10 @@ public:
 				uint32_t ddgi_probe_capture : 1;
 				uint32_t multimesh_gpu_culling : 1;
 				uint32_t gpu_instances : 1; // Instance data from the GPU path (binding 47).
+				// A light in the frame has a size: compile the sized-light shading in
+				// (sphere irradiance, LTC sphere specular). Without it the light loop
+				// is the point-light code only (docs/rendering/PERFORMANCE.md).
+				uint32_t use_light_size : 1;
 			};
 		};
 

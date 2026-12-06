@@ -131,6 +131,11 @@ private:
 
 		ForwardID forward_id = -1;
 
+		// Contact shadow layer of a positional light, valid while
+		// contact_shadow_pass matches LightStorage::contact_shadow_pass.
+		uint32_t contact_shadow_layer = 0xFFFFFFFF;
+		uint64_t contact_shadow_pass = 0;
+
 		LightInstance() {}
 	};
 
@@ -156,7 +161,8 @@ private:
 		float specular_amount;
 		float shadow_opacity;
 
-		float pad[2];
+		uint32_t sscs_index; // contact shadow layer, 0xFFFFFFFF for none
+		float pad;
 		float atlas_rect[4]; // in omni, used for atlas uv, in spot, used for projector uv
 		float shadow_matrix[16];
 		float shadow_bias;
@@ -198,6 +204,9 @@ private:
 	uint32_t omni_light_count = 0;
 	uint32_t spot_light_count = 0;
 	uint32_t area_light_count = 0;
+	// A directional, omni or spot light in the last update_light_buffers() has a
+	// size, so the scene shader needs its sized-light code (docs/rendering).
+	bool sized_lights_used = false;
 	LightData *omni_lights = nullptr;
 	LightData *spot_lights = nullptr;
 	LightData *area_lights = nullptr;
@@ -689,6 +698,18 @@ public:
 		return li->light;
 	}
 
+	// Positional contact shadows: the renderer starts a pass for each scene
+	// render, then gives each light it ran the screen-space pass for its layer;
+	// update_light_buffers() writes it to the light data.
+	uint64_t contact_shadow_pass = 1;
+	void contact_shadows_begin() { contact_shadow_pass++; }
+	void light_instance_set_contact_shadow_layer(RID p_light_instance, uint32_t p_layer) {
+		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
+		ERR_FAIL_NULL(li);
+		li->contact_shadow_layer = p_layer;
+		li->contact_shadow_pass = contact_shadow_pass;
+	}
+
 	_FORCE_INLINE_ Transform3D light_instance_get_base_transform(RID p_light_instance) {
 		LightInstance *li = light_instance_owner.get_or_null(p_light_instance);
 		return li->transform;
@@ -861,6 +882,7 @@ public:
 	RID get_spot_light_buffer() { return spot_light_buffer; }
 	RID get_area_light_buffer() { return area_light_buffer; }
 	RID get_directional_light_buffer() { return directional_light_buffer; }
+	bool has_sized_lights() const { return sized_lights_used; }
 	uint32_t get_max_directional_lights() { return max_directional_lights; }
 	uint32_t get_directional_light_blend_splits(uint32_t p_directional_light_count) const {
 		uint32_t blend_splits = 0;

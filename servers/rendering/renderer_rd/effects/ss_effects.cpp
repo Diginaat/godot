@@ -1792,7 +1792,7 @@ void SSEffects::sscs_allocate_buffers(Ref<RenderSceneBuffersRD> p_render_buffers
 	}
 }
 
-void SSEffects::screen_space_contact_shadows(Ref<RenderSceneBuffersRD> p_render_buffers, SSCSRenderBuffers &p_sscs_buffers, const SSCSSettings &p_settings, const Projection *p_projections, Vector3 p_light_direction, uint32_t p_light_index, float p_blur, float p_taa_frame_count) {
+void SSEffects::screen_space_contact_shadows(Ref<RenderSceneBuffersRD> p_render_buffers, SSCSRenderBuffers &p_sscs_buffers, const SSCSSettings &p_settings, const Projection *p_projections, const Vector4 &p_light, float p_light_range, uint32_t p_light_index, float p_blur, float p_taa_frame_count) {
 	UniformSetCacheRD *uniform_set_cache = UniformSetCacheRD::get_singleton();
 	ERR_FAIL_NULL(uniform_set_cache);
 	MaterialStorage *material_storage = MaterialStorage::get_singleton();
@@ -1807,9 +1807,11 @@ void SSEffects::screen_space_contact_shadows(Ref<RenderSceneBuffersRD> p_render_
 	correction.set_depth_correction(true);
 
 	for (uint32_t v = 0; v < view_count; v++) {
-		// Calculate light coordinate in screen space
+		// Calculate light coordinate in screen space. p_light is in view space:
+		// the direction toward a directional light (w = 0) or the position of a
+		// positional light (w = 1).
 		Projection projection = correction * p_projections[v];
-		Vector4 projected_light = projection.xform(Vector4(p_light_direction.x, p_light_direction.y, p_light_direction.z, 0));
+		Vector4 projected_light = projection.xform(p_light);
 
 		const int wave_size = 64;
 		Vector4 light;
@@ -1847,6 +1849,48 @@ void SSEffects::screen_space_contact_shadows(Ref<RenderSceneBuffersRD> p_render_
 
 		Size2i bound_size = bound_end - bound_start;
 
+		// A positional light lights only pixels inside its range sphere: groups
+		// writing only outside the sphere's screen rectangle can skip their work.
+		// The rectangle bounds the projected corners of the sphere's box; with a
+		// corner at or behind the camera plane it is the whole screen.
+		Rect2 clip(0.0, 0.0, p_sscs_buffers.size.width, p_sscs_buffers.size.height);
+		if (p_light.w != 0.0f && p_light_range > 0.0f) {
+			Vector2 clip_min(1e20, 1e20);
+			Vector2 clip_max(-1e20, -1e20);
+			bool behind = false;
+			for (int corner = 0; corner < 8 && !behind; corner++) {
+				Vector4 p(p_light.x + ((corner & 1) ? p_light_range : -p_light_range),
+						p_light.y + ((corner & 2) ? p_light_range : -p_light_range),
+						p_light.z + ((corner & 4) ? p_light_range : -p_light_range), 1.0);
+				Vector4 c = projection.xform(p);
+				if (c.w <= 1e-4f) {
+					behind = true;
+					break;
+				}
+				Vector2 px((c.x / c.w * 0.5f + 0.5f) * p_sscs_buffers.size.width, (c.y / c.w * 0.5f + 0.5f) * p_sscs_buffers.size.height);
+				clip_min = clip_min.min(px);
+				clip_max = clip_max.max(px);
+			}
+			if (!behind) {
+				clip = Rect2(clip_min - Vector2(1.0, 1.0), clip_max - clip_min + Vector2(2.0, 2.0)).intersection(clip);
+				if (light.w != 0.0f) {
+					// Also shrink the dispatch. Group tile t starts its lines at
+					// t * wave_size from the light, shifted up to one wave along the
+					// line axis, and each line writes one wave toward the light, so
+					// a tile writes within two waves of its start.
+					const float margin = 2.0f * wave_size;
+					Vector2i clip_start(Math::floor((clip.position.x - margin - light.x) / wave_size), Math::floor((clip.position.y - margin - light.y) / wave_size));
+					Vector2i clip_end(Math::ceil((clip.get_end().x + margin - light.x) / wave_size) + 1, Math::ceil((clip.get_end().y + margin - light.y) / wave_size) + 1);
+					bound_start = bound_start.max(clip_start);
+					bound_end = bound_end.min(clip_end);
+					bound_size = (bound_end - bound_start).maxi(0);
+				}
+			}
+		}
+		if (bound_size.x == 0 || bound_size.y == 0) {
+			continue; // The light's range is off screen.
+		}
+
 		RD::ComputeListID compute_list = RD::get_singleton()->compute_list_begin();
 		RD::get_singleton()->compute_list_bind_compute_pipeline(compute_list, sscs.sscs_pipelines[p_settings.quality].get_rid());
 
@@ -1860,6 +1904,11 @@ void SSEffects::screen_space_contact_shadows(Ref<RenderSceneBuffersRD> p_render_
 		push_constant.light_coordinates[1] = light.y;
 		push_constant.light_coordinates[2] = light.z;
 		push_constant.light_coordinates[3] = light.w;
+		push_constant.clip_rect[0] = clip.position.x;
+		push_constant.clip_rect[1] = clip.position.y;
+		push_constant.clip_rect[2] = clip.position.x + clip.size.x;
+		push_constant.clip_rect[3] = clip.position.y + clip.size.y;
+		push_constant.pad = 0.0;
 		push_constant.light_offset[0] = bound_start.x * wave_size;
 		push_constant.light_offset[1] = bound_start.y * wave_size;
 

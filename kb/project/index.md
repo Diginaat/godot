@@ -1,5 +1,19 @@
 # Project
 
+* [Contact shadows for all lights](/project/contact-shadows-all-lights.md) - Godot's screen-space pass extended to up to 8 omni, spot and area lights, clipped to their range; 95-97 % of contact-shadowed pixels inside the shadow-map shadow; a full-screen positional pass costs what a directional one does (0.48 vs 0.45 ms at 3.7 MP)
+* [Area-light shadows vanish on coarse meshes](/project/area-light-paraboloid-shadows.md) - vertex-only paraboloid shadow map plus the default soft path drops shadows over large triangles; open
+* [Physically based atmosphere](/project/physical-atmosphere.md) - Hillaire 2020 on Forward+ (sky, reflections, per-channel aerial perspective) and Mobile (sky), sun tinted by transmittance; within 2.5 % of an independent reference by day, 9.8 % at twilight; +0.095 ms at 3.7 MP (RTX 3060)
+
+* [Piecewise tonemapper](/project/piecewise-tonemapper.md) - Hable 2017 piecewise power curve with toe and shoulder controls on all renderers; GPU vs reference within half-float readback, +0.002 ms; Forward+ tonemap push constant now at 128 bytes
+
+* [Specular occlusion table](/project/specular-occlusion-lut.md) - exact GGX-lobe visibility under the cone model in a 32^3 table on Forward+; GPU vs exact 0.0016 mean, closed forms 0.13-0.19; replaces the ambient-luminance heuristic, no measurable cost
+
+* [Auto exposure histogram metering](/project/auto-exposure-histogram-metering.md) - trimmed log2 average between percentiles, log2 adaptation with brighter and darker speeds, default metering; small bright spots ignored, frame-rate independent, 0.062 ms at 1.95 MP (RTX 3060)
+
+* [ACES Reference tonemapper](/project/aces-reference-tonemapper.md) - ACES 1.x RRT + Rec.709 100 nit dim ODT per pixel on Forward+, Mobile, Compatibility; GPU vs OpenColorIO within 6.6e-4, +15 us per megapixel (RTX 3060)
+
+* [Sized lights shaded with the LTC sphere integral and an energy split](/project/sized-light-ltc-sphere.md) - Snyder sphere diffuse, LTC sphere GGX with Jacobi axes, diffuse x (1 - E_spec); furnace max 1.880 to 0.9995, floor within 2.7% mean of brute force, point lights unchanged; 64 sized lights 4.20 ms vs 2.18 point (RTX 3060)
+
 * [Forward+ render lists filled on worker threads](/project/parallel-render-lists.md) - chunked fill and instance data on the WorkerThreadPool, ordered serial merge, validation mode; massive_100k render-list CPU 52.1 to 43.3 ms, same output
 
 * [Vulkan device lost with --gpu-profile on the GPU path](/project/gpu-profile-device-lost.md) - known issue in the instance bench case sequence; run GPU-path cases one per process

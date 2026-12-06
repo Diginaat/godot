@@ -37,6 +37,15 @@ class RendererCameraAttributes {
 private:
 	static RendererCameraAttributes *singleton;
 
+public:
+	struct AutoExposureMetering {
+		RSE::CameraAttributesAutoExposureMetering mode = RSE::CAMERA_ATTRIBUTES_AUTO_EXPOSURE_METERING_HISTOGRAM;
+		float low_percent = 10.0;
+		float high_percent = 90.0;
+		float darker_speed = 0.5;
+	};
+
+private:
 	struct CameraAttributes {
 		float exposure_multiplier = 1.0;
 		float exposure_normalization = 1.0;
@@ -48,6 +57,7 @@ private:
 		float auto_exposure_adjust_speed = 1.0;
 		float auto_exposure_scale = 1.0;
 		uint64_t auto_exposure_version = 0;
+		AutoExposureMetering auto_exposure_metering;
 
 		bool dof_blur_far_enabled = false;
 		float dof_blur_far_distance = 10;
@@ -105,6 +115,8 @@ public:
 	float camera_attributes_get_auto_exposure_adjust_speed(RID p_camera_attributes);
 	float camera_attributes_get_auto_exposure_scale(RID p_camera_attributes);
 	uint64_t camera_attributes_get_auto_exposure_version(RID p_camera_attributes);
+	void camera_attributes_set_auto_exposure_metering(RID p_camera_attributes, RSE::CameraAttributesAutoExposureMetering p_metering, float p_low_percent, float p_high_percent, float p_darker_speed);
+	AutoExposureMetering camera_attributes_get_auto_exposure_metering(RID p_camera_attributes);
 
 	_FORCE_INLINE_ bool camera_attributes_uses_auto_exposure(RID p_camera_attributes) {
 		CameraAttributes *cam_attributes = camera_attributes_owner.get_or_null(p_camera_attributes);
