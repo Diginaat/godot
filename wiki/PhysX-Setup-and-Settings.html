@@ -33,6 +33,7 @@
 <a href="PhysX-Ragdolls-and-Joints.html">PhysX Ragdolls and Joints</a>
 <a href="PhysX-Visual-Effects.html">PhysX Visual Effects</a>
 <a href="PhysX-Limitations-and-FAQ.html">PhysX Limitations and FAQ</a>
+<a href="PhysX-Class-Index.html">PhysX Class Index</a>
 <p>Editor</p>
 <a href="Editor-Features.html">Editor Features</a>
 <p>Help</p>
@@ -143,6 +144,64 @@ apply area wind only to <code>SoftBody3D</code>. PhysX also applies it to rigid 
 Put debris on its own collision layer, include that layer in the character's <code>collision_mask</code>, and leave it out of the character's
 <code>platform_floor_layers</code>. The character walks over and kicks the debris without riding it.</li>
 </ul>
+<h2>The PhysX singleton</h2>
+<p>Script access to the backend as a whole, useful for a game that adapts to the machine it runs on (choosing a fluid solver, or how much debris to spawn):</p>
+<pre><code class="language-gdscript">if PhysX.is_gpu_available():
+	print(&quot;GPU physics on &quot;, PhysX.get_gpu_device_name())
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Call</th>
+<th>What it gives you</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PhysX.is_gpu_available()</code></td>
+<td>Whether GPU dynamics is running</td>
+</tr>
+<tr>
+<td><code>PhysX.get_gpu_device_name()</code></td>
+<td>The GPU's name</td>
+</tr>
+<tr>
+<td><code>PhysX.space_get_step_stats(space)</code></td>
+<td>A dictionary of what the last physics step of a space cost and did, with times in microseconds by stage (force integration, area overrides and more), to find which stage of a slow step takes the time. Call it from <code>_physics_process()</code> and it reads the step before</td>
+</tr>
+<tr>
+<td><code>joint_set_slerp_drive(...)</code> and the other <code>joint_*</code> calls</td>
+<td>Active-ragdoll drives, see <a href="PhysX-Ragdolls-and-Joints.html">PhysX Ragdolls and Joints</a></td>
+</tr>
+</tbody>
+</table>
+<h2>Platforms</h2>
+<table>
+<thead>
+<tr>
+<th>Platform</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Windows x64</strong> (MSVC)</td>
+<td>Built and tested, CPU and GPU, with and without Blast and Flow</td>
+</tr>
+<tr>
+<td><strong>Linux x86-64</strong></td>
+<td>Built and tested, CPU and GPU. PhysX GPU on Linux is flagged unverified upstream</td>
+</tr>
+<tr>
+<td><strong>Android arm64</strong></td>
+<td>CPU only. See below</td>
+</tr>
+<tr>
+<td>macOS and web</td>
+<td>Not supported by the module yet</td>
+</tr>
+</tbody>
+</table>
 <h2>Shipping a game</h2>
 <p>Godot's official export templates do not contain this module. A game exports with a template <strong>built with the same options as
 the editor</strong> (<code>physx_gpu</code>, <code>blast_sdk</code>, <code>flow_sdk</code>).</p>
@@ -151,8 +210,37 @@ the editor</strong> (<code>physx_gpu</code>, <code>blast_sdk</code>, <code>flow_
 Editor &gt; Manage Export Templates &gt; Install from File.</li>
 <li>The editor copies the PhysX, Blast and Flow libraries next to the exported game (<code>native_runtime/include_physx_libraries</code>),
 together with the PhysX license notice. If one is missing, the export warns and says what the game loses.</li>
-<li><strong>Android (arm64, CPU only)</strong> is supported.</li>
+<li>The editor copies the libraries from the <strong>folder of the export template</strong> the preset uses, so a Windows editor exporting with a Linux template folder ships the Linux <code>.so</code> files.</li>
 </ul>
+<table>
+<thead>
+<tr>
+<th>Library</th>
+<th>If it is missing</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Blast: <code>NvBlast</code>, <code>NvBlastGlobals</code>, <code>NvBlastExtAuthoring</code>, <code>NvBlastExtShaders</code></td>
+<td>The game does not start (Blast is linked at load time)</td>
+</tr>
+<tr>
+<td><code>PhysXGpu_64.dll</code> (<code>libPhysXGpu_64.so</code>, about 350 MB)</td>
+<td>PhysX runs on the CPU. The game logs which file is missing</td>
+</tr>
+<tr>
+<td><code>nvflow.dll</code>, <code>nvflowext.dll</code> (<code>libnvflow*.so</code>)</td>
+<td>The Flow nodes stay inert</td>
+</tr>
+</tbody>
+</table>
+<p>Players only need an NVIDIA driver with its CUDA library (<code>nvcuda.dll</code> or <code>libcuda.so.1</code>), not the CUDA Toolkit.</p>
+<h3>Android (arm64, CPU only)</h3>
+<p>Android games use the CPU PhysX SDK, Blast and Flow, built with the NDK Godot's Android build uses. The build script has <code>--platform android</code>. Then point the export preset's
+<strong>Custom Template &gt; Debug / Release</strong> at the two built <code>.apk</code> files and enable <strong>Rendering &gt; Textures &gt; VRAM Compression &gt; Import ETC2 ASTC</strong>.</p>
+<p>Tested on an Android 15 emulator and a Fire HD 8 tablet (Mali-G52): rigid bodies, sleeping, joints, areas, ray casts, vehicles and tanks (Compatibility and Mobile renderers), the MPM fluid on
+the Mobile renderer, Blast fracture and <code>PhysXDestructible3D</code>, and Flow on the Mobile renderer. <strong>Not available on Android:</strong> GPU dynamics, the PBD fluid (CUDA) and the Alembic importer.
+Other CPU-path features are built in but untried there. MPM fluid at desktop particle counts is far too heavy for a low-end mobile GPU.</p>
 <h2>Building the module yourself</h2>
 <p>Most people do not need this. The setup script builds the PhysX SDK for you, see <a href="Getting-Started.html">Getting Started</a>. By hand:</p>
 <pre><code>python modules/godot_physx/misc/build_physx.py --gpu --blast --flow
@@ -183,6 +271,14 @@ together with the PhysX license notice. If one is missing, the export warns and 
 </tr>
 </tbody>
 </table>
+<h3>Build requirements</h3>
+<ul>
+<li>Everything a normal Godot Windows or Linux editor build needs, plus <strong>CMake</strong> and <strong>git</strong>.</li>
+<li><strong>CUDA Toolkit 12.8</strong> for a GPU build only (CUDA 13 works but needs driver R580 or newer and drops <code>sm_70</code>, so stay on 12.8).</li>
+<li><strong>Visual Studio 2026</strong> works without VS 2022 if you add the component &quot;MSVC v143 - VS 2022 C++ x64/x86 build tools&quot;.</li>
+<li>On <strong>Linux</strong>, also <strong>clang</strong> (the PhysX SDK builds with clang even when Godot uses GCC). Tested with clang 18 and 22. Build release SDKs on an older distro, because the <code>.so</code> files need the glibc of the machine that built them or newer.</li>
+<li>Win64 and Linux x86-64 are tested, and Linux copies the <code>.so</code> files next to the binary with an <code>$ORIGIN</code> rpath so they are found.</li>
+</ul>
 <h2>Determinism and multiplayer</h2>
 <ul>
 <li><strong>GPU dynamics is never deterministic.</strong> Do not use it for lockstep netcode or replays.</li>
@@ -193,7 +289,57 @@ together with the PhysX license notice. If one is missing, the export warns and 
 <p><strong>Project &gt; Tools &gt; Optimize Shaders...</strong> finds shaders in your project that do the same job and merges them. Every shader Godot
 compiles becomes render pipelines kept in memory, so duplicates cost time and memory. Imported projects can have hundreds (an Unreal
 import had 313 shaders where 192 did the same). Nothing looks different afterwards.</p>
-<p>See also <a href="PhysX-Limitations-and-FAQ.html">PhysX Limitations and FAQ</a>.</p>
+<p><code>PhysXShaderOptimizer</code> is the class behind that dialog. It has script methods (<code>find_groups()</code>, <code>find_materials()</code>, <code>merge_group()</code> and others), so you can run the same merge from a tool script.</p>
+<h2>Licenses</h2>
+<ul>
+<li>The module's own source is <strong>MIT</strong>, copyright Wild Ox Studios.</li>
+<li><strong>NVIDIA PhysX 5, Blast and Flow</strong> are BSD-3-Clause. The static PhysX libraries are compiled into the binary, so any binary you distribute must carry the PhysX notice (<code>PHYSX-LICENSE.md</code>). The editor ships <code>PHYSX-LICENSE.txt</code> next to exported games for you.</li>
+<li><strong>Alembic and Imath</strong> (hair importer, editor builds only) are BSD-3-Clause. Their notice (<code>ALEMBIC-LICENSE.md</code>) is copied next to the editor. Exported games need nothing extra.</li>
+</ul>
+<h2>Where things live in the source</h2>
+<table>
+<thead>
+<tr>
+<th>Folder</th>
+<th>Contents</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>godot_physx_server_3d.*</code></td>
+<td>The <code>PhysicsServer3D</code> implementation. Owns the PhysX foundation, CPU dispatcher and CUDA context</td>
+</tr>
+<tr>
+<td><code>objects/</code>, <code>shapes/</code>, <code>spaces/</code>, <code>joints/</code></td>
+<td>Bodies, areas, GPU fluid, GPU cloth and soft bodies. Collision shapes and mesh cooking. The scene wrapper and area overrides. All joint types</td>
+</tr>
+<tr>
+<td><code>cloth/</code></td>
+<td>The CPU cloth solver and <code>PhysXSkinnedCloth3D</code> with its compute-shader solver (no PhysX needed)</td>
+</tr>
+<tr>
+<td><code>nodes/</code>, <code>particles/</code></td>
+<td>The fluid, granular, cloth and chunk nodes, and the MPM compute solvers</td>
+</tr>
+<tr>
+<td><code>vehicle/</code>, <code>water/</code></td>
+<td>Vehicles and wheels. Water, buoyancy, boats, wakes and spray</td>
+</tr>
+<tr>
+<td><code>flow/</code>, <code>blast/</code></td>
+<td>NVIDIA Flow and Blast. Optional, gated on <code>flow_sdk=</code> and <code>blast_sdk=</code></td>
+</tr>
+<tr>
+<td><code>groom/</code>, <code>sky/</code></td>
+<td>Hair, and the sky atmosphere with clouds and aerial perspective</td>
+</tr>
+<tr>
+<td><code>editor/</code></td>
+<td>Gizmos, the Blast fracture dialog, cloth painting and other editor tools</td>
+</tr>
+</tbody>
+</table>
+<p>All classes are listed in <a href="PhysX-Class-Index.html">PhysX Class Index</a>. See also <a href="PhysX-Limitations-and-FAQ.html">PhysX Limitations and FAQ</a>.</p>
 </main></div><footer>Diginaat Engine is an independent community fork of Godot Engine. Not affiliated with or endorsed by the Godot Foundation or NVIDIA.
 "Godot" is a trademark of the Godot Foundation. "NVIDIA", "DLSS", "RTX" and "PhysX" are trademarks of NVIDIA Corporation, used only to describe compatibility.
 Code is MIT licensed; see <a href="https://github.com/Diginaat/godot/blob/godot-diginaat-main/THIRD_PARTY_LICENSES.md">third-party licenses</a>.</footer>

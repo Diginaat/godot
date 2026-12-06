@@ -3,7 +3,7 @@
 The PhysX module adds NVIDIA **PhysX 5** to the engine as a full 3D physics backend, with optional **CUDA GPU dynamics**. On top of normal physics it brings
 fluids, sand, smoke and fire, cloth, hair, destruction, vehicles, water, boats, active ragdolls and a set of camera and lighting effects.
 
-This section has **ten pages**. Start here for the big picture, then open the page for what you need.
+This section has **eleven pages**. Start here for the big picture, then open the page for what you need.
 
 ## PhysX module by Wild Ox Studios
 
@@ -32,6 +32,7 @@ This fork only vendors and adapts it. All the PhysX work is theirs.
 | [[PhysX Ragdolls and Joints]] | Active ragdolls with joint drives, joint notes |
 | [[PhysX Visual Effects]] | Lens dirt and flare, light shafts, sky and day/night, mirrors, `PXTGI3D` (experimental) |
 | [[PhysX Limitations and FAQ]] | Known limits, VR, which engine to pick, FAQ |
+| [[PhysX Class Index]] | Every class the module documents, with a one-line description and the page that explains it |
 
 ## Turn it on
 

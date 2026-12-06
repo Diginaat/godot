@@ -1,0 +1,422 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PhysX: Class Index · Diginaat Engine</title><meta name="description" content="Diginaat Engine: a community fork of Godot Engine with DDGI, a path tracer, DLSS, PhysX 5, GPU-driven rendering and weather.">
+<link rel="icon" type="image/png" href="../images/logo/favicon.png"><link rel="stylesheet" href="../style.css"></head><body>
+<header class="top"><a class="brand" href="../index.html"><img src="../images/logo/diginaat-engine-logo-white-transparent.png" alt="Diginaat Engine"></a>
+<input id="q" placeholder="Search the docs…" autocomplete="off"><div id="res"></div>
+<nav><a href="../wiki/Home.html">Docs</a><a href="../wiki/Getting-Started.html">Get started</a><a href="https://github.com/Diginaat/godot/releases">Download</a><a href="https://github.com/Diginaat/godot">GitHub</a></nav></header>
+<div class="warn"><b>Back up your project first.</b> Opening a project with this engine can break it, and it may not work in official Godot afterwards. <a href="../wiki/Getting-Started.html">Read more</a></div><div class="layout"><aside><a class="home" href="Home.html">Home</a>
+<p>Start</p>
+<a href="Getting-Started.html">Getting Started</a>
+<a href="What-Is-Different.html">What Is Different</a>
+<p>Rendering</p>
+<a href="Path-Tracing-and-DLSS.html">Path Tracing and DLSS</a>
+<a href="DDGI-Global-Illumination.html">DDGI Global Illumination</a>
+<a href="OSC-GI.html">OSC-GI <span class="tag">exp</span></a>
+<a href="Reflections.html">Reflections</a>
+<a href="Lighting-and-Materials.html">Lighting and Materials</a>
+<a href="Color-and-Tonemapping.html">Color and Tonemapping</a>
+<a href="Atmosphere-and-Sky.html">Atmosphere and Sky</a>
+<p>World and speed</p>
+<a href="Large-Worlds-and-GPU-Rendering.html">Large Worlds and GPU Rendering</a>
+<a href="Performance-Tuning.html">Performance Tuning</a>
+<a href="Level-Streaming.html">Level Streaming <span class="tag">exp</span></a>
+<a href="Weather-and-Wind.html">Weather and Wind</a>
+<p>PhysX module</p>
+<a href="PhysX-Physics.html">PhysX Physics</a>
+<a href="PhysX-Setup-and-Settings.html">PhysX Setup and Settings</a>
+<a href="PhysX-Fluids-and-Granular.html">PhysX Fluids and Granular</a>
+<a href="PhysX-Smoke-and-Fire.html">PhysX Smoke and Fire</a>
+<a href="PhysX-Cloth-and-Hair.html">PhysX Cloth and Hair</a>
+<a href="PhysX-Destruction-and-Debris.html">PhysX Destruction and Debris</a>
+<a href="PhysX-Vehicles.html">PhysX Vehicles</a>
+<a href="PhysX-Water-and-Boats.html">PhysX Water and Boats</a>
+<a href="PhysX-Ragdolls-and-Joints.html">PhysX Ragdolls and Joints</a>
+<a href="PhysX-Visual-Effects.html">PhysX Visual Effects</a>
+<a href="PhysX-Limitations-and-FAQ.html">PhysX Limitations and FAQ</a>
+<a class="on" href="PhysX-Class-Index.html">PhysX Class Index</a>
+<p>Editor</p>
+<a href="Editor-Features.html">Editor Features</a>
+<p>Help</p>
+<a href="Troubleshooting-and-FAQ.html">Troubleshooting and FAQ</a>
+<a href="Release-History.html">Release History</a>
+<a href="Maintainers-Guide.html">Maintainers Guide</a></aside><main><h1>PhysX: Class Index</h1>
+<p>Every class the PhysX module documents, with the one-line description from the module's own class reference, and the page that explains it. The same descriptions appear in the editor's built-in help (press F1 and search for the class name).</p>
+<p>The module documents <strong>39 classes</strong>.</p>
+<h2>Backend</h2>
+<table>
+<thead>
+<tr>
+<th>Class</th>
+<th>Inherits</th>
+<th>What it is</th>
+<th>Page</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PhysX</code></td>
+<td><code>Object</code></td>
+<td>Script access to the PhysX physics backend: GPU queries and active-ragdoll joint drives.</td>
+<td><a href="PhysX-Setup-and-Settings.html">PhysX Setup and Settings</a></td>
+</tr>
+<tr>
+<td><code>PhysXShaderOptimizer</code></td>
+<td><code>RefCounted</code></td>
+<td>Finds the shaders a project's materials use that could be one shader, and merges them (the editor's Project &gt; Tools &gt; Optimize Shaders), provided by the PhysX module.</td>
+<td><a href="PhysX-Setup-and-Settings.html">PhysX Setup and Settings</a></td>
+</tr>
+</tbody>
+</table>
+<h2>Fluids</h2>
+<table>
+<thead>
+<tr>
+<th>Class</th>
+<th>Inherits</th>
+<th>What it is</th>
+<th>Page</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PhysXGranular3D</code></td>
+<td><code>PhysXParticleFluid3D</code></td>
+<td>A GPU granular volume simulated by the PhysX physics backend -- sand, gravel or snow.</td>
+<td><a href="PhysX-Fluids-and-Granular.html">PhysX Fluids and Granular</a></td>
+</tr>
+<tr>
+<td><code>PhysXParticleFluid3D</code></td>
+<td><code>GeometryInstance3D</code></td>
+<td>A GPU position-based fluid simulated by the PhysX physics backend.</td>
+<td><a href="PhysX-Fluids-and-Granular.html">PhysX Fluids and Granular</a></td>
+</tr>
+</tbody>
+</table>
+<h2>Smoke and fire</h2>
+<table>
+<thead>
+<tr>
+<th>Class</th>
+<th>Inherits</th>
+<th>What it is</th>
+<th>Page</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PhysXFlow3D</code></td>
+<td><code>Node3D</code></td>
+<td>NVIDIA Flow smoke, fire and dust, provided by the PhysX module.</td>
+<td><a href="PhysX-Smoke-and-Fire.html">PhysX Smoke and Fire</a></td>
+</tr>
+<tr>
+<td><code>PhysXFlowEmitter3D</code></td>
+<td><code>Node3D</code></td>
+<td>A source of smoke, heat and fuel for a <code>PhysXFlow3D</code>, or a solid in it.</td>
+<td><a href="PhysX-Smoke-and-Fire.html">PhysX Smoke and Fire</a></td>
+</tr>
+<tr>
+<td><code>PhysXFlowPointEmitter3D</code></td>
+<td><code>Node3D</code></td>
+<td>A cloud of points that feed smoke, heat and fuel into a <code>PhysXFlow3D</code>.</td>
+<td><a href="PhysX-Smoke-and-Fire.html">PhysX Smoke and Fire</a></td>
+</tr>
+</tbody>
+</table>
+<h2>Cloth and hair</h2>
+<table>
+<thead>
+<tr>
+<th>Class</th>
+<th>Inherits</th>
+<th>What it is</th>
+<th>Page</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PhysXCloth3D</code></td>
+<td><code>GeometryInstance3D</code></td>
+<td>A simulated cloth patch, provided by the PhysX module.</td>
+<td><a href="PhysX-Cloth-and-Hair.html">PhysX Cloth and Hair</a></td>
+</tr>
+<tr>
+<td><code>PhysXGroom</code></td>
+<td><code>Resource</code></td>
+<td>Hair strands, drawn by a <code>PhysXGroom3D</code>.</td>
+<td><a href="PhysX-Cloth-and-Hair.html">PhysX Cloth and Hair</a></td>
+</tr>
+<tr>
+<td><code>PhysXGroom3D</code></td>
+<td><code>GeometryInstance3D</code></td>
+<td>Draws hair strands: a <code>PhysXGroom</code>.</td>
+<td><a href="PhysX-Cloth-and-Hair.html">PhysX Cloth and Hair</a></td>
+</tr>
+<tr>
+<td><code>PhysXSkinnedCloth3D</code></td>
+<td><code>Node3D</code></td>
+<td>Cloth on a region of a character's skinned mesh -- a robe, cape or skirt that moves with the animation and swings and drapes on its own.</td>
+<td><a href="PhysX-Cloth-and-Hair.html">PhysX Cloth and Hair</a></td>
+</tr>
+</tbody>
+</table>
+<h2>Destruction</h2>
+<table>
+<thead>
+<tr>
+<th>Class</th>
+<th>Inherits</th>
+<th>What it is</th>
+<th>Page</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PhysXBlastAsset</code></td>
+<td><code>Resource</code></td>
+<td>A fractured mesh, ready to drive a <code>PhysXDestructible3D</code>.</td>
+<td><a href="PhysX-Destruction-and-Debris.html">PhysX Destruction and Debris</a></td>
+</tr>
+<tr>
+<td><code>PhysXBlastAuthoring</code></td>
+<td><code>RefCounted</code></td>
+<td>Script-callable Blast fracture authoring: turns a <code>Mesh</code> into a <code>PhysXBlastAsset</code> at runtime or in headless tool scripts.</td>
+<td><a href="PhysX-Destruction-and-Debris.html">PhysX Destruction and Debris</a></td>
+</tr>
+<tr>
+<td><code>PhysXBlastFractureTask</code></td>
+<td><code>RefCounted</code></td>
+<td>A Blast fracture running in the background.</td>
+<td><a href="PhysX-Destruction-and-Debris.html">PhysX Destruction and Debris</a></td>
+</tr>
+<tr>
+<td><code>PhysXChunkEmitter3D</code></td>
+<td><code>GeometryInstance3D</code></td>
+<td>A general-purpose burst of small rigid-body chunks, provided by the PhysX module.</td>
+<td><a href="PhysX-Destruction-and-Debris.html">PhysX Destruction and Debris</a></td>
+</tr>
+<tr>
+<td><code>PhysXDestructible3D</code></td>
+<td><code>Node3D</code></td>
+<td>A mesh that fractures into real rigid-body debris at runtime, provided by the PhysX module's NvBlast integration.</td>
+<td><a href="PhysX-Destruction-and-Debris.html">PhysX Destruction and Debris</a></td>
+</tr>
+</tbody>
+</table>
+<h2>Vehicles</h2>
+<table>
+<thead>
+<tr>
+<th>Class</th>
+<th>Inherits</th>
+<th>What it is</th>
+<th>Page</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PhysXMotorcycle3D</code></td>
+<td><code>Node3D</code></td>
+<td>A PhysX-specific 2-wheel vehicle (motorcycle-style), powered by PxVehicle2 -- the same real per-wheel suspension/tire/drivetrain composition <code>PhysXVehicle3D</code> offers for 4 wheels, ported to a 2-wheel layout <code>PhysXVehicle3D</code> itself can't represent.</td>
+<td><a href="PhysX-Vehicles.html">PhysX Vehicles</a></td>
+</tr>
+<tr>
+<td><code>PhysXTank3D</code></td>
+<td><code>Node3D</code></td>
+<td>A PhysX-specific tracked (tank-style) vehicle, powered by PxVehicle2 -- the same real per-wheel suspension/tire/drivetrain composition <code>PhysXVehicle3D</code> and <code>PhysXMotorcycle3D</code> offer, driven entirely by skid-steer instead of a throttle+steer pair.</td>
+<td><a href="PhysX-Vehicles.html">PhysX Vehicles</a></td>
+</tr>
+<tr>
+<td><code>PhysXVehicle3D</code></td>
+<td><code>Node3D</code></td>
+<td>A PhysX-specific 4-wheel vehicle, powered by PxVehicle2 -- an alternative to the stock, backend-agnostic <code>VehicleBody3D</code>, not a replacement for it.</td>
+<td><a href="PhysX-Vehicles.html">PhysX Vehicles</a></td>
+</tr>
+<tr>
+<td><code>PhysXVehicleWheel3D</code></td>
+<td><code>Node3D</code></td>
+<td>One wheel of a <code>PhysXVehicle3D</code> or <code>PhysXMotorcycle3D</code>. Add exactly 4 as children of a <code>PhysXVehicle3D</code>, or 2 of a <code>PhysXMotorcycle3D</code>, the same way <code>VehicleWheel3D</code> children work on a <code>VehicleBody3D</code>.</td>
+<td><a href="PhysX-Vehicles.html">PhysX Vehicles</a></td>
+</tr>
+</tbody>
+</table>
+<h2>Water and boats</h2>
+<table>
+<thead>
+<tr>
+<th>Class</th>
+<th>Inherits</th>
+<th>What it is</th>
+<th>Page</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PhysXBoat3D</code></td>
+<td><code>Node3D</code></td>
+<td>Drives its parent <code>RigidBody3D</code> as a powered boat.</td>
+<td><a href="PhysX-Water-and-Boats.html">PhysX Water and Boats</a></td>
+</tr>
+<tr>
+<td><code>PhysXBuoyancy3D</code></td>
+<td><code>Node3D</code></td>
+<td>Floats its parent <code>RigidBody3D</code> on a <code>PhysXWaterSurface3D</code>.</td>
+<td><a href="PhysX-Water-and-Boats.html">PhysX Water and Boats</a></td>
+</tr>
+<tr>
+<td><code>PhysXWaterSpray3D</code></td>
+<td><code>Node3D</code></td>
+<td>Drives <code>GPUParticles3D</code> spray from a hull moving through a <code>PhysXWaterSurface3D</code>.</td>
+<td><a href="PhysX-Water-and-Boats.html">PhysX Water and Boats</a></td>
+</tr>
+<tr>
+<td><code>PhysXWaterSurface3D</code></td>
+<td><code>Node3D</code></td>
+<td>A real animated water surface: a GPU FFT ocean spectrum layer plus a local ripple layer that bodies can disturb, rendered as a displaced mesh.</td>
+<td><a href="PhysX-Water-and-Boats.html">PhysX Water and Boats</a></td>
+</tr>
+<tr>
+<td><code>PhysXWaterWake3D</code></td>
+<td><code>Node3D</code></td>
+<td>The wake and foam a <code>RigidBody3D</code> leaves on a <code>PhysXWaterSurface3D</code> as it moves.</td>
+<td><a href="PhysX-Water-and-Boats.html">PhysX Water and Boats</a></td>
+</tr>
+</tbody>
+</table>
+<h2>Camera, sky and lighting</h2>
+<table>
+<thead>
+<tr>
+<th>Class</th>
+<th>Inherits</th>
+<th>What it is</th>
+<th>Page</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PXTGI3D</code></td>
+<td><code>Node3D</code></td>
+<td>Real-time global illumination traced against the physics shapes (PXTGI), provided by the PhysX module.</td>
+<td><a href="PhysX-Visual-Effects.html">PhysX Visual Effects</a></td>
+</tr>
+<tr>
+<td><code>PXTGIEmissionMeter</code></td>
+<td><code>RefCounted</code></td>
+<td>Measures how brightly materials glow and what share of light they reflect, for <code>PXTGI3D</code>'s <code>pxtgi_emission</code> and <code>pxtgi_albedo</code> tags.</td>
+<td><a href="PhysX-Visual-Effects.html">PhysX Visual Effects</a></td>
+</tr>
+<tr>
+<td><code>PhysXLensDirt3D</code></td>
+<td><code>Node3D</code></td>
+<td>Lens dirt lit by the frame's bright light, provided by the PhysX module.</td>
+<td><a href="PhysX-Visual-Effects.html">PhysX Visual Effects</a></td>
+</tr>
+<tr>
+<td><code>PhysXLensFlare3D</code></td>
+<td><code>Node3D</code></td>
+<td>A camera lens flare from the frame's bright light, provided by the PhysX module.</td>
+<td><a href="PhysX-Visual-Effects.html">PhysX Visual Effects</a></td>
+</tr>
+<tr>
+<td><code>PhysXLensFlareSettings</code></td>
+<td><code>Resource</code></td>
+<td>How a <code>PhysXLensFlare3D</code> looks, provided by the PhysX module.</td>
+<td><a href="PhysX-Visual-Effects.html">PhysX Visual Effects</a></td>
+</tr>
+<tr>
+<td><code>PhysXLightShafts3D</code></td>
+<td><code>Node3D</code></td>
+<td>Screen-space light shafts (god rays) from a <code>DirectionalLight3D</code>, provided by the PhysX module.</td>
+<td><a href="PhysX-Visual-Effects.html">PhysX Visual Effects</a></td>
+</tr>
+<tr>
+<td><code>PhysXMirror3D</code></td>
+<td><code>Node3D</code></td>
+<td>A flat mirror drawn by a scene capture, provided by the PhysX module.</td>
+<td><a href="PhysX-Visual-Effects.html">PhysX Visual Effects</a></td>
+</tr>
+<tr>
+<td><code>PhysXSkyAtmosphere3D</code></td>
+<td><code>Node3D</code></td>
+<td>A physically based sky with a day and night cycle, a moon, stars and a cheap cloud layer.</td>
+<td><a href="PhysX-Visual-Effects.html">PhysX Visual Effects</a></td>
+</tr>
+</tbody>
+</table>
+<h2>Rendering helper for Flow</h2>
+<table>
+<thead>
+<tr>
+<th>Class</th>
+<th>Inherits</th>
+<th>What it is</th>
+<th>Page</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PhysXFlowRenderEffect</code></td>
+<td><code>CompositorEffect</code></td>
+<td>Draws every <code>PhysXFlow3D</code> into the frame.</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<h2>Internal test helpers</h2>
+<table>
+<thead>
+<tr>
+<th>Class</th>
+<th>Inherits</th>
+<th>What it is</th>
+<th>Page</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GodotPhysXBlastProbe</code></td>
+<td><code>RefCounted</code></td>
+<td>Internal test bridge for NVIDIA Blast runtime fracture.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>GodotPhysXMotorcycleProbe</code></td>
+<td><code>RefCounted</code></td>
+<td>Internal test bridge for a PhysX two-wheel vehicle.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>GodotPhysXTankProbe</code></td>
+<td><code>RefCounted</code></td>
+<td>Internal test bridge for a PhysX tracked vehicle.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>GodotPhysXVehicleProbe</code></td>
+<td><code>RefCounted</code></td>
+<td>Internal test bridge for a PhysX four-wheel vehicle.</td>
+<td></td>
+</tr>
+<tr>
+<td><code>WaterRippleProbe</code></td>
+<td><code>RefCounted</code></td>
+<td>Internal test bridge for the GPU water solver.</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>The <strong>internal test helpers</strong> are bridges the module's own regression tests use. You do not need them in a game.</p>
+</main></div><footer>Diginaat Engine is an independent community fork of Godot Engine. Not affiliated with or endorsed by the Godot Foundation or NVIDIA.
+"Godot" is a trademark of the Godot Foundation. "NVIDIA", "DLSS", "RTX" and "PhysX" are trademarks of NVIDIA Corporation, used only to describe compatibility.
+Code is MIT licensed; see <a href="https://github.com/Diginaat/godot/blob/godot-diginaat-main/THIRD_PARTY_LICENSES.md">third-party licenses</a>.</footer>
+<script>const ROOT="../";
+const idx=[];fetch(ROOT+'search.json').then(r=>r.json()).then(d=>{idx.push(...d)});
+const q=document.getElementById('q'),res=document.getElementById('res');
+q.addEventListener('input',()=>{const s=q.value.trim().toLowerCase();if(s.length<2){res.style.display='none';return}
+const hits=idx.map(p=>({p,i:p.text.toLowerCase().indexOf(s),t:p.title.toLowerCase().includes(s)})).filter(x=>x.i>=0||x.t)
+.sort((a,b)=>b.t-a.t).slice(0,8);
+res.innerHTML=hits.map(h=>`<a href="${ROOT}wiki/${h.p.url}"><b>${h.p.title}</b><small>${h.i>=0?'…'+h.p.text.slice(Math.max(0,h.i-40),h.i+90).replace(/</g,'&lt;')+'…':''}</small></a>`).join('')||'<a>No results</a>';
+res.style.display='block'});
+document.addEventListener('click',e=>{if(!res.contains(e.target)&&e.target!==q)res.style.display='none'});
+</script></body></html>

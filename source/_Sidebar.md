@@ -31,6 +31,7 @@
 - [[PhysX Ragdolls and Joints]]
 - [[PhysX Visual Effects]]
 - [[PhysX Limitations and FAQ]]
+- [[PhysX Class Index]]
 
 **Editor**
 - [[Editor Features]]

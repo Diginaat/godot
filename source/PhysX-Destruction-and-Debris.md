@@ -19,6 +19,13 @@ Real **runtime mesh fracture**, powered by NVIDIA Blast (needs the `blast_sdk` b
 
 The same pipeline works from script as `PhysXBlastAuthoring.fracture_mesh()`.
 
+### Materials and assets
+
+- Each piece keeps the source mesh's UVs and normals through the cuts, and has tangents for normal maps. Every piece draws its own surface's material (the dialog uses the `MeshInstance3D`'s surface override materials where it has them).
+- `material_override` replaces all materials. **`interior_material`** gives the cut faces their own look: rock inside a painted wall, splinters inside a plank. Cut-face UVs are 1 UV per unit, so `uv1_scale` sets the tiling.
+- The result is stored in a **`PhysXBlastAsset`** resource. It also stores each piece's collision hull, so a break does not cook hulls on the main thread. An older asset shows a warning and has a **Cook Hulls** button in the Inspector. An asset saved before UVs were kept still works, flat-shaded: fracture the mesh again.
+- **Fracturing runs in the background.** The dialog shows which of its six stages it is on, with a **Stop** button. From script use `PhysXBlastAuthoring.fracture_mesh_async()`, which returns a **`PhysXBlastFractureTask`**. A detailed mesh takes seconds, mostly cleaning the mesh up first (Godot's `SphereMesh` and `TorusMesh` repeat vertices along their UV seams).
+
 ### How it behaves
 
 - While intact, it renders and collides as the whole mesh.

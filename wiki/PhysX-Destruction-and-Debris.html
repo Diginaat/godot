@@ -33,6 +33,7 @@
 <a href="PhysX-Ragdolls-and-Joints.html">PhysX Ragdolls and Joints</a>
 <a href="PhysX-Visual-Effects.html">PhysX Visual Effects</a>
 <a href="PhysX-Limitations-and-FAQ.html">PhysX Limitations and FAQ</a>
+<a href="PhysX-Class-Index.html">PhysX Class Index</a>
 <p>Editor</p>
 <a href="Editor-Features.html">Editor Features</a>
 <p>Help</p>
@@ -71,6 +72,13 @@
 </tbody>
 </table>
 <p>The same pipeline works from script as <code>PhysXBlastAuthoring.fracture_mesh()</code>.</p>
+<h3>Materials and assets</h3>
+<ul>
+<li>Each piece keeps the source mesh's UVs and normals through the cuts, and has tangents for normal maps. Every piece draws its own surface's material (the dialog uses the <code>MeshInstance3D</code>'s surface override materials where it has them).</li>
+<li><code>material_override</code> replaces all materials. <strong><code>interior_material</code></strong> gives the cut faces their own look: rock inside a painted wall, splinters inside a plank. Cut-face UVs are 1 UV per unit, so <code>uv1_scale</code> sets the tiling.</li>
+<li>The result is stored in a <strong><code>PhysXBlastAsset</code></strong> resource. It also stores each piece's collision hull, so a break does not cook hulls on the main thread. An older asset shows a warning and has a <strong>Cook Hulls</strong> button in the Inspector. An asset saved before UVs were kept still works, flat-shaded: fracture the mesh again.</li>
+<li><strong>Fracturing runs in the background.</strong> The dialog shows which of its six stages it is on, with a <strong>Stop</strong> button. From script use <code>PhysXBlastAuthoring.fracture_mesh_async()</code>, which returns a <strong><code>PhysXBlastFractureTask</code></strong>. A detailed mesh takes seconds, mostly cleaning the mesh up first (Godot's <code>SphereMesh</code> and <code>TorusMesh</code> repeat vertices along their UV seams).</li>
+</ul>
 <h3>How it behaves</h3>
 <ul>
 <li>While intact, it renders and collides as the whole mesh.</li>

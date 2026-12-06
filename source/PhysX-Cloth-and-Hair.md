@@ -36,6 +36,17 @@ A robe, cape or skirt that follows the animation and also swings and drapes on i
 collider (the bones do not have to simulate). Without it, capsules are placed automatically between hips, spine, legs and arms. Add your own
 with `set_body_capsules()` (a held shield, say). Collisions are swept across substeps so fast limbs do not pass through. Self-collision is opt-in.
 
+### Drawing and running it
+
+- It runs on **compute shaders** (no CUDA, any GPU the renderer supports), **only in a running game**, and after the animation each frame (`process_priority` 100).
+- By default the cloth is drawn with a built-in material that takes the source material's albedo texture, albedo color and roughness.
+- To draw it your own way (your character shader, normal maps, vertex colors), set **`render_material`** to a `ShaderMaterial` whose shader places the vertices from the simulation. `CUSTOM0.x` is the vertex's particle, and the cloth sets `cloth_positions`,
+  `cloth_normals`, `texture_width` and `normal_sign` on it. The class reference has a `vertex()` to start from. UV, UV2, COLOR, TANGENT and CUSTOM1 to 3 come along.
+- Each build draws with its own copy of the material, so one material can be shared by several garments.
+- A build (on entering the tree, `rebuild()`, or a new `mesh_instance_path`) prepares the garment on the CPU. The demo's 2,048-particle skirt takes about 9 ms. Shaders compile once per run.
+- A script that draws the garment itself can use `get_render_instance()` and `get_vertex_particles()`.
+- `animation_drive` pulls the cloth back toward its authored shape (useful for long robes).
+
 ## Soft bodies: the stock SoftBody3D
 
 The stock `SoftBody3D` works on this backend with no extra node. Its gizmo for pinning vertices and its inspector all apply.

@@ -33,6 +33,7 @@
 <a href="PhysX-Ragdolls-and-Joints.html">PhysX Ragdolls and Joints</a>
 <a href="PhysX-Visual-Effects.html">PhysX Visual Effects</a>
 <a href="PhysX-Limitations-and-FAQ.html">PhysX Limitations and FAQ</a>
+<a href="PhysX-Class-Index.html">PhysX Class Index</a>
 <p>Editor</p>
 <a href="Editor-Features.html">Editor Features</a>
 <p>Help</p>
@@ -134,6 +135,21 @@ It installs itself. With no <code>Compositor</code> in the world it adds one, an
 <p>Turn on <code>light_scattering</code> and nearby <code>OmniLight3D</code> and <code>SpotLight3D</code> glow in the gas, each with its own color, range and cone. With
 <code>scattering_receive_shadows</code>, pillars in front of a lamp cut dark shafts through fog. About 0.7 ms at 1080p for one shadowed light over a
 screen of ground fog. A light's <code>light_volumetric_fog_energy</code> scales its glow, and 0 keeps it out of the gas.</p>
+<h3>Directional light scattering</h3>
+<p>With <code>scattering_directional</code>, a <code>DirectionalLight3D</code> scatters in the gas too. With <code>scattering_anisotropy</code> above 0, dust and smoke between the camera and the sun glow, brightest at their thin edges
+(about 0.9 ms over a big dust column at quarter resolution). Scene shadows do not reach the gas yet, and neither do GI or area lights.</p>
+<h2>Tips from the module docs</h2>
+<ul>
+<li><strong><code>max_blocks</code> is a GPU memory budget.</strong> Flow reserves it all when the grid starts (about 0.45 MB per block, so the default 1024 is about 0.5 GB). A small plume uses a few hundred. <code>get_stats()</code> reports <code>active_blocks</code>, and gas that needs more is cut off with a warning.</li>
+<li><strong>Nozzle-like emitters need a high <code>couple_rate</code></strong> (about 100 to 250). The default 2 only nudges the gas toward the emitter's velocity. A low rate (0.1 to 0.3) on a wide emitter lets gas drift and streak.</li>
+<li><strong>An emitter's volume sets its cost, not its shape.</strong> A thin box over the floor for ground fog is cheap. A sphere wide enough to cover the same floor keeps about three times the blocks.</li>
+<li><strong><code>allocate</code> off:</strong> the emitter keeps no blocks of its own and only acts where gas already is. A wide box with only a <code>velocity</code> is a free wind over the whole scene (the demo uses one to carry a flamethrower's fire around a shield).</li>
+<li><strong>Terrain is not a solid for the gas.</strong> Use <code>floor_enabled</code> to keep gas above <code>floor_height</code>. Cold gas (<code>temperature</code> below 0, with <code>buoyancy</code>) slumps and spreads along a floor like dry-ice fog.</li>
+<li><strong>Solids stir the gas</strong> with their own velocity, spin included, so a rotor, a door or a walker on a turntable moves it. A body's collision shapes must be its <strong>direct children</strong>.</li>
+<li><strong>Fire rises fast</strong> because burning fuel adds a lot of heat. Lower <code>buoyancy</code> for flamethrowers. A negative <code>divergence</code> keeps a jet tight.</li>
+<li><strong>A grid cannot draw a crisp blowtorch or rocket cone.</strong> Pair Flow with an opaque glowing mesh for the sharp core.</li>
+<li>Shaders compile the first time each is used and are kept in Godot's shader cache. The editor's flows pause while the project runs from the editor.</li>
+</ul>
 <h2>Limits</h2>
 <ul>
 <li>Solids for the gas: only box, sphere, capsule and cylinder shapes.</li>

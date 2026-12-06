@@ -33,6 +33,7 @@
 <a href="PhysX-Ragdolls-and-Joints.html">PhysX Ragdolls and Joints</a>
 <a href="PhysX-Visual-Effects.html">PhysX Visual Effects</a>
 <a class="on" href="PhysX-Limitations-and-FAQ.html">PhysX Limitations and FAQ</a>
+<a href="PhysX-Class-Index.html">PhysX Class Index</a>
 <p>Editor</p>
 <a href="Editor-Features.html">Editor Features</a>
 <p>Help</p>
@@ -93,6 +94,8 @@ ordinary floor), but two bouncy bodies bounce less than the sum.</li>
 <li><strong>Vehicles:</strong> <code>Area3D</code> does not detect them yet.</li>
 <li><strong>Not yet implemented:</strong> articulations (<code>PxArticulation</code>), per-actor solver iteration counts, PhysX collision groups, joint softness, bias and restitution.</li>
 </ul>
+<h2>Internal classes</h2>
+<p>The module also registers a few <strong>test helpers</strong> (<code>GodotPhysXVehicleProbe</code>, <code>GodotPhysXMotorcycleProbe</code>, <code>GodotPhysXTankProbe</code>, <code>GodotPhysXBlastProbe</code> and <code>WaterRippleProbe</code>). They are bridges for its regression tests. You do not need them in a game. See <a href="PhysX-Class-Index.html">PhysX Class Index</a>.</p>
 <h2>VR and XR</h2>
 <p>These are computed once with the combined camera, so they are <strong>wrong in a headset</strong>: <code>PXTGI3D</code> and Screen Space hair (use Mesh hair in VR). The light shafts, lens effects, Flow gas
 and screen-space fluid are drawn correctly per eye.</p>

@@ -77,6 +77,7 @@ Light that reaches off-screen surfaces is kept in a radiance cache, which gives 
   a body count as their bounding box.
 - **Materials:** it reads a `StandardMaterial3D`'s albedo color but not its texture colors, and cannot read a `ShaderMaterial`. Give those a `pxtgi_albedo` and `pxtgi_emission`
   Color in their metadata. The **Measure Materials** button on the node finds the ones it cannot read, measures them by drawing them, and writes the tags (undoable).
+- **`PXTGIEmissionMeter`** is the class that does the measuring. It draws each material with no light to read its true glow, then under an even white light to read how much light it reflects. A glow that changes over time is tagged with its mean. A material inside an imported file cannot be tagged (it would be lost on reimport), so make it unique or save it to a file first. Measure again after changing a material's textures or glow.
 - **Reflections:** surfaces at or below `reflection_roughness_cutoff` (0.5) reflect the traced light. Give a character's skinned mesh `pxtgi_traced = true` to see it in
   mirrors and glossy floors.
 - **Reflection probes** override PXTGI inside their box, as they do SDFGI.

@@ -33,6 +33,7 @@
 <a href="PhysX-Ragdolls-and-Joints.html">PhysX Ragdolls and Joints</a>
 <a href="PhysX-Visual-Effects.html">PhysX Visual Effects</a>
 <a href="PhysX-Limitations-and-FAQ.html">PhysX Limitations and FAQ</a>
+<a href="PhysX-Class-Index.html">PhysX Class Index</a>
 <p>Editor</p>
 <a href="Editor-Features.html">Editor Features</a>
 <p>Help</p>
@@ -90,6 +91,17 @@ Or use vertex colors (<code>use_vertex_color</code>), or let <code>pin_height</c
 <p><strong>Collision with the body.</strong> Run <strong>Skeleton3D &gt; Create Physical Skeleton</strong>, and every capsule, sphere or box on the <code>PhysicalBone3D</code>s becomes a
 collider (the bones do not have to simulate). Without it, capsules are placed automatically between hips, spine, legs and arms. Add your own
 with <code>set_body_capsules()</code> (a held shield, say). Collisions are swept across substeps so fast limbs do not pass through. Self-collision is opt-in.</p>
+<h3>Drawing and running it</h3>
+<ul>
+<li>It runs on <strong>compute shaders</strong> (no CUDA, any GPU the renderer supports), <strong>only in a running game</strong>, and after the animation each frame (<code>process_priority</code> 100).</li>
+<li>By default the cloth is drawn with a built-in material that takes the source material's albedo texture, albedo color and roughness.</li>
+<li>To draw it your own way (your character shader, normal maps, vertex colors), set <strong><code>render_material</code></strong> to a <code>ShaderMaterial</code> whose shader places the vertices from the simulation. <code>CUSTOM0.x</code> is the vertex's particle, and the cloth sets <code>cloth_positions</code>,
+<code>cloth_normals</code>, <code>texture_width</code> and <code>normal_sign</code> on it. The class reference has a <code>vertex()</code> to start from. UV, UV2, COLOR, TANGENT and CUSTOM1 to 3 come along.</li>
+<li>Each build draws with its own copy of the material, so one material can be shared by several garments.</li>
+<li>A build (on entering the tree, <code>rebuild()</code>, or a new <code>mesh_instance_path</code>) prepares the garment on the CPU. The demo's 2,048-particle skirt takes about 9 ms. Shaders compile once per run.</li>
+<li>A script that draws the garment itself can use <code>get_render_instance()</code> and <code>get_vertex_particles()</code>.</li>
+<li><code>animation_drive</code> pulls the cloth back toward its authored shape (useful for long robes).</li>
+</ul>
 <h2>Soft bodies: the stock SoftBody3D</h2>
 <p>The stock <code>SoftBody3D</code> works on this backend with no extra node. Its gizmo for pinning vertices and its inspector all apply.</p>
 <table>

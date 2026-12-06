@@ -61,6 +61,23 @@ Turn on `light_scattering` and nearby `OmniLight3D` and `SpotLight3D` glow in th
 `scattering_receive_shadows`, pillars in front of a lamp cut dark shafts through fog. About 0.7 ms at 1080p for one shadowed light over a
 screen of ground fog. A light's `light_volumetric_fog_energy` scales its glow, and 0 keeps it out of the gas.
 
+### Directional light scattering
+
+With `scattering_directional`, a `DirectionalLight3D` scatters in the gas too. With `scattering_anisotropy` above 0, dust and smoke between the camera and the sun glow, brightest at their thin edges
+(about 0.9 ms over a big dust column at quarter resolution). Scene shadows do not reach the gas yet, and neither do GI or area lights.
+
+## Tips from the module docs
+
+- **`max_blocks` is a GPU memory budget.** Flow reserves it all when the grid starts (about 0.45 MB per block, so the default 1024 is about 0.5 GB). A small plume uses a few hundred. `get_stats()` reports `active_blocks`, and gas that needs more is cut off with a warning.
+- **Nozzle-like emitters need a high `couple_rate`** (about 100 to 250). The default 2 only nudges the gas toward the emitter's velocity. A low rate (0.1 to 0.3) on a wide emitter lets gas drift and streak.
+- **An emitter's volume sets its cost, not its shape.** A thin box over the floor for ground fog is cheap. A sphere wide enough to cover the same floor keeps about three times the blocks.
+- **`allocate` off:** the emitter keeps no blocks of its own and only acts where gas already is. A wide box with only a `velocity` is a free wind over the whole scene (the demo uses one to carry a flamethrower's fire around a shield).
+- **Terrain is not a solid for the gas.** Use `floor_enabled` to keep gas above `floor_height`. Cold gas (`temperature` below 0, with `buoyancy`) slumps and spreads along a floor like dry-ice fog.
+- **Solids stir the gas** with their own velocity, spin included, so a rotor, a door or a walker on a turntable moves it. A body's collision shapes must be its **direct children**.
+- **Fire rises fast** because burning fuel adds a lot of heat. Lower `buoyancy` for flamethrowers. A negative `divergence` keeps a jet tight.
+- **A grid cannot draw a crisp blowtorch or rocket cone.** Pair Flow with an opaque glowing mesh for the sharp core.
+- Shaders compile the first time each is used and are kept in Godot's shader cache. The editor's flows pause while the project runs from the editor.
+
 ## Limits
 
 - Solids for the gas: only box, sphere, capsule and cylinder shapes.

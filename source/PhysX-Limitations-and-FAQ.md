@@ -33,6 +33,10 @@
 - **Vehicles:** `Area3D` does not detect them yet.
 - **Not yet implemented:** articulations (`PxArticulation`), per-actor solver iteration counts, PhysX collision groups, joint softness, bias and restitution.
 
+## Internal classes
+
+The module also registers a few **test helpers** (`GodotPhysXVehicleProbe`, `GodotPhysXMotorcycleProbe`, `GodotPhysXTankProbe`, `GodotPhysXBlastProbe` and `WaterRippleProbe`). They are bridges for its regression tests. You do not need them in a game. See [[PhysX Class Index]].
+
 ## VR and XR
 
 These are computed once with the combined camera, so they are **wrong in a headset**: `PXTGI3D` and Screen Space hair (use Mesh hair in VR). The light shafts, lens effects, Flow gas
