@@ -169,3 +169,49 @@ The complete list of every component and license is in the [third-party licenses
 | `editor/` | Gizmos, the Blast fracture dialog, cloth painting and other editor tools |
 
 All classes are listed in [[PhysX Class Index]]. See also [[PhysX Limitations and FAQ]].
+
+<!-- physx-reference:start -->
+
+## Full reference
+
+Every property, method, signal and constant of the classes on this page, condensed from the PhysX module's own class reference (press F1 in the editor and search a class name for the complete text). The module and its class reference are by Wild Ox Studios (MIT license). Defaults are shown as the editor shows them.
+
+### `PhysX`
+
+Inherits `Object`. Script access to the PhysX physics backend: GPU queries and active-ragdoll joint drives.
+
+Static queries about the PhysX backend as a whole, for a game that adapts to the machine it runs on, e.g. choosing `PhysXParticleFluid3D`'s solver or how much debris to spawn: It also carries the joint drives Godot's joint API has no room for, the ones an active ragdoll needs: a SLERP drive, acceleration drives, spring force limits and a drive target set in one call. They take a joint's `RID` (`Joint3D.get_rid`, or `physical_bone_get_joint` for a `PhysicalBone3D`) and work on pin, hinge, cone twist and Generic6DOF joints. Like other physics server calls they may be made at any time, also with `ProjectSettings.physics/3d/run_on_separate_thread` on; a getter then waits for the physics thread.
+
+| Method | What it does |
+| --- | --- |
+| `static get_gpu_device_name() -> String` | Returns the name of the CUDA device GPU dynamics runs on (for example `"NVIDIA GeForce RTX 5070"`), or an empty string when `is_gpu_available` is `false`. |
+| `static is_gpu_available() -> bool` | Returns `true` when PhysX is the active physics engine and is running GPU dynamics on a CUDA device. It is `false` in a build without GPU support, on a machine without a usable NVIDIA GPU or without `PhysXGpu` shipped next to the... |
+| `static joint_get_angular_spring_torque_limit(joint: RID, axis: int) -> float` | Returns the torque limit of the Generic6DOF joint's angular spring about `axis` (see `joint_set_angular_spring_torque_limit`). |
+| `static joint_get_drive_target(joint: RID) -> Transform3D` | Returns the pose the joint's drives pull toward (see `joint_set_drive_target`); until one is set, the pose a Generic6DOF joint's spring equilibrium points make. |
+| `static joint_get_linear_spring_force_limit(joint: RID, axis: int) -> float` | Returns the force limit of the Generic6DOF joint's linear spring along `axis` (see `joint_set_linear_spring_force_limit`). |
+| `static joint_is_drive_acceleration(joint: RID) -> bool` | Returns `true` if the joint's drives are acceleration drives (see `joint_set_drive_acceleration`). |
+| `static joint_is_slerp_drive_enabled(joint: RID) -> bool` | Returns `true` if the joint's SLERP drive is on (see `joint_set_slerp_drive`). |
+| `static joint_set_angular_spring_torque_limit(joint: RID, axis: int, limit: float) -> void` | Sets the most torque (N m) the Generic6DOF joint's angular spring about `axis` may apply, so a stiff spring can't snap a bone around. `INF` (the default) or a negative value is no limit. |
+| `static joint_set_drive_acceleration(joint: RID, enabled: bool) -> void` | If `true`, the joint's spring stiffness and damping (the 6DOF springs and the SLERP drive) are accelerations rather than forces: the same gains turn a light and a heavy body alike, so one set suits every bone of a ragdoll. |
+| `static joint_set_drive_target(joint: RID, target: Transform3D, delta: float = 0.0) -> void` | Sets the pose the joint's drives pull toward: body B's joint frame relative to body A's (identity is the pose the joint was made in). |
+| `static joint_set_drive_target_from_poses(joint: RID, pose_a: Transform3D, pose_b: Transform3D, delta: float = 0.0) -> void` | Sets the drive target (see `joint_set_drive_target`, also for `delta`) that puts body A at global transform `pose_a` and body B at `pose_b`, without needing the joint's frames. |
+| `static joint_set_linear_spring_force_limit(joint: RID, axis: int, limit: float) -> void` | Sets the most force (N) the Generic6DOF joint's linear spring along `axis` may apply. `INF` (the default) or a negative value is no limit. A linear motor on the same axis uses its own force limit. |
+| `static joint_set_slerp_drive(joint: RID, enabled: bool, stiffness: float = 0.0, damping: float = 0.0, torque_limit: float = -1.0) -> void` | Turns the joint's SLERP drive on or off: one spring that turns body B toward the drive target's rotation (see `joint_set_drive_target`) along the shortest path, all three angles at once, with `stiffness` (N m per radian), `damping` (N m s... |
+| `static physical_bone_get_joint(bone: PhysicalBone3D) -> RID` | Returns the RID of the joint between `bone` and its parent bone, for the `joint_*` drive calls. Empty for a bone without one: the root bone, or `PhysicalBone3D.JOINT_TYPE_NONE`. The joint exists once the bone is in the tree; |
+| `static space_get_step_stats(space: RID) -> Dictionary` | Returns what the last physics step of `space` (for example `get_world_3d().space`) cost and did, to find which stage of a slow step takes the time. |
+
+### `PhysXShaderOptimizer`
+
+Inherits `RefCounted`. Finds the shaders a project's materials use that could be one shader, and merges them (the editor's Project > Tools > Optimize Shaders), provided by the PhysX module.
+
+Each `Shader` Godot compiles is a set of render pipelines the graphics driver keeps in system memory (tens of MB for a big shader) and that take time to compile and to free, and two Shader resources with the same code are compiled twice. Exporters that write a shader per material (an Unreal project's material instances, each baked into its own `VisualShader`) can leave hundreds where a few would do. This finds the shaders whose code is the same, or differs only in its parameters' default values, and whose default textures (a `VisualShader`'s texture nodes) are the same, and moves their materials onto one of them. Default textures must match: Godot hides those parameters from materials, so a material can't be given its own. A material that relied on a default the shared shader doesn't have gets that value set on itself, so it looks the same.
+
+| Method | What it does |
+| --- | --- |
+| `static code_without_defaults(code: String) -> String` | `code` with its parameters' default values left out: `uniform float x = 1.0;` becomes `uniform float x;`. Instance and global uniforms are kept whole, as their defaults can't be set on a material. |
+| `static find_groups(materials: ShaderMaterial[]) -> Array` | The shaders `materials` use, in groups of two or more that could be one shader (the same code without defaults, the same default textures), each a `Dictionary`: - `shader`: the one kept, the one most of the materials use among those in... |
+| `static find_materials(dir: String) -> ShaderMaterial[]` | The `ShaderMaterial`s saved in their own files (`.tres`, `.res`) under `dir` and its subfolders (not hidden folders such as `.godot`, nor folders with a `.gdignore`). Materials built into scenes aren't included. |
+| `static find_material_paths(dir: String) -> PackedStringArray` | The paths of the files `find_materials` would load, without loading them (each file's type is read from its header). Loading them one by one shows progress in a big project. |
+| `static merge_group(group: Dictionary) -> void` | Moves a group's materials (from `find_groups`) onto its kept shader and sets their parameters. Nothing is saved. |
+
+<!-- physx-reference:end -->

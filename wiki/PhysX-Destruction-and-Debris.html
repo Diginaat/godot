@@ -155,6 +155,766 @@ rockslide (<code>emitting</code> and <code>emission_rate</code> for a stream), c
 </table>
 <p>It talks to <code>PhysicsServer3D</code> generically, so it works on any backend. On the PhysX GPU path a high <code>chunk_count</code> is affordable, because the
 whole space runs on the GPU. Lower the numbers on the CPU path.</p>
+<!-- physx-reference:start -->
+<h2>Full reference</h2>
+<p>Every property, method, signal and constant of the classes on this page, condensed from the PhysX module's own class reference (press F1 in the editor and search a class name for the complete text). The module and its class reference are by Wild Ox Studios (MIT license). Defaults are shown as the editor shows them.</p>
+<h3><code>PhysXDestructible3D</code></h3>
+<p>Inherits <code>Node3D</code>. A mesh that fractures into real rigid-body debris at runtime, provided by the PhysX module's NvBlast integration.</p>
+<p>Author one by right-clicking a <code>MeshInstance3D</code> in the Scene tree dock (or a <code>Mesh</code> resource in the FileSystem dock) and picking <strong>Fracture with Blast...</strong> -- a live in-viewport dialog lets you pick a fracture pattern and Accept replaces the node with a <code>PhysXDestructible3D</code> using the result, saved as a <code>blast_asset</code> resource next to the scene. Script-side authoring goes through <code>PhysXBlastAuthoring.fracture_mesh</code>, or <code>PhysXBlastAuthoring.fracture_mesh_async</code> to fracture in the background. While intact, it renders and collides as the whole unfractured mesh through one <code>PhysicsServer3D</code> body. <code>apply_radial_damage</code> breaks it explicitly -- an explosion, a weapon hit -- and each newly detached piece becomes its own real rigid body with a cooked convex collision hull, kicked outward from the damage origin at <code>shatter_speed</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Type</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>anchor</code></td>
+<td><code>PhysXDestructible3D.Anchor</code></td>
+<td><code>0</code></td>
+<td>Only used when <code>dynamic</code> is <code>false</code>: which of the remaining pieces stay in place once the object breaks. Single-chunk debris always falls.</td>
+</tr>
+<tr>
+<td><code>asset_path</code></td>
+<td><code>String</code></td>
+<td><code>&quot;&quot;</code></td>
+<td>Legacy loading path: a <code>.asset</code> file (raw <code>NvBlastAsset</code> bytes), paired with <code>chunks_path</code>. Prefer <code>blast_asset</code> for anything authored through the in-editor fracture dialog;</td>
+</tr>
+<tr>
+<td><code>auto_mass</code></td>
+<td><code>bool</code></td>
+<td><code>true</code></td>
+<td>When <code>true</code>, <code>mass</code> is recomputed from the intact mesh's real volume (times its node scale) every time the asset (re)loads, and shown read-only in the Inspector -- &quot;here's what this object would actually weigh.&quot; Uncheck it for a true,...</td>
+</tr>
+<tr>
+<td><code>blast_asset</code></td>
+<td><code>PhysXBlastAsset</code></td>
+<td></td>
+<td>The fractured mesh data to use, saved by the in-editor fracture dialog (or <code>PhysXBlastAuthoring</code> directly). Preferred over <code>asset_path</code> / <code>chunks_path</code> when set.</td>
+</tr>
+<tr>
+<td><code>cast_shadow</code></td>
+<td><code>PhysXDestructible3D.ShadowCastingSetting</code></td>
+<td><code>1</code></td>
+<td>Shadow-casting behavior for every piece's render mesh, the same four settings as <code>GeometryInstance3D.cast_shadow</code>. Applies uniformly, intact or fractured -- changing it re-pushes to every already-existing piece immediately.</td>
+</tr>
+<tr>
+<td><code>chunks_path</code></td>
+<td><code>String</code></td>
+<td><code>&quot;&quot;</code></td>
+<td>Legacy loading path: a <code>.chunks</code> text file (per-chunk render-mesh triangle soup), paired with <code>asset_path</code>. See <code>asset_path</code>'s own note.</td>
+</tr>
+<tr>
+<td><code>collision_layer</code></td>
+<td><code>int</code></td>
+<td><code>1</code></td>
+<td>Physics layers this object (intact or fractured) occupies, same meaning as <code>CollisionObject3D.collision_layer</code>. Applies to every body this class creates -- changing this after pieces already exist immediately updates all of them, the same...</td>
+</tr>
+<tr>
+<td><code>collision_mask</code></td>
+<td><code>int</code></td>
+<td><code>1</code></td>
+<td>Physics layers this object (intact or fractured) collides with, same meaning as <code>CollisionObject3D.collision_mask</code>. See <code>collision_layer</code>'s own note on when a change takes effect.</td>
+</tr>
+<tr>
+<td><code>dynamic</code></td>
+<td><code>bool</code></td>
+<td><code>false</code></td>
+<td>When <code>true</code>, the intact object is a real falling/colliding rigid body instead of a fixed prop, and a hard enough physical collision auto-fractures it (see <code>impact_strength</code> / <code>impact_damage_scale</code> / <code>impact_radius</code>).</td>
+</tr>
+<tr>
+<td><code>extra_cull_margin</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Widens the bounds used for frustum culling on every piece, the same as <code>GeometryInstance3D.extra_cull_margin</code>. Raise it if a fast-moving piece pops in/out of view near the screen edge.</td>
+</tr>
+<tr>
+<td><code>freeze_when_asleep</code></td>
+<td><code>bool</code></td>
+<td><code>false</code></td>
+<td>When <code>true</code>, this object's moving pieces become kinematic once all of them have settled and PhysX has put them to sleep (all at once, so freezing one doesn't disturb the others while they settle): each stays exactly where it landed and...</td>
+</tr>
+<tr>
+<td><code>gi_mode</code></td>
+<td><code>PhysXDestructible3D.GIMode</code></td>
+<td><code>1</code></td>
+<td>Controls VoxelGI baking for every piece's render mesh, the same two settings as <code>GeometryInstance3D.gi_mode</code>. Defaults to <code>GI_MODE_STATIC</code>, matching a plain <code>MeshInstance3D</code>'s default.</td>
+</tr>
+<tr>
+<td><code>health</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>How much cumulative damage each bond in the fracture structure can absorb before it breaks -- see the class description's &quot;How damage, health, and radius actually interact&quot; section for the full picture.</td>
+</tr>
+<tr>
+<td><code>ignore_occlusion_culling</code></td>
+<td><code>bool</code></td>
+<td><code>false</code></td>
+<td>When <code>true</code>, every piece is exempt from occlusion culling, the same as <code>GeometryInstance3D.ignore_occlusion_culling</code>.</td>
+</tr>
+<tr>
+<td><code>impact_damage_scale</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td><code>dynamic</code>-only. Once a collision's impulse clears <code>impact_strength</code>, this scales how much extra damage the excess produces: <code>damage = (impulse - impact_strength) * impact_damage_scale</code> (before the <code>health</code> × 1.5 floor -- see...</td>
+</tr>
+<tr>
+<td><code>impact_radius</code></td>
+<td><code>float</code></td>
+<td><code>5.0</code></td>
+<td><code>dynamic</code>-only. The <code>max_radius</code> passed to the auto-triggered <code>apply_radial_damage</code> call on a qualifying impact, centered on the contact point (<code>min_radius</code> is always <code>0</code> for this path -- full damage right at the contact, falling off to...</td>
+</tr>
+<tr>
+<td><code>impact_strength</code></td>
+<td><code>float</code></td>
+<td><code>5.0</code></td>
+<td><code>dynamic</code>-only. The minimum contact impulse (roughly mass × velocity change, in Godot's physics units) that counts as an impact worth reacting to at all -- landing softly or a gentle bump below this is ignored entirely, no damage applied.</td>
+</tr>
+<tr>
+<td><code>interior_material</code></td>
+<td><code>Material</code></td>
+<td></td>
+<td>Material for the faces a fracture cut, the inside of the mesh. Without one they use <code>material_override</code> like the rest, or without that the first source surface's material.</td>
+</tr>
+<tr>
+<td><code>kill_y</code></td>
+<td><code>float</code></td>
+<td><code>-1000.0</code></td>
+<td>A piece (fractured debris, or the intact body itself if <code>dynamic</code>) whose world-space Y position falls below this is freed automatically.</td>
+</tr>
+<tr>
+<td><code>lod_bias</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>Mesh LOD selection bias for every piece, the same as <code>GeometryInstance3D.lod_bias</code>. Higher values keep more detail at a distance.</td>
+</tr>
+<tr>
+<td><code>mass</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>The whole intact object's mass, same meaning as <code>RigidBody3D.mass</code>. Read-only while <code>auto_mass</code> is on (see its own note). Once fractured, each piece gets a share of this proportional to its own volume -- a large remaining chunk and a tiny...</td>
+</tr>
+<tr>
+<td><code>material_overlay</code></td>
+<td><code>Material</code></td>
+<td></td>
+<td>A second material layered on top of every piece's render mesh, the same as <code>GeometryInstance3D.material_overlay</code> -- decals, damage overlays, and the like, without replacing the base material the way <code>material_override</code> does.</td>
+</tr>
+<tr>
+<td><code>material_override</code></td>
+<td><code>Material</code></td>
+<td></td>
+<td>Material applied to every piece's render mesh, intact or fractured, in place of the asset's <code>PhysXBlastAsset.surface_materials</code> (each source surface's own).</td>
+</tr>
+<tr>
+<td><code>piece_lifetime</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Seconds a moving piece lives after it breaks off before it's removed, so debris doesn't pile up forever. <code>0</code> (the default) keeps pieces until they pass <code>kill_y</code>.</td>
+</tr>
+<tr>
+<td><code>piece_shrink_time</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>With a <code>piece_lifetime</code>, the last this-many seconds of a piece's life it shrinks to nothing instead of popping out of existence.</td>
+</tr>
+<tr>
+<td><code>shatter_speed</code></td>
+<td><code>float</code></td>
+<td><code>8.0</code></td>
+<td>Speed (m/s, before falloff) each newly detached piece is kicked away from the damage origin -- see <code>apply_radial_damage</code>'s own note on the exact direction/falloff shape.</td>
+</tr>
+<tr>
+<td><code>transparency</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Transparency of every piece's render mesh, 0.0 (opaque) to 1.0 (fully invisible) -- the same value <code>RenderingServer.instance_geometry_set_transparency</code> takes.</td>
+</tr>
+<tr>
+<td><code>visibility_range_begin</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Distance from the camera at which every piece starts being visible, the same as <code>GeometryInstance3D.visibility_range_begin</code>. <code>0.0</code> disables the near limit.</td>
+</tr>
+<tr>
+<td><code>visibility_range_begin_margin</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Fade transition distance for <code>visibility_range_begin</code>, the same as <code>GeometryInstance3D.visibility_range_begin_margin</code>. With <code>visibility_range_fade_mode</code> at <code>VISIBILITY_RANGE_FADE_DISABLED</code>, it is a hysteresis distance instead: pieces...</td>
+</tr>
+<tr>
+<td><code>visibility_range_end</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Distance from the camera beyond which every piece stops being visible, the same as <code>GeometryInstance3D.visibility_range_end</code>. <code>0.0</code> disables the far limit.</td>
+</tr>
+<tr>
+<td><code>visibility_range_end_margin</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Fade transition distance for <code>visibility_range_end</code>, the same as <code>GeometryInstance3D.visibility_range_end_margin</code>. See <code>visibility_range_begin_margin</code>'s own note.</td>
+</tr>
+<tr>
+<td><code>visibility_range_fade_mode</code></td>
+<td><code>PhysXDestructible3D.VisibilityRangeFadeMode</code></td>
+<td><code>0</code></td>
+<td>How pieces fade in/out at the edges of <code>visibility_range_begin</code>/<code>visibility_range_end</code>, the same as <code>GeometryInstance3D.visibility_range_fade_mode</code>.</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>apply_radial_damage(world_position: Vector3, damage: float, min_radius: float, max_radius: float) -&gt; int</code></td>
+<td>Applies <code>damage</code> to every bond within <code>max_radius</code> of <code>world_position</code>, at full strength inside <code>min_radius</code> and falling off linearly to zero at <code>max_radius</code>. A bond breaks once its cumulative received damage reaches <code>health</code>;</td>
+</tr>
+<tr>
+<td><code>get_piece_chunk(index: int) -&gt; int</code></td>
+<td>Returns which chunk of <code>blast_asset</code> the live piece at <code>index</code> (<code>0</code> to <code>get_piece_count</code> minus one) is. A piece that is several chunks still held together gives its lowest chunk. Returns <code>4294967295</code> for an index out of range.</td>
+</tr>
+<tr>
+<td><code>get_piece_count() -&gt; int</code></td>
+<td>Returns how many pieces are live right now: <code>1</code> while intact (the chunk-0 placeholder), then one per still-simulating piece, dropping as debris passes <code>kill_y</code> or reaches its <code>piece_lifetime</code>.</td>
+</tr>
+<tr>
+<td><code>get_piece_transform(index: int) -&gt; Transform3D</code></td>
+<td>Returns where the live piece at <code>index</code> (<code>0</code> to <code>get_piece_count</code> minus one) is in the world right now, as the physics simulates it, with the node's scale. Index <code>0</code> is the intact object until it breaks.</td>
+</tr>
+<tr>
+<td><code>is_fractured() -&gt; bool</code></td>
+<td>Returns <code>true</code> once a hit has broken anything off this object. It stays <code>true</code> from then on, even after every piece is gone. See also <code>fractured</code>.</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Signal</th>
+<th>When it fires</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>fractured(new_pieces: int)</code></td>
+<td>Emitted every time a hit breaks pieces off (the first break and each later one), with how many new pieces that hit made -- the same number <code>apply_radial_damage</code> returns, and also for breaks from...</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Constant</th>
+<th>Value</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GI_MODE_DISABLED</code></td>
+<td>0</td>
+<td>Pieces aren't baked into GI, but still receive the indirect light and reflections of <code>VoxelGI</code> and SDFGI, as with <code>GeometryInstance3D.GI_MODE_DISABLED</code>.</td>
+</tr>
+<tr>
+<td><code>GI_MODE_STATIC</code></td>
+<td>1</td>
+<td>Pieces are treated as static geometry for GI purposes, matching a plain <code>MeshInstance3D</code>'s default. The default for <code>gi_mode</code>.</td>
+</tr>
+<tr>
+<td><code>GI_MODE_DYNAMIC</code></td>
+<td>2</td>
+<td>Pieces are tracked as dynamic objects by a <code>VoxelGI</code> as they move. See <code>gi_mode</code>'s own note on the cost tradeoff before enabling this broadly.</td>
+</tr>
+<tr>
+<td><code>SHADOW_CASTING_SETTING_OFF</code></td>
+<td>0</td>
+<td>Pieces don't cast shadows.</td>
+</tr>
+<tr>
+<td><code>SHADOW_CASTING_SETTING_ON</code></td>
+<td>1</td>
+<td>Pieces cast normal shadows. The default for <code>cast_shadow</code>.</td>
+</tr>
+<tr>
+<td><code>SHADOW_CASTING_SETTING_DOUBLE_SIDED</code></td>
+<td>2</td>
+<td>Pieces cast shadows from both faces, as if double-sided, regardless of the mesh's actual winding.</td>
+</tr>
+<tr>
+<td><code>SHADOW_CASTING_SETTING_SHADOWS_ONLY</code></td>
+<td>3</td>
+<td>Pieces are invisible themselves but still cast shadows.</td>
+</tr>
+<tr>
+<td><code>VISIBILITY_RANGE_FADE_DISABLED</code></td>
+<td>0</td>
+<td>No fade -- pieces simply pop in/out at <code>visibility_range_begin</code>/<code>visibility_range_end</code>. The default for <code>visibility_range_fade_mode</code>.</td>
+</tr>
+<tr>
+<td><code>VISIBILITY_RANGE_FADE_SELF</code></td>
+<td>1</td>
+<td>Each piece fades its own alpha in/out at the visibility range edges.</td>
+</tr>
+<tr>
+<td><code>VISIBILITY_RANGE_FADE_DEPENDENCIES</code></td>
+<td>2</td>
+<td>As <code>GeometryInstance3D.VISIBILITY_RANGE_FADE_DEPENDENCIES</code>: the pieces don't fade themselves, the nodes whose <code>Node3D.visibility_parent</code> they are fade in.</td>
+</tr>
+<tr>
+<td><code>ANCHOR_FRAMED</code></td>
+<td>0</td>
+<td>Pieces still touching the bottom, top, left or right edge stay in place; a piece cut free of all four falls.</td>
+</tr>
+<tr>
+<td><code>ANCHOR_GROUNDED</code></td>
+<td>1</td>
+<td>Only pieces still touching the bottom stay in place. For a freestanding wall, a pillar, a statue or a fence: cut through, the upper part falls.</td>
+</tr>
+<tr>
+<td><code>ANCHOR_NONE</code></td>
+<td>2</td>
+<td>Static only until the first break: every remaining piece then falls.</td>
+</tr>
+</tbody>
+</table>
+<h3><code>PhysXBlastAsset</code></h3>
+<p>Inherits <code>Resource</code>. A fractured mesh, ready to drive a <code>PhysXDestructible3D</code>.</p>
+<p>Produced by the editor's <strong>Fracture with Blast...</strong> dialog (right-click a <code>MeshInstance3D</code> in the Scene tree dock or a <code>Mesh</code> in the FileSystem dock), or by <code>PhysXBlastAuthoring</code> for scripted or offline authoring, and saved as a normal <code>.tres</code>/<code>.res</code> file next to the scene. Assign it to a <code>PhysXDestructible3D</code>'s <code>PhysXDestructible3D.blast_asset</code> to use it -- there's nothing to configure on the asset itself once it's authored.</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Type</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>asset_bytes</code></td>
+<td><code>PackedByteArray</code></td>
+<td><code>PackedByteArray()</code></td>
+<td>The raw NvBlast asset data (bond/chunk support-graph structure) -- a single relocatable memory block per NvBlast's own design, stored here as-is. Not meaningful to edit by hand.</td>
+</tr>
+<tr>
+<td><code>chunk_hulls</code></td>
+<td><code>Array</code></td>
+<td><code>[]</code></td>
+<td>Each chunk's collision hull, cooked ahead of time from its <code>chunk_points</code>: one <code>PackedByteArray</code> per chunk, empty where a chunk had too few points to cook.</td>
+</tr>
+<tr>
+<td><code>chunk_interior_starts</code></td>
+<td><code>PackedInt32Array</code></td>
+<td><code>PackedInt32Array()</code></td>
+<td>For each chunk, the index in its <code>chunk_points</code> where its interior (cut) faces start. The faces of the source mesh come first. Not meaningful to edit by hand.</td>
+</tr>
+<tr>
+<td><code>chunk_normals</code></td>
+<td><code>Array</code></td>
+<td><code>[]</code></td>
+<td>Per-chunk vertex normals, one <code>PackedVector3Array</code> per chunk, aligned with <code>chunk_points</code>. Empty in an asset fractured before these were kept: fracture the mesh again to get them. Not meaningful to edit by hand.</td>
+</tr>
+<tr>
+<td><code>chunk_points</code></td>
+<td><code>Array</code></td>
+<td><code>[]</code></td>
+<td>Per-chunk render-mesh triangle-soup positions, in the source mesh's local space -- one <code>PackedVector3Array</code> per chunk, index-matched to <code>asset_bytes</code>' own chunk indices. Not meaningful to edit by hand.</td>
+</tr>
+<tr>
+<td><code>chunk_surface_starts</code></td>
+<td><code>Array</code></td>
+<td><code>[]</code></td>
+<td>For each chunk, a <code>PackedInt32Array</code> with one entry per source surface: the index in its <code>chunk_points</code> where that surface's faces start, in surface order, before the interior faces (see <code>chunk_interior_starts</code>).</td>
+</tr>
+<tr>
+<td><code>chunk_uvs</code></td>
+<td><code>Array</code></td>
+<td><code>[]</code></td>
+<td>Per-chunk vertex UVs, one <code>PackedVector2Array</code> per chunk, aligned with <code>chunk_points</code>. Empty in an asset fractured before these were kept: fracture the mesh again to get them. Not meaningful to edit by hand.</td>
+</tr>
+<tr>
+<td><code>hull_format</code></td>
+<td><code>String</code></td>
+<td><code>&quot;&quot;</code></td>
+<td>Which build cooked <code>chunk_hulls</code>: the PhysX version, followed by <code>gpu</code> when the hulls carry the data GPU dynamics needs (for example <code>PhysX 5.10.0 gpu</code>). A GPU build uses only hulls with that data; a CPU build uses either.</td>
+</tr>
+<tr>
+<td><code>surface_materials</code></td>
+<td><code>Material[]</code></td>
+<td><code>[]</code></td>
+<td>The source mesh's material for each of its surfaces, <code>null</code> where a surface had none. A <code>PhysXDestructible3D</code> draws each surface's faces with its material, and the cut faces with the first one unless <code>PhysXDestructible3D.interior_material</code>...</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>cook_hulls() -&gt; int</code></td>
+<td>Cooks every chunk's collision hull with this build and stores it in <code>chunk_hulls</code>, with <code>hull_format</code>. The pieces and how they break stay the same. Fracturing already does this;</td>
+</tr>
+<tr>
+<td><code>get_chunk_count() -&gt; int</code></td>
+<td>Returns how many chunks this asset has, including chunk <code>0</code> (the whole unfractured mesh) -- so this is always one more than the number of pieces a full fracture actually produces.</td>
+</tr>
+<tr>
+<td><code>get_hull_status() -&gt; int</code></td>
+<td>Whether this build can use the stored hulls: <code>HULLS_COOKED</code> if so, <code>HULLS_NONE</code> if there are none, <code>HULLS_OUT_OF_DATE</code> if they were cooked by another PhysX version (or without the GPU data a GPU build needs), or don't match the chunks.</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Constant</th>
+<th>Value</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>HULLS_NONE</code></td>
+<td>0</td>
+<td>The asset has no stored hulls.</td>
+</tr>
+<tr>
+<td><code>HULLS_COOKED</code></td>
+<td>1</td>
+<td>The stored hulls are usable by this build.</td>
+</tr>
+<tr>
+<td><code>HULLS_OUT_OF_DATE</code></td>
+<td>2</td>
+<td>The stored hulls can't be used by this build (another PhysX version, missing GPU data, or not one per chunk); they're cooked at runtime instead.</td>
+</tr>
+</tbody>
+</table>
+<h3><code>PhysXBlastAuthoring</code></h3>
+<p>Inherits <code>RefCounted</code>. Script-callable Blast fracture authoring: turns a <code>Mesh</code> into a <code>PhysXBlastAsset</code> at runtime or in headless tool scripts.</p>
+<p>Runs the same NVIDIA Blast authoring pipeline as the editor's in-viewport fracture dialog (the one behind right-clicking a <code>MeshInstance3D</code> in the Scene tree or a <code>Mesh</code> in the FileSystem dock), but callable from any script -- useful for batch asset generation, CI-authored test assets, or in-game procedural destruction authoring. Needs the module built with <code>blast_sdk=</code>. The result carries the cooked NvBlast asset plus the per-chunk render geometry; feed it to a <code>PhysXDestructible3D</code> via its <code>PhysXDestructible3D.blast_asset</code> property.</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>fracture_mesh(mesh: Mesh, site_count: int, seed: int, pattern: int = 0, cutout_pattern: Texture2D = null) -&gt; PhysXBlastAsset</code></td>
+<td>Fractures <code>mesh</code> and returns the finished <code>PhysXBlastAsset</code>, or a null reference on failure: a null mesh; a surface whose indices aren't whole triangles or point past its vertices, or a NaN or infinite vertex;</td>
+</tr>
+<tr>
+<td><code>fracture_mesh_async(mesh: Mesh, site_count: int, seed: int, pattern: int = 0, cutout_pattern: Texture2D = null) -&gt; PhysXBlastFractureTask</code></td>
+<td>The same fracture as <code>fracture_mesh</code>, with the same result, on a worker thread: <code>mesh</code> and <code>cutout_pattern</code> are read before this returns, the rest runs in the background while the game or editor keeps running.</td>
+</tr>
+<tr>
+<td><code>get_last_error() -&gt; String</code></td>
+<td>Why the last <code>fracture_mesh</code> call failed, the same text it printed as an error (for example &quot;index 500 points past the mesh's 8 vertices.&quot;). Empty if it succeeded.</td>
+</tr>
+<tr>
+<td><code>get_last_warnings() -&gt; PackedStringArray</code></td>
+<td>What the last <code>fracture_mesh</code> call warned about, the same text it printed as warnings: for example, that the mesh cleaner dropped parts of the mesh that weren't a closed solid. Empty if it warned about nothing.</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Constant</th>
+<th>Value</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PATTERN_VORONOI</code></td>
+<td>0</td>
+<td>Random Voronoi cells -- organic, rock-like chunks. The default.</td>
+</tr>
+<tr>
+<td><code>PATTERN_SLICING</code></td>
+<td>1</td>
+<td>Evenly spaced cutting planes per axis -- regular, brick-like pieces. Good for crates and walls.</td>
+</tr>
+<tr>
+<td><code>PATTERN_CUTOUT</code></td>
+<td>2</td>
+<td>Extrudes a caller-supplied grayscale texture (<code>fracture_mesh</code>'s <code>cutout_pattern</code>) through the mesh -- glass/tile-style breaks.</td>
+</tr>
+</tbody>
+</table>
+<h3><code>PhysXBlastFractureTask</code></h3>
+<p>Inherits <code>RefCounted</code>. A Blast fracture running in the background.</p>
+<p>Returned by <code>PhysXBlastAuthoring.fracture_mesh_async</code>. The fracture goes through six stages (see <code>get_stage</code>); the task reports each one as it starts, and finishes with the asset. Its signals are emitted on the main thread. Blast can't stop partway through a stage, so how far along a stage is can't be known, and <code>cancel</code> takes effect when the running stage ends. For a detailed mesh, cleaning it up (stage 2) takes most of the time.</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>cancel() -&gt; void</code></td>
+<td>Stops the fracture once the stage it's on ends (at once, between hulls): <code>finished</code> is then emitted with <code>null</code>, and <code>is_cancelled</code> is <code>true</code>.</td>
+</tr>
+<tr>
+<td><code>get_asset() -&gt; PhysXBlastAsset</code></td>
+<td>The fractured asset once finished, the same one <code>finished</code> gave; <code>null</code> while running, on failure, or if cancelled.</td>
+</tr>
+<tr>
+<td><code>get_last_error() -&gt; String</code></td>
+<td>Why the fracture failed, once finished: the same text <code>PhysXBlastAuthoring.get_last_error</code> gives for <code>PhysXBlastAuthoring.fracture_mesh</code>, or <code>&quot;Cancelled.&quot;</code>. Empty if it succeeded.</td>
+</tr>
+<tr>
+<td><code>get_last_warnings() -&gt; PackedStringArray</code></td>
+<td>What the fracture warned about, once finished, as <code>PhysXBlastAuthoring.get_last_warnings</code>.</td>
+</tr>
+<tr>
+<td><code>get_stage() -&gt; int</code></td>
+<td>The stage it's on, from <code>1</code> to <code>get_stage_count</code>; <code>0</code> before the first starts. In order: checking the mesh, cleaning it up, fracturing, finalizing the pieces, building bonds and collision, cooking the pieces' collision hulls.</td>
+</tr>
+<tr>
+<td><code>get_stage_count() -&gt; int</code></td>
+<td>How many stages there are: <code>6</code>.</td>
+</tr>
+<tr>
+<td><code>get_stage_description() -&gt; String</code></td>
+<td>The stage it's on, as <code>stage_changed</code> last described it (for example <code>&quot;Cooking collision hulls (12 of 64)&quot;</code>).</td>
+</tr>
+<tr>
+<td><code>is_cancelled() -&gt; bool</code></td>
+<td>Whether it finished because <code>cancel</code> stopped it.</td>
+</tr>
+<tr>
+<td><code>is_running() -&gt; bool</code></td>
+<td>Whether it hasn't finished yet: <code>false</code> once <code>finished</code> is emitted.</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Signal</th>
+<th>When it fires</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>finished(asset: PhysXBlastAsset)</code></td>
+<td>Emitted once, when the fracture ends: with the asset, or <code>null</code> if it failed or was cancelled (see <code>get_last_error</code>).</td>
+</tr>
+<tr>
+<td><code>stage_changed(stage: int, stage_count: int, description: String)</code></td>
+<td>Emitted when a stage starts, and again for each piece while their collision hulls are cooked. <code>description</code> names the stage, for example <code>&quot;Cleaning up the mesh&quot;</code> or `&quot;Cooking collision hulls (12 of...</td>
+</tr>
+</tbody>
+</table>
+<h3><code>PhysXChunkEmitter3D</code></h3>
+<p>Inherits <code>GeometryInstance3D</code>. A general-purpose burst of small rigid-body chunks, provided by the PhysX module.</p>
+<p>Call <code>spawn_at</code> for a one-off burst of small chunks -- impact debris (a bullet hit, an explosion, a footstep), an exploding crate, a rockslide, confetti that actually collides -- anything that wants many small solid things flying and settling for real. Bias the burst toward a surface with its <code>direction</code> argument set to the surface normal, or pass <code>spread_degrees</code> of <code>180</code> for an omnidirectional explosion. Turn on <code>emitting</code> instead for a steady stream from the node's own position (hail, falling debris). The chunks are real <code>PhysicsServer3D</code> rigid bodies, not a particle effect, so they land on slopes, pile up, and collide with (or are blocked by) the rest of the world through the normal <code>collision_layer</code> / <code>collision_mask</code> rules. Drawn as a single <code>MultiMesh</code>, with no per-chunk node.</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Type</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>angular_damp</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Angular damping applied to every chunk. Raise it so round chunks (spheres) stop rolling instead of coasting indefinitely.</td>
+</tr>
+<tr>
+<td><code>bounce</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Restitution of every chunk. 0 = no bounce (the default); raise for bouncier debris.</td>
+</tr>
+<tr>
+<td><code>chunk_count</code></td>
+<td><code>int</code></td>
+<td><code>14</code></td>
+<td>Chunks spawned per <code>spawn_at</code> call, unless overridden by its <code>count</code> argument.</td>
+</tr>
+<tr>
+<td><code>chunk_mesh</code></td>
+<td><code>Mesh</code></td>
+<td></td>
+<td>Mesh drawn for each chunk, shared by every instance via one <code>MultiMesh</code>. Defaults to a unit box or sphere matching <code>chunk_shape</code> when unset.</td>
+</tr>
+<tr>
+<td><code>chunk_shape</code></td>
+<td><code>PhysXChunkEmitter3D.ChunkShape</code></td>
+<td><code>0</code></td>
+<td>Collision shape (and default <code>chunk_mesh</code>) used for every chunk.</td>
+</tr>
+<tr>
+<td><code>chunk_size_max</code></td>
+<td><code>float</code></td>
+<td><code>0.16</code></td>
+<td>Upper bound of a chunk's random size, in meters (edge length for <code>SHAPE_BOX</code>, diameter for <code>SHAPE_SPHERE</code>).</td>
+</tr>
+<tr>
+<td><code>chunk_size_min</code></td>
+<td><code>float</code></td>
+<td><code>0.06</code></td>
+<td>Lower bound of a chunk's random size, in meters.</td>
+</tr>
+<tr>
+<td><code>collision_layer</code></td>
+<td><code>int</code></td>
+<td><code>1</code></td>
+<td>Physics layers the chunks occupy.</td>
+</tr>
+<tr>
+<td><code>collision_mask</code></td>
+<td><code>int</code></td>
+<td><code>1</code></td>
+<td>Physics layers the chunks collide with.</td>
+</tr>
+<tr>
+<td><code>density</code></td>
+<td><code>float</code></td>
+<td><code>1200.0</code></td>
+<td>Chunk density in kg/m³, used with each chunk's random size to derive its mass.</td>
+</tr>
+<tr>
+<td><code>emission_direction</code></td>
+<td><code>Vector3</code></td>
+<td><code>Vector3(0, 1, 0)</code></td>
+<td>World-space direction chunks are biased toward while <code>emitting</code>, within a <code>spread_degrees</code> cone.</td>
+</tr>
+<tr>
+<td><code>emission_rate</code></td>
+<td><code>float</code></td>
+<td><code>10.0</code></td>
+<td>Chunks spawned per second while <code>emitting</code>.</td>
+</tr>
+<tr>
+<td><code>emitting</code></td>
+<td><code>bool</code></td>
+<td><code>false</code></td>
+<td>When <code>true</code>, continuously spawns chunks from the node's own position at <code>emission_rate</code>, instead of (or alongside) calling <code>spawn_at</code> for one-off bursts.</td>
+</tr>
+<tr>
+<td><code>friction</code></td>
+<td><code>float</code></td>
+<td><code>0.5</code></td>
+<td>Surface friction of every chunk (matches the space's default material). Raise it so chunks pile and stop instead of skittering away -- snow or gravel want this well above 1.0.</td>
+</tr>
+<tr>
+<td><code>impulse_max</code></td>
+<td><code>float</code></td>
+<td><code>8.0</code></td>
+<td>Upper bound of a chunk's initial speed, in m/s.</td>
+</tr>
+<tr>
+<td><code>impulse_min</code></td>
+<td><code>float</code></td>
+<td><code>3.0</code></td>
+<td>Lower bound of a chunk's initial speed, in m/s.</td>
+</tr>
+<tr>
+<td><code>lifetime</code></td>
+<td><code>float</code></td>
+<td><code>5.0</code></td>
+<td>Seconds a chunk lives before it is recycled, even if <code>max_active</code> has not been reached.</td>
+</tr>
+<tr>
+<td><code>linear_damp</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Linear damping applied to every chunk, on top of friction. Useful to keep a pile from creeping.</td>
+</tr>
+<tr>
+<td><code>max_active</code></td>
+<td><code>int</code></td>
+<td><code>200</code></td>
+<td>Hard cap on chunks alive at once, across every burst and continuous emission from this emitter. Once reached, the oldest chunks are freed to make room for new ones.</td>
+</tr>
+<tr>
+<td><code>shrink_time</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Seconds before a chunk's natural <code>lifetime</code> end during which it scales down to nothing instead of popping. 0 = pop (the default).</td>
+</tr>
+<tr>
+<td><code>spin_impulse</code></td>
+<td><code>float</code></td>
+<td><code>6.0</code></td>
+<td>Upper bound of a chunk's random initial angular velocity, in rad/s.</td>
+</tr>
+<tr>
+<td><code>spread_degrees</code></td>
+<td><code>float</code></td>
+<td><code>55.0</code></td>
+<td>Half-angle, in degrees, of the cone chunks fly out in around the burst direction. <code>180</code> scatters them in every direction.</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>clear() -&gt; void</code></td>
+<td>Immediately frees every active chunk.</td>
+</tr>
+<tr>
+<td><code>get_active_chunk_count() -&gt; int</code></td>
+<td>Returns the number of chunks currently alive.</td>
+</tr>
+<tr>
+<td><code>spawn_at(world_position: Vector3, direction: Vector3, count: int = -1) -&gt; void</code></td>
+<td>Bursts <code>count</code> chunks (or <code>chunk_count</code> when <code>count</code> is negative) from <code>world_position</code>, scattered within a <code>spread_degrees</code> cone around <code>direction</code> -- pass a surface normal for an impact, or use a wide <code>spread_degrees</code> for a...</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Constant</th>
+<th>Value</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SHAPE_BOX</code></td>
+<td>0</td>
+<td>Chunks are boxes.</td>
+</tr>
+<tr>
+<td><code>SHAPE_SPHERE</code></td>
+<td>1</td>
+<td>Chunks are spheres.</td>
+</tr>
+</tbody>
+</table>
+<!-- physx-reference:end -->
 </main></div><footer>Diginaat Engine is an independent community fork of Godot Engine, meant as a base to fork and build on. Not affiliated with or endorsed by the Godot Foundation or NVIDIA.
 "Godot" is a trademark of the Godot Foundation. "NVIDIA", "DLSS", "RTX" and "PhysX" are trademarks of NVIDIA Corporation, used only to describe compatibility.
 Code is MIT licensed; see <a href="https://github.com/Diginaat/godot/blob/godot-diginaat-main/THIRD_PARTY_LICENSES.md">third-party licenses</a>.</footer>

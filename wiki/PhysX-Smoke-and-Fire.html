@@ -162,6 +162,619 @@ screen of ground fog. A light's <code>light_volumetric_fog_energy</code> scales 
 <li>NanoVDB volume emitters are not supported. Flow does not build on macOS.</li>
 <li>In VR, the Flow gas is drawn per eye correctly.</li>
 </ul>
+<!-- physx-reference:start -->
+<h2>Full reference</h2>
+<p>Every property, method, signal and constant of the classes on this page, condensed from the PhysX module's own class reference (press F1 in the editor and search a class name for the complete text). The module and its class reference are by Wild Ox Studios (MIT license). Defaults are shown as the editor shows them.</p>
+<h3><code>PhysXFlow3D</code></h3>
+<p>Inherits <code>Node3D</code>. NVIDIA Flow smoke, fire and dust, provided by the PhysX module.</p>
+<p>Simulates gas with NVIDIA Flow: a sparse, unbounded grid (it grows wherever the gas goes) with pressure projection, vorticity confinement and combustion. It's fed by the <code>PhysXFlowEmitter3D</code> nodes whose <code>PhysXFlowEmitter3D.flow</code> points at it (or, with none set, by every emitter when this is the scene's only <code>PhysXFlow3D</code>); physics bodies within <code>collision_range</code> of those emitters are solids the gas flows around, and moving bodies push it. Flow runs on Godot's own <code>RenderingDevice</code> (Vulkan or Direct3D 12), and <code>PhysXFlowRenderEffect</code> draws it into the frame with Flow's own ray marcher, self-shadowed by the scene's first visible <code>DirectionalLight3D</code> -- straight from the GPU, at the simulation's full resolution. Nothing is read back to the CPU unless <code>cpu_readback</code> is on.</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Type</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>buoyancy</code></td>
+<td><code>float</code></td>
+<td><code>2.0</code></td>
+<td>Upward acceleration per unit of temperature: hot gas rises, cool gas hangs. &quot;Up&quot; is opposite the project's default gravity.</td>
+</tr>
+<tr>
+<td><code>cell_size</code></td>
+<td><code>float</code></td>
+<td><code>0.05</code></td>
+<td>Simulation cell size in meters. Smaller is finer detail and more GPU cost.</td>
+</tr>
+<tr>
+<td><code>collide_with_bodies</code></td>
+<td><code>bool</code></td>
+<td><code>true</code></td>
+<td>Physics bodies near the gas become solids for it. Box, sphere, capsule and cylinder shapes are supported; convex, concave and heightmap shapes are not yet.</td>
+</tr>
+<tr>
+<td><code>collision_mask</code></td>
+<td><code>int</code></td>
+<td><code>1</code></td>
+<td>The physics layers whose bodies the gas collides with.</td>
+</tr>
+<tr>
+<td><code>collision_range</code></td>
+<td><code>float</code></td>
+<td><code>10.0</code></td>
+<td>How far from this flow's emitters (in meters) bodies are looked for. With <code>cpu_readback</code> on, the area the gas has spread to is searched as well.</td>
+</tr>
+<tr>
+<td><code>combustion</code></td>
+<td><code>bool</code></td>
+<td><code>true</code></td>
+<td>Fuel burns when hotter than <code>ignition_temperature</code>, releasing heat and smoke. The <code>combustion_*</code> properties set how much.</td>
+</tr>
+<tr>
+<td><code>combustion_buoyancy_per_smoke</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Lift per unit of smoke, the way <code>buoyancy</code> is lift per unit of temperature (up is against the project's gravity). Negative values make dense smoke sink: heavy black fuel smoke that settles instead of rising with the heat.</td>
+</tr>
+<tr>
+<td><code>combustion_burn_per_temperature</code></td>
+<td><code>float</code></td>
+<td><code>4.0</code></td>
+<td>How fast fuel burns: burn per second per unit of temperature above <code>ignition_temperature</code>, limited by the fuel there. Higher burns the fuel closer to the emitter.</td>
+</tr>
+<tr>
+<td><code>combustion_divergence_per_burn</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>How much the gas expands where it burns, per unit of burn: positive values push the gas outward from the flame (a fireball that swells), <code>0</code> burns without expanding.</td>
+</tr>
+<tr>
+<td><code>combustion_fuel_per_burn</code></td>
+<td><code>float</code></td>
+<td><code>0.25</code></td>
+<td>Fuel used up per unit of burn. Lower values make the same fuel burn longer (and make more heat and smoke in total).</td>
+</tr>
+<tr>
+<td><code>combustion_smoke_per_burn</code></td>
+<td><code>float</code></td>
+<td><code>3.0</code></td>
+<td>Smoke made per unit of burn. Lower it for a clean gas flame; raise it for sooty fuel. With the defaults, one unit of fuel makes about 12 units of smoke.</td>
+</tr>
+<tr>
+<td><code>combustion_temperature_per_burn</code></td>
+<td><code>float</code></td>
+<td><code>5.0</code></td>
+<td>Heat released per unit of burn. With the defaults, one unit of fuel makes about 20 units of heat: lower it for a flame whose hot cap doesn't linger, without changing <code>cooling_rate</code> for all of the gas.</td>
+</tr>
+<tr>
+<td><code>cooling_rate</code></td>
+<td><code>float</code></td>
+<td><code>1.5</code></td>
+<td>How fast the gas cools (exponential, per second).</td>
+</tr>
+<tr>
+<td><code>cpu_readback</code></td>
+<td><code>bool</code></td>
+<td><code>false</code></td>
+<td>Copy temperature and smoke back to the CPU every few steps, for <code>sample_smoke</code>, <code>sample_temperature</code> and the <code>bounds</code> in <code>get_stats</code>. Off by default: it costs a full field copy each time and isn't needed for rendering.</td>
+</tr>
+<tr>
+<td><code>emission_strength</code></td>
+<td><code>float</code></td>
+<td><code>4.0</code></td>
+<td>How bright the <code>heat_ramp</code> glow is. <code>0</code> turns glowing off.</td>
+</tr>
+<tr>
+<td><code>floor_enabled</code></td>
+<td><code>bool</code></td>
+<td><code>false</code></td>
+<td>When enabled, gas never goes below <code>floor_height</code>: a wide solid lies under it (it reserves no blocks and holds no gas). Colliders can't describe terrain heightmaps or trimeshes, so without a floor gas sinks into the ground and spends the...</td>
+</tr>
+<tr>
+<td><code>floor_height</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>The world height of the floor's top (used when <code>floor_enabled</code> is on).</td>
+</tr>
+<tr>
+<td><code>heat_ramp</code></td>
+<td><code>Gradient</code></td>
+<td></td>
+<td>How the gas glows by temperature, from <code>0</code> to <code>temperature_range</code>: each color is the glow at that temperature, its alpha how much it glows instead of showing the lit smoke.</td>
+</tr>
+<tr>
+<td><code>ignition_temperature</code></td>
+<td><code>float</code></td>
+<td><code>0.05</code></td>
+<td>The temperature above which fuel burns (see <code>combustion</code>).</td>
+</tr>
+<tr>
+<td><code>light_scattering</code></td>
+<td><code>bool</code></td>
+<td><code>false</code></td>
+<td>When enabled, nearby <code>OmniLight3D</code> and <code>SpotLight3D</code> nodes light the gas: each glows in the smoke in its own color, fading with distance the way it fades on surfaces (its <code>OmniLight3D.omni_range</code> / <code>SpotLight3D.spot_range</code>,...</td>
+</tr>
+<tr>
+<td><code>max_blocks</code></td>
+<td><code>int</code></td>
+<td><code>1024</code></td>
+<td>The most sparse blocks the gas may take up -- a GPU memory budget, since Flow reserves memory for all of them when the grid starts (about 0.45 MB a block: the default 1024 is roughly 0.5 GB). A small plume uses a few hundred;</td>
+</tr>
+<tr>
+<td><code>ray_march_step_scale</code></td>
+<td><code>float</code></td>
+<td><code>0.75</code></td>
+<td>The step of the ray march that draws the gas, in cells. Larger steps are coarser and cheaper: use them for a large grid or one seen from far away (an explosion in the distance), where fine detail doesn't show;</td>
+</tr>
+<tr>
+<td><code>scattering_anisotropy</code></td>
+<td><code>float</code></td>
+<td><code>0.4</code></td>
+<td>With <code>light_scattering</code>, how much the gas scatters light forward (toward a camera looking at the light) rather than evenly in every direction: <code>0</code> glows the same from every side, higher values make a bright halo when looking toward a...</td>
+</tr>
+<tr>
+<td><code>scattering_directional</code></td>
+<td><code>bool</code></td>
+<td><code>false</code></td>
+<td>With <code>light_scattering</code>, the scene's <code>DirectionalLight3D</code> nodes scatter in the gas too, on top of Flow's own sun lighting (which is the same from every side): with <code>scattering_anisotropy</code> above <code>0</code>, gas between the camera and the sun...</td>
+</tr>
+<tr>
+<td><code>scattering_max_lights</code></td>
+<td><code>int</code></td>
+<td><code>4</code></td>
+<td>With <code>light_scattering</code>, the most lights that glow in the gas at once (the strongest at it). Each one costs a short march toward it for every step of every pixel the gas covers.</td>
+</tr>
+<tr>
+<td><code>scattering_receive_shadows</code></td>
+<td><code>PhysXFlow3D.ScatteringShadowFlags</code></td>
+<td><code>3</code></td>
+<td>With <code>light_scattering</code>, which kinds of light have their glow in the gas blocked by scene objects: each point reads the light's own shadow (the one Godot already renders for meshes, so only for lights with <code>Light3D.shadow_enabled</code>), the...</td>
+</tr>
+<tr>
+<td><code>scattering_resolution</code></td>
+<td><code>PhysXFlow3D.ScatteringResolution</code></td>
+<td><code>2</code></td>
+<td>With <code>light_scattering</code>, the resolution the glow is worked out at. Scattered light and its shadows in a gas are soft, so <code>SCATTERING_RESOLUTION_QUARTER</code> (the default) reads the same as full at about a sixth of the cost;</td>
+</tr>
+<tr>
+<td><code>scattering_shadow_reach</code></td>
+<td><code>float</code></td>
+<td><code>4.0</code></td>
+<td>With <code>light_scattering</code>, how far (in meters) each point looks toward a light for gas that dims it. Beyond that, gas between a point and the light is ignored.</td>
+</tr>
+<tr>
+<td><code>scattering_shadow_steps</code></td>
+<td><code>int</code></td>
+<td><code>4</code></td>
+<td>With <code>light_scattering</code>, the steps of the march toward each light that lets the gas shade itself (a light inside thick smoke glows near it and dims further in).</td>
+</tr>
+<tr>
+<td><code>scattering_strength</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>With <code>light_scattering</code>, a multiplier on the light the gas scatters. The glow is colored by <code>smoke_color</code>.</td>
+</tr>
+<tr>
+<td><code>shadow_steps</code></td>
+<td><code>int</code></td>
+<td><code>48</code></td>
+<td>How far the self-shadowing reaches toward the light, in steps of three quarters of a cell (48 is about 1.8 m at the default <code>cell_size</code>). Too few for the gas's width leaves it lit almost evenly. <code>0</code> turns self-shadowing off.</td>
+</tr>
+<tr>
+<td><code>smoke_color</code></td>
+<td><code>Color</code></td>
+<td><code>Color(0.8, 0.8, 0.8, 1)</code></td>
+<td>The smoke's color, lit by the scene's sun: white steam, gray or black smoke, brown dust, colored signal smoke. See also <code>smoke_ramp</code>.</td>
+</tr>
+<tr>
+<td><code>smoke_density</code></td>
+<td><code>float</code></td>
+<td><code>4.0</code></td>
+<td>Opacity per meter, per unit of smoke. Burning fuel makes a lot of smoke, so fire reads dense at the default; plain smoke or dust emitters may want 2-10.</td>
+</tr>
+<tr>
+<td><code>smoke_fade</code></td>
+<td><code>float</code></td>
+<td><code>0.65</code></td>
+<td>How fast smoke thins out (per second). Lower values let it climb and linger longer.</td>
+</tr>
+<tr>
+<td><code>smoke_ramp</code></td>
+<td><code>Gradient</code></td>
+<td></td>
+<td>The smoke's color by temperature, from <code>0</code> to <code>temperature_range</code> -- e.g. black soot near a fire turning light gray as it cools. Empty uses <code>smoke_color</code> at every temperature. Alpha is ignored (opacity comes from the smoke itself).</td>
+</tr>
+<tr>
+<td><code>temperature_range</code></td>
+<td><code>float</code></td>
+<td><code>2.0</code></td>
+<td>The temperature at the end of <code>heat_ramp</code>.</td>
+</tr>
+<tr>
+<td><code>vorticity</code></td>
+<td><code>float</code></td>
+<td><code>0.6</code></td>
+<td>Vorticity confinement: keeps small swirls alive for rolling, billowing gas.</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>get_stats() -&gt; Dictionary</code></td>
+<td>Diagnostics: <code>running</code>, <code>error</code>, <code>start_ms</code> (grid creation), <code>step_ms</code>, <code>render_calls</code>, <code>render_outputs</code>, <code>readback_bytes</code>, <code>bounds</code> (the gas, with <code>cpu_readback</code>), <code>active_blocks</code> (sparse blocks in use, of <code>max_blocks</code>), <code>scatter_lights</code>...</td>
+</tr>
+<tr>
+<td><code>is_running() -&gt; bool</code></td>
+<td>Whether Flow is running for this node (see the configuration warnings if not).</td>
+</tr>
+<tr>
+<td><code>sample_smoke(position: Vector3) -&gt; float</code></td>
+<td>The smoke at <code>position</code> (world space), from the last CPU readback. Needs <code>cpu_readback</code>; returns <code>-1.0</code> without it. The readback lags a few frames behind the simulation.</td>
+</tr>
+<tr>
+<td><code>sample_temperature(position: Vector3) -&gt; float</code></td>
+<td>The temperature at <code>position</code> (world space), from the last CPU readback, in the same units as <code>PhysXFlowEmitter3D.temperature</code>, <code>ignition_temperature</code> and <code>temperature_range</code> -- e.g. how much a fire hurts or how hot a sensor reads.</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Constant</th>
+<th>Value</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SCATTERING_RESOLUTION_FULL</code></td>
+<td>0</td>
+<td>The glow is worked out for every pixel.</td>
+</tr>
+<tr>
+<td><code>SCATTERING_RESOLUTION_HALF</code></td>
+<td>1</td>
+<td>Half the resolution each way (a quarter of the pixels), scaled up depth-aware.</td>
+</tr>
+<tr>
+<td><code>SCATTERING_RESOLUTION_QUARTER</code></td>
+<td>2</td>
+<td>A quarter of the resolution each way, scaled up depth-aware.</td>
+</tr>
+<tr>
+<td><code>SCATTERING_SHADOW_OMNI</code></td>
+<td>1</td>
+<td><code>OmniLight3D</code> shadows block their glow in the gas.</td>
+</tr>
+<tr>
+<td><code>SCATTERING_SHADOW_SPOT</code></td>
+<td>2</td>
+<td><code>SpotLight3D</code> shadows block their glow in the gas.</td>
+</tr>
+</tbody>
+</table>
+<h3><code>PhysXFlowEmitter3D</code></h3>
+<p>Inherits <code>Node3D</code>. A source of smoke, heat and fuel for a <code>PhysXFlow3D</code>, or a solid in it.</p>
+<p>Feeds the <code>PhysXFlow3D</code> its <code>flow</code> path points at; with <code>flow</code> empty it feeds the scene's only <code>PhysXFlow3D</code> (a warning asks you to set <code>flow</code> when there are several). So it can live anywhere -- inside a vehicle scene by its wheels, say, following the vehicle -- and a level with several flows sets <code>flow</code> per instance. With <code>collision</code> on, it's a solid instead: the gas inside it takes on its motion and holds nothing. Physics bodies near the gas are solids already (see <code>PhysXFlow3D.collide_with_bodies</code>); this is for shapes that aren't physics bodies.</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Type</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>allocate</code></td>
+<td><code>bool</code></td>
+<td><code>true</code></td>
+<td>Whether the emitter grows the gas grid to cover itself. Off, it acts only where there's gas already: a wind or drag zone over a large area (its <code>velocity</code> pushes the smoke and fire that reach it, its <code>temperature</code> cools them at...</td>
+</tr>
+<tr>
+<td><code>burn</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Burn amount put in (combustion that is already under way).</td>
+</tr>
+<tr>
+<td><code>collision</code></td>
+<td><code>bool</code></td>
+<td><code>false</code></td>
+<td>Make this a solid the gas flows around, moving with this node, instead of a source.</td>
+</tr>
+<tr>
+<td><code>couple_rate</code></td>
+<td><code>float</code></td>
+<td><code>2.0</code></td>
+<td>How strongly the emitter drives the gas toward its values (per second).</td>
+</tr>
+<tr>
+<td><code>divergence</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Expansion put in: positive pushes gas outward, as from an explosion.</td>
+</tr>
+<tr>
+<td><code>enabled</code></td>
+<td><code>bool</code></td>
+<td><code>true</code></td>
+<td>Whether the emitter is active.</td>
+</tr>
+<tr>
+<td><code>flow</code></td>
+<td><code>NodePath</code></td>
+<td><code>NodePath(&quot;&quot;)</code></td>
+<td>The <code>PhysXFlow3D</code> to feed. Empty: the scene's only one.</td>
+</tr>
+<tr>
+<td><code>fuel</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Fuel put in; it burns above the flow's <code>PhysXFlow3D.ignition_temperature</code>, making heat and smoke.</td>
+</tr>
+<tr>
+<td><code>radius</code></td>
+<td><code>float</code></td>
+<td><code>0.5</code></td>
+<td>Sphere radius in meters.</td>
+</tr>
+<tr>
+<td><code>shape</code></td>
+<td><code>PhysXFlowEmitter3D.Shape</code></td>
+<td><code>0</code></td>
+<td>The emitter's shape.</td>
+</tr>
+<tr>
+<td><code>size</code></td>
+<td><code>Vector3</code></td>
+<td><code>Vector3(1, 1, 1)</code></td>
+<td>Box size in meters.</td>
+</tr>
+<tr>
+<td><code>smoke</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>Smoke put in.</td>
+</tr>
+<tr>
+<td><code>temperature</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>Temperature put in: hot gas rises and glows (see <code>PhysXFlow3D.heat_ramp</code>).</td>
+</tr>
+<tr>
+<td><code>velocity</code></td>
+<td><code>Vector3</code></td>
+<td><code>Vector3(0, 2, 0)</code></td>
+<td>Velocity put in, in this node's own frame (a nozzle turns with the node), in m/s.</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>get_flow() -&gt; PhysXFlow3D</code></td>
+<td>The <code>PhysXFlow3D</code> this emitter feeds right now, or <code>null</code>.</td>
+</tr>
+<tr>
+<td><code>get_motion_velocity() -&gt; Vector3</code></td>
+<td>This node's world-space velocity over the last physics step (what a solid pushes into the gas).</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Constant</th>
+<th>Value</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SHAPE_SPHERE</code></td>
+<td>0</td>
+<td>A sphere of <code>radius</code>.</td>
+</tr>
+<tr>
+<td><code>SHAPE_BOX</code></td>
+<td>1</td>
+<td>A box of <code>size</code>.</td>
+</tr>
+</tbody>
+</table>
+<h3><code>PhysXFlowPointEmitter3D</code></h3>
+<p>Inherits <code>Node3D</code>. A cloud of points that feed smoke, heat and fuel into a <code>PhysXFlow3D</code>.</p>
+<p>Each point writes its values into the gas cells around it, the way <code>PhysXFlowEmitter3D</code> writes them into its sphere or box. Use it for sources that are many small things rather than one shape: the particles of a burning liquid stream (fire that follows an arcing flamethrower stream and stays where it lands), sparks, a trail. Give it the points with <code>set_points</code> each physics step when they move; they stay until replaced, so a still cloud is set once. To burn a liquid, set <code>source</code> to its <code>PhysXParticleFluid3D</code> instead: the emitter then takes its points from the fluid's particles every step by itself. Positions and velocities are in this node's space. Values without a per-point array (<code>set_point_temperatures</code>, <code>set_point_fuels</code>, <code>set_point_smokes</code>) come from this node's properties, and so do points past the end of a shorter array.</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Type</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>allocate</code></td>
+<td><code>bool</code></td>
+<td><code>true</code></td>
+<td>Whether the points grow the gas grid to cover themselves. Off, they act only where there's gas already.</td>
+</tr>
+<tr>
+<td><code>burn</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Burn written at each point. Most fires set <code>fuel</code> and <code>temperature</code> instead and let the gas burn on its own.</td>
+</tr>
+<tr>
+<td><code>couple_rate</code></td>
+<td><code>float</code></td>
+<td><code>200.0</code></td>
+<td>How fast the cells around each point take on its values, per second. The default (the Flow SDK's) sets them within a step: a point covers only a few cells, so it has to be strong to count. Lower it for points that should only nudge the gas.</td>
+</tr>
+<tr>
+<td><code>divergence</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Expansion at each point: positive values push the gas outward.</td>
+</tr>
+<tr>
+<td><code>enabled</code></td>
+<td><code>bool</code></td>
+<td><code>true</code></td>
+<td>Off, the emitter feeds nothing (its points are kept).</td>
+</tr>
+<tr>
+<td><code>flow</code></td>
+<td><code>NodePath</code></td>
+<td><code>NodePath(&quot;&quot;)</code></td>
+<td>The <code>PhysXFlow3D</code> to feed. Empty: the scene's only one.</td>
+</tr>
+<tr>
+<td><code>fuel</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Fuel at points without their own (<code>set_point_fuels</code>). With <code>temperature</code> above <code>PhysXFlow3D.ignition_temperature</code>, it burns.</td>
+</tr>
+<tr>
+<td><code>smoke</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>Smoke at points without their own (<code>set_point_smokes</code>).</td>
+</tr>
+<tr>
+<td><code>source</code></td>
+<td><code>NodePath</code></td>
+<td><code>NodePath(&quot;&quot;)</code></td>
+<td>A <code>PhysXParticleFluid3D</code> (PBD or MPM) whose particles become the points: every step the emitter replaces its points with the fluid's particle positions, at most <code>source_max_points</code> of them spread over the whole fluid, and drops per-point...</td>
+</tr>
+<tr>
+<td><code>source_max_points</code></td>
+<td><code>int</code></td>
+<td><code>3000</code></td>
+<td>The most points taken from <code>source</code> each step; a larger fluid gives every Nth particle. A few thousand cover a stream; past that the cost grows with little visible gain.</td>
+</tr>
+<tr>
+<td><code>substeps</code></td>
+<td><code>int</code></td>
+<td><code>1</code></td>
+<td>How many times per step the points write into the gas, each time moved back along their velocity by part of the step. More substeps draw a moving point as a streak instead of a dot, for fast points far apart.</td>
+</tr>
+<tr>
+<td><code>temperature</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>Temperature at points without their own (<code>set_point_temperatures</code>).</td>
+</tr>
+<tr>
+<td><code>velocity</code></td>
+<td><code>Vector3</code></td>
+<td><code>Vector3(0, 0, 0)</code></td>
+<td>Velocity, in m/s in this node's space, of points without their own (see <code>set_points</code>). With no velocities at all (this one zero and none per point), the points leave the gas's motion alone, so a burning stream's fire rises from it freely.</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>clear_points() -&gt; void</code></td>
+<td>Removes all points and per-point values: the emitter feeds nothing until <code>set_points</code> is called again.</td>
+</tr>
+<tr>
+<td><code>get_flow() -&gt; PhysXFlow3D</code></td>
+<td>The <code>PhysXFlow3D</code> this emitter feeds right now, or <code>null</code>.</td>
+</tr>
+<tr>
+<td><code>get_source() -&gt; PhysXParticleFluid3D</code></td>
+<td>The <code>PhysXParticleFluid3D</code> <code>source</code> points at, or <code>null</code>.</td>
+</tr>
+<tr>
+<td><code>get_point_count() -&gt; int</code></td>
+<td>How many points the emitter has.</td>
+</tr>
+<tr>
+<td><code>get_point_fuels() -&gt; PackedFloat32Array</code></td>
+<td>The per-point fuel set with <code>set_point_fuels</code>.</td>
+</tr>
+<tr>
+<td><code>get_point_smokes() -&gt; PackedFloat32Array</code></td>
+<td>The per-point smoke set with <code>set_point_smokes</code>.</td>
+</tr>
+<tr>
+<td><code>get_point_temperatures() -&gt; PackedFloat32Array</code></td>
+<td>The per-point temperatures set with <code>set_point_temperatures</code>.</td>
+</tr>
+<tr>
+<td><code>get_point_velocities() -&gt; PackedVector3Array</code></td>
+<td>The per-point velocities set with <code>set_points</code>.</td>
+</tr>
+<tr>
+<td><code>get_points() -&gt; PackedVector3Array</code></td>
+<td>The point positions set with <code>set_points</code>.</td>
+</tr>
+<tr>
+<td><code>set_point_fuels(fuels: PackedFloat32Array) -&gt; void</code></td>
+<td>Fuel per point, in the order of <code>get_points</code>; points past its end use <code>fuel</code>.</td>
+</tr>
+<tr>
+<td><code>set_point_smokes(smokes: PackedFloat32Array) -&gt; void</code></td>
+<td>Smoke per point, in the order of <code>get_points</code>; points past its end use <code>smoke</code>.</td>
+</tr>
+<tr>
+<td><code>set_point_temperatures(temperatures: PackedFloat32Array) -&gt; void</code></td>
+<td>Temperature per point, in the order of <code>get_points</code>; points past its end use <code>temperature</code>.</td>
+</tr>
+<tr>
+<td><code>set_points(positions: PackedVector3Array, velocities: PackedVector3Array = PackedVector3Array()) -&gt; void</code></td>
+<td>Sets the points, in this node's space, and optionally their velocities in m/s (points past the end of <code>velocities</code> use <code>velocity</code>).</td>
+</tr>
+</tbody>
+</table>
+<h3><code>PhysXFlowRenderEffect</code></h3>
+<p>Inherits <code>CompositorEffect</code>. Draws every <code>PhysXFlow3D</code> into the frame.</p>
+<p>A <code>CompositorEffect</code> that runs after transparent geometry and draws each <code>PhysXFlow3D</code> in the world with NVIDIA Flow's ray marcher, compositing the gas into the scene color and against the scene depth. A <code>PhysXParticleFluid3D</code> drawn in <code>PhysXParticleFluid3D.RENDER_MODE_SCREEN_SPACE</code> writes its surface into that depth before transparent geometry, so the gas is marched up to the liquid. <code>PhysXFlow3D</code> installs it by itself, so there's normally nothing to set up (see <code>PhysXFlow3D</code>). Adding one to your own <code>Compositor</code> is also fine, for example to control its order among your effects: it is then used as is and not added a second time.</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>static get_world_compositor(world: World3D) -&gt; Compositor</code></td>
+<td>The <code>Compositor</code> <code>world</code> renders with, which <code>World3D</code> doesn't expose to scripts. For diagnostics and tests.</td>
+</tr>
+</tbody>
+</table>
+<!-- physx-reference:end -->
 </main></div><footer>Diginaat Engine is an independent community fork of Godot Engine, meant as a base to fork and build on. Not affiliated with or endorsed by the Godot Foundation or NVIDIA.
 "Godot" is a trademark of the Godot Foundation. "NVIDIA", "DLSS", "RTX" and "PhysX" are trademarks of NVIDIA Corporation, used only to describe compatibility.
 Code is MIT licensed; see <a href="https://github.com/Diginaat/godot/blob/godot-diginaat-main/THIRD_PARTY_LICENSES.md">third-party licenses</a>.</footer>

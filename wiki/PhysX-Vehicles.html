@@ -111,6 +111,1217 @@ The default engine is a sport bike: 110 N·m to 12,000 RPM, six close gears, abo
 <li>Defaults come from PhysX's own samples, which make a quick car. Tame it with <code>engine_peak_torque</code> and the gear ratios.</li>
 <li>A car on ice? Lower <code>tire_grip</code>. Add water with <a href="PhysX-Water-and-Boats.html">PhysX Water and Boats</a>.</li>
 </ul>
+<!-- physx-reference:start -->
+<h2>Full reference</h2>
+<p>Every property, method, signal and constant of the classes on this page, condensed from the PhysX module's own class reference (press F1 in the editor and search a class name for the complete text). The module and its class reference are by Wild Ox Studios (MIT license). Defaults are shown as the editor shows them.</p>
+<h3><code>PhysXVehicle3D</code></h3>
+<p>Inherits <code>Node3D</code>. A PhysX-specific 4-wheel vehicle, powered by PxVehicle2 -- an alternative to the stock, backend-agnostic <code>VehicleBody3D</code>, not a replacement for it.</p>
+<p><code>VehicleBody3D</code>/<code>VehicleWheel3D</code> work on this module already (no PhysX-specific code needed) and stay the right choice for a project that wants to swap physics backends freely. <code>PhysXVehicle3D</code> exists for real PxVehicle2 capability that backend-agnostic model structurally can't offer: a real engine torque response, Ackermann steering correction (inner/outer front wheels turn by different angles in a turn), and a real slip-based tire friction curve (grip peaks at a small amount of wheel slip and falls off once the tire is fully sliding/locked, instead of one flat friction number). Node structure mirrors <code>VehicleBody3D</code>/<code>VehicleWheel3D</code> on purpose: add a <code>CollisionShape3D</code> child with a <code>BoxShape3D</code> for the chassis, and exactly 4 <code>PhysXVehicleWheel3D</code> children for the wheels -- exactly 2 of them need <code>PhysXVehicleWheel3D.use_as_steering</code> enabled (the front axle).</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Type</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ackermann_strength</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>How much Ackermann steering correction to apply to the front (steering) axle, from <code>0</code> (both front wheels always turn by the same angle, like <code>VehicleWheel3D</code>) to <code>1</code> (full correction: the inside wheel of a turn steers more sharply than...</td>
+</tr>
+<tr>
+<td><code>autobox_down_ratio</code></td>
+<td><code>float</code></td>
+<td><code>0.5</code></td>
+<td>The automatic gearbox shifts down when the engine falls below this fraction of <code>engine_max_rpm</code>. Only with <code>drivetrain</code> set to <code>DRIVETRAIN_ENGINE</code>.</td>
+</tr>
+<tr>
+<td><code>autobox_latency</code></td>
+<td><code>float</code></td>
+<td><code>2.0</code></td>
+<td>The least time, in seconds, between two shifts the automatic gearbox makes. Only with <code>drivetrain</code> set to <code>DRIVETRAIN_ENGINE</code>.</td>
+</tr>
+<tr>
+<td><code>autobox_up_ratio</code></td>
+<td><code>float</code></td>
+<td><code>0.65</code></td>
+<td>The automatic gearbox shifts up when the engine passes this fraction of <code>engine_max_rpm</code>. Only with <code>drivetrain</code> set to <code>DRIVETRAIN_ENGINE</code>.</td>
+</tr>
+<tr>
+<td><code>automatic_transmission</code></td>
+<td><code>bool</code></td>
+<td><code>true</code></td>
+<td>A control, read every physics tick. If <code>true</code>, the automatic gearbox picks the forward gears. While <code>clutch</code> is pressed past halfway it holds its gear, so revving against the clutch for a launch doesn't shift up standing still.</td>
+</tr>
+<tr>
+<td><code>brake</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Brake pedal input, <code>0</code> to <code>1</code>. Scales up to <code>max_brake_torque</code> of braking torque at each wheel. Set every physics tick from script; does not persist on its own the way a real pedal would.</td>
+</tr>
+<tr>
+<td><code>can_sleep</code></td>
+<td><code>bool</code></td>
+<td><code>true</code></td>
+<td>Whether the vehicle is allowed to sleep after remaining below the PhysX space's configured sleep thresholds. The global <code>physics/physx_3d/simulation/allow_sleep</code> project setting can disable sleeping for all PhysX bodies.</td>
+</tr>
+<tr>
+<td><code>center_of_mass</code></td>
+<td><code>Vector3</code></td>
+<td><code>Vector3(0, 0, 0)</code></td>
+<td>The vehicle center of mass in the vehicle's local coordinates when <code>center_of_mass_mode</code> is <code>Custom</code>. Lowering the Y coordinate can make the vehicle more resistant to rollover.</td>
+</tr>
+<tr>
+<td><code>center_of_mass_mode</code></td>
+<td><code>PhysXVehicle3D.CenterOfMassMode</code></td>
+<td><code>0</code></td>
+<td>Whether to derive the center of mass from the chassis <code>CollisionShape3D</code> position (<code>Auto</code>) or use <code>center_of_mass</code> directly (<code>Custom</code>).</td>
+</tr>
+<tr>
+<td><code>clutch</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>A control, read every physics tick: 0 engaged, 1 fully pressed (the engine turns freely of the wheels). Only with <code>drivetrain</code> set to <code>DRIVETRAIN_ENGINE</code>.</td>
+</tr>
+<tr>
+<td><code>clutch_assist</code></td>
+<td><code>bool</code></td>
+<td><code>true</code></td>
+<td>A control, read every physics tick. If <code>true</code>, a manual gearbox changes gear as soon as <code>gear</code> (or <code>reverse</code>) asks, disconnecting the engine for the shift by itself.</td>
+</tr>
+<tr>
+<td><code>clutch_strength</code></td>
+<td><code>float</code></td>
+<td><code>10.0</code></td>
+<td>How strongly the engaged clutch couples the engine to the wheels. A weak clutch slips longer before the engine and wheels match speed. Only with <code>drivetrain</code> set to <code>DRIVETRAIN_ENGINE</code>.</td>
+</tr>
+<tr>
+<td><code>collision_layer</code></td>
+<td><code>int</code></td>
+<td><code>1</code></td>
+<td>Same meaning as <code>CollisionObject3D.collision_layer</code>. Applies to the chassis only -- the wheels do not have their own collision shapes (their ground contact is handled entirely by the suspension, not by a physical wheel shape touching the...</td>
+</tr>
+<tr>
+<td><code>collision_mask</code></td>
+<td><code>int</code></td>
+<td><code>1</code></td>
+<td>Same meaning as <code>CollisionObject3D.collision_mask</code>. Applies to the chassis (see <code>collision_layer</code>) and to the wheels' ground raycasts: like a <code>RayCast3D</code>, a wheel only rests on a shape whose collision layer is in this mask, and never on an...</td>
+</tr>
+<tr>
+<td><code>differential</code></td>
+<td><code>PhysXVehicle3D.Differential</code></td>
+<td><code>0</code></td>
+<td>How the engine's torque is shared between the wheels with <code>PhysXVehicleWheel3D.use_as_traction</code>. Only with <code>drivetrain</code> set to <code>DRIVETRAIN_ENGINE</code>.</td>
+</tr>
+<tr>
+<td><code>drivetrain</code></td>
+<td><code>PhysXVehicle3D.Drivetrain</code></td>
+<td><code>0</code></td>
+<td>How <code>throttle</code> reaches the wheels. <code>DRIVETRAIN_DIRECT</code> is wheel torque up to <code>max_engine_torque</code>. <code>DRIVETRAIN_ENGINE</code> is PhysX's engine drive: an engine, clutch, gearbox and differential, set up with the engine, gearbox and differential...</td>
+</tr>
+<tr>
+<td><code>engine_damping_full_throttle</code></td>
+<td><code>float</code></td>
+<td><code>0.15</code></td>
+<td>How quickly the engine slows on its own at full throttle. The damping eases between this and the zero-throttle rates as the throttle moves. Only with <code>drivetrain</code> set to <code>DRIVETRAIN_ENGINE</code>.</td>
+</tr>
+<tr>
+<td><code>engine_damping_zero_throttle_clutch_disengaged</code></td>
+<td><code>float</code></td>
+<td><code>0.35</code></td>
+<td>How quickly the engine slows on its own with no throttle and the clutch pressed. Only with <code>drivetrain</code> set to <code>DRIVETRAIN_ENGINE</code>.</td>
+</tr>
+<tr>
+<td><code>engine_damping_zero_throttle_clutch_engaged</code></td>
+<td><code>float</code></td>
+<td><code>2.0</code></td>
+<td>How quickly the engine slows on its own with no throttle and the clutch engaged (engine braking). Only with <code>drivetrain</code> set to <code>DRIVETRAIN_ENGINE</code>.</td>
+</tr>
+<tr>
+<td><code>engine_idle_rpm</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>The engine's idle speed, in revolutions per minute. Only with <code>drivetrain</code> set to <code>DRIVETRAIN_ENGINE</code>.</td>
+</tr>
+<tr>
+<td><code>engine_max_rpm</code></td>
+<td><code>float</code></td>
+<td><code>6000.0</code></td>
+<td>The engine's top speed, in revolutions per minute: it can't rev past it. Only with <code>drivetrain</code> set to <code>DRIVETRAIN_ENGINE</code>.</td>
+</tr>
+<tr>
+<td><code>engine_moment_of_inertia</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>The engine's rotational inertia. Lower revs up and down faster. Only with <code>drivetrain</code> set to <code>DRIVETRAIN_ENGINE</code>.</td>
+</tr>
+<tr>
+<td><code>engine_peak_torque</code></td>
+<td><code>float</code></td>
+<td><code>500.0</code></td>
+<td>The engine's torque at the top of <code>engine_torque_curve</code>, in newton-meters, before the gearing multiplies it. Only with <code>drivetrain</code> set to <code>DRIVETRAIN_ENGINE</code>.</td>
+</tr>
+<tr>
+<td><code>engine_torque_curve</code></td>
+<td><code>Curve</code></td>
+<td></td>
+<td>The engine's torque (as a fraction of <code>engine_peak_torque</code>) against its speed (as a fraction of <code>engine_max_rpm</code>): the curve's domain is mapped to 0..1 of the engine speed. PhysX takes 8 points;</td>
+</tr>
+<tr>
+<td><code>final_drive_ratio</code></td>
+<td><code>float</code></td>
+<td><code>4.0</code></td>
+<td>The ratio applied after every gear, between the gearbox and the wheels. Only with <code>drivetrain</code> set to <code>DRIVETRAIN_ENGINE</code>.</td>
+</tr>
+<tr>
+<td><code>front_anti_roll_stiffness</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Anti-roll bar stiffness connecting the front-left and front-right wheels. A positive value is a real anti-roll bar: it resists the difference in suspension compression between the two wheels, reducing body roll during cornering.</td>
+</tr>
+<tr>
+<td><code>gear</code></td>
+<td><code>int</code></td>
+<td><code>1</code></td>
+<td>A control, read every physics tick when <code>automatic_transmission</code> is <code>false</code>: the gear the gearbox goes to. -1 is reverse, 0 neutral, 1 first gear, up to the number of <code>gear_ratios</code>. Only with <code>drivetrain</code> set to <code>DRIVETRAIN_ENGINE</code>.</td>
+</tr>
+<tr>
+<td><code>gear_ratios</code></td>
+<td><code>PackedFloat32Array</code></td>
+<td><code>PackedFloat32Array(4, 2, 1.5, 1.1, 1)</code></td>
+<td>The forward gears' ratios, first gear to top. They must be positive and descending. Only with <code>drivetrain</code> set to <code>DRIVETRAIN_ENGINE</code>.</td>
+</tr>
+<tr>
+<td><code>gear_switch_time</code></td>
+<td><code>float</code></td>
+<td><code>0.5</code></td>
+<td>How long a shift takes, in seconds. The engine is disconnected from the wheels meanwhile. Only with <code>drivetrain</code> set to <code>DRIVETRAIN_ENGINE</code>.</td>
+</tr>
+<tr>
+<td><code>handbrake</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Brake input for the rear wheels only, from <code>0</code> to <code>1</code>, on top of <code>brake</code> (up to <code>max_brake_torque</code>): a parking brake, or to lock the rear wheels into a slide.</td>
+</tr>
+<tr>
+<td><code>limited_slip_center_bias</code></td>
+<td><code>float</code></td>
+<td><code>1.3</code></td>
+<td>With <code>DIFFERENTIAL_LIMITED_SLIP</code> and both axles driven: the largest ratio between the front and rear wheels' speeds before torque moves to the slower axle. 0 leaves it open; otherwise it must be greater than <code>limited_slip_center_target</code>.</td>
+</tr>
+<tr>
+<td><code>limited_slip_center_target</code></td>
+<td><code>float</code></td>
+<td><code>1.29</code></td>
+<td>With <code>DIFFERENTIAL_LIMITED_SLIP</code>: the speed ratio between the axles that moving torque aims for once <code>limited_slip_center_bias</code> is passed. Between 1 and the bias.</td>
+</tr>
+<tr>
+<td><code>limited_slip_front_bias</code></td>
+<td><code>float</code></td>
+<td><code>1.3</code></td>
+<td>With <code>DIFFERENTIAL_LIMITED_SLIP</code> and both front wheels driven: the largest ratio between their speeds before torque moves to the slower wheel. 0 leaves the front axle open; otherwise it must be greater than <code>limited_slip_front_target</code>.</td>
+</tr>
+<tr>
+<td><code>limited_slip_front_target</code></td>
+<td><code>float</code></td>
+<td><code>1.29</code></td>
+<td>With <code>DIFFERENTIAL_LIMITED_SLIP</code>: the front wheels' speed ratio that moving torque aims for once <code>limited_slip_front_bias</code> is passed. Between 1 and the bias.</td>
+</tr>
+<tr>
+<td><code>limited_slip_rate</code></td>
+<td><code>float</code></td>
+<td><code>10.0</code></td>
+<td>With <code>DIFFERENTIAL_LIMITED_SLIP</code>: how quickly a wheel speed ratio is brought to its target.</td>
+</tr>
+<tr>
+<td><code>limited_slip_rear_bias</code></td>
+<td><code>float</code></td>
+<td><code>1.3</code></td>
+<td>With <code>DIFFERENTIAL_LIMITED_SLIP</code> and both rear wheels driven: the largest ratio between their speeds before torque moves to the slower wheel. 0 leaves the rear axle open; otherwise it must be greater than <code>limited_slip_rear_target</code>.</td>
+</tr>
+<tr>
+<td><code>limited_slip_rear_target</code></td>
+<td><code>float</code></td>
+<td><code>1.29</code></td>
+<td>With <code>DIFFERENTIAL_LIMITED_SLIP</code>: the rear wheels' speed ratio that moving torque aims for once <code>limited_slip_rear_bias</code> is passed. Between 1 and the bias.</td>
+</tr>
+<tr>
+<td><code>mass</code></td>
+<td><code>float</code></td>
+<td><code>1500.0</code></td>
+<td>Total mass of the vehicle, in kg.</td>
+</tr>
+<tr>
+<td><code>max_brake_torque</code></td>
+<td><code>float</code></td>
+<td><code>6000.0</code></td>
+<td>The braking torque applied to each wheel when <code>brake</code> is <code>1</code>. Higher values stop the wheel's own rotation faster, but do not by themselves determine whether the tire skids once locked -- see <code>PhysXVehicleWheel3D.tire_friction</code> for that.</td>
+</tr>
+<tr>
+<td><code>max_engine_torque</code></td>
+<td><code>float</code></td>
+<td><code>700.0</code></td>
+<td>The drive torque applied to every wheel with <code>PhysXVehicleWheel3D.use_as_traction</code> enabled when <code>throttle</code> is <code>1</code> (a real direct-drive response, unlike <code>VehicleBody3D.engine_force</code> which is a raw force value with no torque curve).</td>
+</tr>
+<tr>
+<td><code>max_steer_angle</code></td>
+<td><code>float</code></td>
+<td><code>0.6</code></td>
+<td>The steering angle, in radians, applied to the front axle when <code>steer</code> is <code>1</code> or <code>-1</code>. The default (~34°) is a realistic maximum for a real car's front wheels.</td>
+</tr>
+<tr>
+<td><code>moment_of_inertia</code></td>
+<td><code>Vector3</code></td>
+<td><code>Vector3(2000, 2200, 1000)</code></td>
+<td>The vehicle's own rotational inertia around its X/Y/Z axes. Higher values resist rotation (pitch/yaw/roll) more -- tune the Y (yaw) component if the car turns too eagerly or too sluggishly for its size.</td>
+</tr>
+<tr>
+<td><code>physics_material_override</code></td>
+<td><code>PhysicsMaterial</code></td>
+<td></td>
+<td>The contact material of the chassis box: what the vehicle feels like when its body, not its wheels, touches something -- on its roof or side after a flip, grinding along a wall, bottoming out.</td>
+</tr>
+<tr>
+<td><code>rear_anti_roll_stiffness</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Same as <code>front_anti_roll_stiffness</code>, connecting the rear-left and rear-right wheels instead. Tuning front and rear independently changes handling balance: a stiffer (more positive) front bar relative to the rear tends toward understeer,...</td>
+</tr>
+<tr>
+<td><code>reverse</code></td>
+<td><code>bool</code></td>
+<td><code>false</code></td>
+<td>Switches the drivetrain's gear between forward and reverse -- a real gear change (PxVehicle2 has no neutral-coast/instant-reverse shortcut), so <code>throttle</code> in reverse gear still needs to first bring the car to a stop if it was moving...</td>
+</tr>
+<tr>
+<td><code>reverse_gear_ratio</code></td>
+<td><code>float</code></td>
+<td><code>4.0</code></td>
+<td>The reverse gear's ratio, as a positive number. Only with <code>drivetrain</code> set to <code>DRIVETRAIN_ENGINE</code>.</td>
+</tr>
+<tr>
+<td><code>steer</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Steering input, <code>-1</code> to <code>1</code>. Scales up to <code>max_steer_angle</code> on the front (steering) axle, modified by <code>ackermann_strength</code>. Set every physics tick from script.</td>
+</tr>
+<tr>
+<td><code>throttle</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Throttle input, <code>0</code> to <code>1</code>. Scales up to <code>max_engine_torque</code> of drive torque at each traction wheel, in whichever direction <code>reverse</code> currently selects. Set every physics tick from script.</td>
+</tr>
+<tr>
+<td><code>tire_force_point</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Where the tire forces push on the chassis, from <code>0</code> to <code>1</code>. At <code>0</code> (PhysX's own default) they act at the suspension mount, usually above the center of mass, so the body barely pitches or rolls under them.</td>
+</tr>
+<tr>
+<td><code>tire_grip</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>A live multiplier on every tire's grip: below <code>1</code> for ice, mud or wet roads, above for sticky tires. It takes effect at once, without rebuilding the vehicle (the wheels' own <code>tire_*</code> properties rebuild it), so it can follow the ground the...</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>add_collision_exception_with(body: Node) -&gt; void</code></td>
+<td>Stops the car and <code>body</code> (a <code>PhysicsBody3D</code> or another PhysX vehicle) colliding: they pass through each other, its wheels included, as with <code>PhysicsBody3D.add_collision_exception_with</code>.</td>
+</tr>
+<tr>
+<td><code>apply_central_force(force: Vector3) -&gt; void</code></td>
+<td>Applies a world-space force at the chassis's center of mass for this physics step (call it every step to keep pushing), as <code>RigidBody3D.apply_central_force</code>. For autopilot steering and docking assists, wind, gravity wells.</td>
+</tr>
+<tr>
+<td><code>apply_central_impulse(impulse: Vector3) -&gt; void</code></td>
+<td>Applies a one-off world-space impulse at the center of mass, as <code>RigidBody3D.apply_central_impulse</code>: the velocity changes by <code>impulse</code> / <code>mass</code> at once.</td>
+</tr>
+<tr>
+<td><code>apply_force(force: Vector3, position: Vector3 = Vector3(0, 0, 0)) -&gt; void</code></td>
+<td>Applies a world-space force at <code>position</code> for this physics step, as <code>RigidBody3D.apply_force</code>: <code>position</code> is an offset from the car's origin, in world axes. Off the center of mass it also turns the car.</td>
+</tr>
+<tr>
+<td><code>apply_impulse(impulse: Vector3, position: Vector3 = Vector3(0, 0, 0)) -&gt; void</code></td>
+<td>Applies a one-off world-space impulse at <code>position</code> (an offset from the car's origin, in world axes), as <code>RigidBody3D.apply_impulse</code>.</td>
+</tr>
+<tr>
+<td><code>apply_torque(torque: Vector3) -&gt; void</code></td>
+<td>Applies a world-space torque for this physics step, as <code>RigidBody3D.apply_torque</code>.</td>
+</tr>
+<tr>
+<td><code>apply_torque_impulse(impulse: Vector3) -&gt; void</code></td>
+<td>Applies a one-off world-space angular impulse, as <code>RigidBody3D.apply_torque_impulse</code>.</td>
+</tr>
+<tr>
+<td><code>get_actor_position() -&gt; Vector3</code></td>
+<td>The real PhysX actor's own world-space origin -- for comparing against this node's own <code>Node3D.global_position</code> (which tracks the same point) when diagnosing a suspension/placement issue.</td>
+</tr>
+<tr>
+<td><code>get_angular_velocity() -&gt; Vector3</code></td>
+<td>The chassis's world-space angular velocity, in radians per second.</td>
+</tr>
+<tr>
+<td><code>get_collision_exceptions() -&gt; Node[]</code></td>
+<td>The bodies and vehicles this car has collision exceptions with.</td>
+</tr>
+<tr>
+<td><code>get_current_gear() -&gt; int</code></td>
+<td>The gear engaged now, numbered as <code>gear</code>: -1 reverse, 0 neutral, 1 and up forward. It reads 0 while a shift is under way. With <code>DRIVETRAIN_DIRECT</code>, 1, or -1 with <code>reverse</code>.</td>
+</tr>
+<tr>
+<td><code>get_engine_rpm() -&gt; float</code></td>
+<td>The engine speed in revolutions per minute. 0 with <code>DRIVETRAIN_DIRECT</code>.</td>
+</tr>
+<tr>
+<td><code>get_forward() -&gt; Vector3</code></td>
+<td>Current world-space forward direction of the chassis: its local +Z axis, the same forward as <code>VehicleBody3D</code> (<code>Vector3.MODEL_FRONT</code>).</td>
+</tr>
+<tr>
+<td><code>get_forward_speed() -&gt; float</code></td>
+<td>Current speed along the car's own forward axis, in m/s. Positive while driving forward, negative while rolling backward -- a simple way to decide when it is safe to switch <code>reverse</code> on (a real gear should only engage once the car has...</td>
+</tr>
+<tr>
+<td><code>get_linear_velocity() -&gt; Vector3</code></td>
+<td>The chassis's world-space linear velocity. It reads the chassis itself, so a velocity just set with <code>set_linear_velocity</code> or changed by an impulse reads back at once.</td>
+</tr>
+<tr>
+<td><code>get_rid() -&gt; RID</code></td>
+<td>The car's identity in the physics server: a raycast or shape query that hits it, or a <code>CharacterBody3D</code> that bumps into it, reports this RID as the collider's (and the car node as the collider).</td>
+</tr>
+<tr>
+<td><code>get_target_gear() -&gt; int</code></td>
+<td>The gear the gearbox is shifting to, numbered as <code>gear</code> (the current gear when no shift is under way). A new gear is taken only once the current shift has finished (<code>gear_switch_time</code>).</td>
+</tr>
+<tr>
+<td><code>get_wheel_jounce(wheel: int) -&gt; float</code></td>
+<td>How compressed wheel <code>wheel</code>'s suspension is right now, from <code>0</code> (fully extended / max droop) to that wheel's own <code>PhysXVehicleWheel3D.suspension_travel</code> (fully compressed / bottomed out).</td>
+</tr>
+<tr>
+<td><code>get_wheel_separation(wheel: int) -&gt; float</code></td>
+<td><code>0</code> when wheel <code>wheel</code> can reach the ground within its suspension travel. A negative value means the wheel is penetrating the ground even at full compression -- <code>PhysXVehicleWheel3D.suspension_travel</code> is too short for the current ride...</td>
+</tr>
+<tr>
+<td><code>is_sleeping() -&gt; bool</code></td>
+<td>Returns whether the underlying PhysX vehicle actor is currently sleeping.</td>
+</tr>
+<tr>
+<td><code>remove_collision_exception_with(body: Node) -&gt; void</code></td>
+<td>Removes an exception added with <code>add_collision_exception_with</code>.</td>
+</tr>
+<tr>
+<td><code>set_angular_velocity(velocity: Vector3) -&gt; void</code></td>
+<td>Sets the chassis's world-space angular velocity (radians per second) directly.</td>
+</tr>
+<tr>
+<td><code>set_linear_velocity(velocity: Vector3) -&gt; void</code></td>
+<td>Sets the chassis's world-space linear velocity directly. <code>get_linear_velocity</code> reads it back at once.</td>
+</tr>
+<tr>
+<td><code>teleport(transform: Transform3D, keep_velocity: bool = false) -&gt; void</code></td>
+<td>Moves the car to <code>transform</code> at once, without rebuilding it (the same chassis, wheels and settings carry on). Unless <code>keep_velocity</code> is <code>true</code>, it arrives at rest, its wheels no longer spinning.</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Constant</th>
+<th>Value</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>CENTER_OF_MASS_MODE_AUTO</code></td>
+<td>0</td>
+<td>The center of mass is the position of the chassis <code>CollisionShape3D</code> child.</td>
+</tr>
+<tr>
+<td><code>CENTER_OF_MASS_MODE_CUSTOM</code></td>
+<td>1</td>
+<td>The center of mass is <code>center_of_mass</code>.</td>
+</tr>
+<tr>
+<td><code>DIFFERENTIAL_OPEN</code></td>
+<td>0</td>
+<td>The engine's torque is split evenly between the traction wheels, whatever each one does: a wheel on ice spins and the others get no more.</td>
+</tr>
+<tr>
+<td><code>DIFFERENTIAL_LIMITED_SLIP</code></td>
+<td>1</td>
+<td>PhysX's four-wheel-drive differential: torque moves away from a wheel spinning faster than its partner on the same axle, or from the faster axle, past the <code>limited_slip_*</code> biases.</td>
+</tr>
+<tr>
+<td><code>DRIVETRAIN_DIRECT</code></td>
+<td>0</td>
+<td>Throttle is wheel torque, up to <code>max_engine_torque</code>, forward or in reverse.</td>
+</tr>
+<tr>
+<td><code>DRIVETRAIN_ENGINE</code></td>
+<td>1</td>
+<td>PhysX's engine drive: an engine with a torque curve drives the traction wheels through a clutch, a gearbox (automatic or manual) and a differential.</td>
+</tr>
+</tbody>
+</table>
+<h3><code>PhysXMotorcycle3D</code></h3>
+<p>Inherits <code>Node3D</code>. A PhysX-specific 2-wheel vehicle (motorcycle-style), powered by PxVehicle2 -- the same real per-wheel suspension/tire/drivetrain composition <code>PhysXVehicle3D</code> offers for 4 wheels, ported to a 2-wheel layout <code>PhysXVehicle3D</code> itself can't represent.</p>
+<p>PxVehicle2 has no built-in balancing mechanism for a 2-wheel vehicle -- staying upright is left entirely to the caller. This node does not attempt to balance itself; a script (e.g. one attached to this node) is expected to read the orientation/velocity getters below every physics tick and correct <code>set_angular_velocity</code> or apply forces via <code>apply_torque_impulse</code>/<code>apply_force_at_local_position</code> to keep it up, the same way a rider actively balances a real bike. Node structure mirrors <code>PhysXVehicle3D</code>: add a <code>CollisionShape3D</code> child with a <code>BoxShape3D</code> for the chassis, and exactly 2 <code>PhysXVehicleWheel3D</code> children -- one with <code>PhysXVehicleWheel3D.use_as_steering</code> enabled (the front) and one with <code>PhysXVehicleWheel3D.use_as_traction</code> enabled (the rear, matching a real motorcycle's rear-wheel-drive convention).</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Type</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>autobox_down_ratio</code></td>
+<td><code>float</code></td>
+<td><code>0.5</code></td>
+<td>The automatic gearbox shifts down when the engine falls below this fraction of <code>engine_max_rpm</code>. Only with <code>drivetrain</code> set to <code>DRIVETRAIN_ENGINE</code>.</td>
+</tr>
+<tr>
+<td><code>autobox_latency</code></td>
+<td><code>float</code></td>
+<td><code>2.0</code></td>
+<td>The least time, in seconds, between two shifts the automatic gearbox makes. Only with <code>drivetrain</code> set to <code>DRIVETRAIN_ENGINE</code>.</td>
+</tr>
+<tr>
+<td><code>autobox_up_ratio</code></td>
+<td><code>float</code></td>
+<td><code>0.65</code></td>
+<td>The automatic gearbox shifts up when the engine passes this fraction of <code>engine_max_rpm</code>. Only with <code>drivetrain</code> set to <code>DRIVETRAIN_ENGINE</code>.</td>
+</tr>
+<tr>
+<td><code>automatic_transmission</code></td>
+<td><code>bool</code></td>
+<td><code>true</code></td>
+<td>A control, read every physics tick. If <code>true</code>, the automatic gearbox picks the forward gears. While <code>clutch</code> is pressed past halfway it holds its gear, so revving against the clutch for a launch doesn't shift up standing still.</td>
+</tr>
+<tr>
+<td><code>brake</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Brake pedal input, <code>0</code> to <code>1</code>. Scales up to <code>max_brake_torque</code> of braking torque at each wheel. Set every physics tick from script; does not persist on its own the way a real pedal would.</td>
+</tr>
+<tr>
+<td><code>can_sleep</code></td>
+<td><code>bool</code></td>
+<td><code>true</code></td>
+<td>Whether the vehicle is allowed to sleep after remaining below the PhysX space's configured sleep thresholds. The global <code>physics/physx_3d/simulation/allow_sleep</code> project setting can disable sleeping for all PhysX bodies.</td>
+</tr>
+<tr>
+<td><code>center_of_mass</code></td>
+<td><code>Vector3</code></td>
+<td><code>Vector3(0, 0, 0)</code></td>
+<td>The vehicle center of mass in the vehicle's local coordinates when <code>center_of_mass_mode</code> is <code>Custom</code>. In <code>Auto</code> mode, the center of mass follows the chassis <code>CollisionShape3D</code> child position.</td>
+</tr>
+<tr>
+<td><code>center_of_mass_mode</code></td>
+<td><code>PhysXMotorcycle3D.CenterOfMassMode</code></td>
+<td><code>0</code></td>
+<td>Whether to derive the center of mass from the chassis <code>CollisionShape3D</code> position (<code>Auto</code>) or use <code>center_of_mass</code> directly (<code>Custom</code>).</td>
+</tr>
+<tr>
+<td><code>clutch</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>A control, read every physics tick: 0 engaged, 1 fully pressed (the engine turns freely of the wheels). Only with <code>drivetrain</code> set to <code>DRIVETRAIN_ENGINE</code>.</td>
+</tr>
+<tr>
+<td><code>clutch_assist</code></td>
+<td><code>bool</code></td>
+<td><code>true</code></td>
+<td>A control, read every physics tick. If <code>true</code>, a manual gearbox changes gear as soon as <code>gear</code> (or <code>reverse</code>) asks, disconnecting the engine for the shift by itself.</td>
+</tr>
+<tr>
+<td><code>clutch_strength</code></td>
+<td><code>float</code></td>
+<td><code>10.0</code></td>
+<td>How strongly the engaged clutch couples the engine to the wheels. A weak clutch slips longer before the engine and wheels match speed. Only with <code>drivetrain</code> set to <code>DRIVETRAIN_ENGINE</code>.</td>
+</tr>
+<tr>
+<td><code>collision_layer</code></td>
+<td><code>int</code></td>
+<td><code>1</code></td>
+<td>Same meaning as <code>CollisionObject3D.collision_layer</code>. Applies to the chassis only -- the wheels do not have their own collision shapes (their ground contact is handled entirely by the suspension, not by a physical wheel shape touching the...</td>
+</tr>
+<tr>
+<td><code>collision_mask</code></td>
+<td><code>int</code></td>
+<td><code>1</code></td>
+<td>Same meaning as <code>CollisionObject3D.collision_mask</code>. Applies to the chassis (see <code>collision_layer</code>) and to the wheels' ground raycasts: like a <code>RayCast3D</code>, a wheel only rests on a shape whose collision layer is in this mask, and never on an...</td>
+</tr>
+<tr>
+<td><code>drivetrain</code></td>
+<td><code>PhysXMotorcycle3D.Drivetrain</code></td>
+<td><code>0</code></td>
+<td>How <code>throttle</code> reaches the rear wheel. <code>DRIVETRAIN_DIRECT</code> is wheel torque up to <code>max_engine_torque</code>. <code>DRIVETRAIN_ENGINE</code> is PhysX's engine drive, as on <code>PhysXVehicle3D</code>: an engine, clutch and gearbox, set up with the engine and gearbox...</td>
+</tr>
+<tr>
+<td><code>engine_damping_full_throttle</code></td>
+<td><code>float</code></td>
+<td><code>0.02</code></td>
+<td>How quickly the engine slows on its own at full throttle. The damping eases between this and the zero-throttle rates as the throttle moves. Only with <code>drivetrain</code> set to <code>DRIVETRAIN_ENGINE</code>.</td>
+</tr>
+<tr>
+<td><code>engine_damping_zero_throttle_clutch_disengaged</code></td>
+<td><code>float</code></td>
+<td><code>0.04</code></td>
+<td>How quickly the engine slows on its own with no throttle and the clutch pressed. Only with <code>drivetrain</code> set to <code>DRIVETRAIN_ENGINE</code>.</td>
+</tr>
+<tr>
+<td><code>engine_damping_zero_throttle_clutch_engaged</code></td>
+<td><code>float</code></td>
+<td><code>0.25</code></td>
+<td>How quickly the engine slows on its own with no throttle and the clutch engaged (engine braking). Only with <code>drivetrain</code> set to <code>DRIVETRAIN_ENGINE</code>.</td>
+</tr>
+<tr>
+<td><code>engine_idle_rpm</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>The engine's idle speed, in revolutions per minute. Only with <code>drivetrain</code> set to <code>DRIVETRAIN_ENGINE</code>.</td>
+</tr>
+<tr>
+<td><code>engine_max_rpm</code></td>
+<td><code>float</code></td>
+<td><code>12000.0</code></td>
+<td>The engine's top speed, in revolutions per minute: it can't rev past it. Only with <code>drivetrain</code> set to <code>DRIVETRAIN_ENGINE</code>.</td>
+</tr>
+<tr>
+<td><code>engine_moment_of_inertia</code></td>
+<td><code>float</code></td>
+<td><code>0.15</code></td>
+<td>The engine's rotational inertia. Lower revs up and down faster. Only with <code>drivetrain</code> set to <code>DRIVETRAIN_ENGINE</code>.</td>
+</tr>
+<tr>
+<td><code>engine_peak_torque</code></td>
+<td><code>float</code></td>
+<td><code>110.0</code></td>
+<td>The engine's torque at the top of <code>engine_torque_curve</code>, in newton-meters, before the gearing multiplies it. Only with <code>drivetrain</code> set to <code>DRIVETRAIN_ENGINE</code>.</td>
+</tr>
+<tr>
+<td><code>engine_torque_curve</code></td>
+<td><code>Curve</code></td>
+<td></td>
+<td>The engine's torque (as a fraction of <code>engine_peak_torque</code>) against its speed (as a fraction of <code>engine_max_rpm</code>): the curve's domain is mapped to 0..1 of the engine speed. PhysX takes 8 points;</td>
+</tr>
+<tr>
+<td><code>final_drive_ratio</code></td>
+<td><code>float</code></td>
+<td><code>4.5</code></td>
+<td>The ratio applied after every gear, between the gearbox and the wheels. Only with <code>drivetrain</code> set to <code>DRIVETRAIN_ENGINE</code>.</td>
+</tr>
+<tr>
+<td><code>gear</code></td>
+<td><code>int</code></td>
+<td><code>1</code></td>
+<td>A control, read every physics tick when <code>automatic_transmission</code> is <code>false</code>: the gear the gearbox goes to. -1 is reverse, 0 neutral, 1 first gear, up to the number of <code>gear_ratios</code>. Only with <code>drivetrain</code> set to <code>DRIVETRAIN_ENGINE</code>.</td>
+</tr>
+<tr>
+<td><code>gear_ratios</code></td>
+<td><code>PackedFloat32Array</code></td>
+<td><code>PackedFloat32Array(2.6, 1.9, 1.55, 1.3, 1.15, 1.05)</code></td>
+<td>The forward gears' ratios, first gear to top. They must be positive and descending. Only with <code>drivetrain</code> set to <code>DRIVETRAIN_ENGINE</code>.</td>
+</tr>
+<tr>
+<td><code>gear_switch_time</code></td>
+<td><code>float</code></td>
+<td><code>0.15</code></td>
+<td>How long a shift takes, in seconds. The engine is disconnected from the wheels meanwhile. Only with <code>drivetrain</code> set to <code>DRIVETRAIN_ENGINE</code>.</td>
+</tr>
+<tr>
+<td><code>handbrake</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Brake input for the rear wheel only, from <code>0</code> to <code>1</code>, on top of <code>brake</code> (up to <code>max_brake_torque</code>): a parking brake, or to lock the rear wheel into a slide.</td>
+</tr>
+<tr>
+<td><code>mass</code></td>
+<td><code>float</code></td>
+<td><code>220.0</code></td>
+<td>Total mass of the motorcycle, in kg.</td>
+</tr>
+<tr>
+<td><code>max_brake_torque</code></td>
+<td><code>float</code></td>
+<td><code>1200.0</code></td>
+<td>The braking torque applied to each wheel when <code>brake</code> is <code>1</code>. Higher values stop the wheel's own rotation faster, but do not by themselves determine whether the tire skids once locked -- see <code>PhysXVehicleWheel3D.tire_friction</code> for that.</td>
+</tr>
+<tr>
+<td><code>max_engine_torque</code></td>
+<td><code>float</code></td>
+<td><code>250.0</code></td>
+<td>The drive torque applied to the rear (traction) wheel when <code>throttle</code> is <code>1</code> -- the drivetrain is fixed rear-only regardless of <code>PhysXVehicleWheel3D.use_as_traction</code>'s value on either wheel;</td>
+</tr>
+<tr>
+<td><code>max_steer_angle</code></td>
+<td><code>float</code></td>
+<td><code>0.5</code></td>
+<td>The steering angle, in radians, applied to the front wheel when <code>steer</code> is <code>1</code> or <code>-1</code>.</td>
+</tr>
+<tr>
+<td><code>moment_of_inertia</code></td>
+<td><code>Vector3</code></td>
+<td><code>Vector3(40, 55, 20)</code></td>
+<td>The vehicle's own rotational inertia around its X/Y/Z axes. Higher values resist rotation (pitch/yaw/roll) more -- a real motorcycle's roll inertia is much lower than a car's, so this defaults far smaller than...</td>
+</tr>
+<tr>
+<td><code>physics_material_override</code></td>
+<td><code>PhysicsMaterial</code></td>
+<td></td>
+<td>The contact material of the chassis box: what the vehicle feels like when its body, not its wheels, touches something -- on its roof or side after a flip, grinding along a wall, bottoming out.</td>
+</tr>
+<tr>
+<td><code>reverse</code></td>
+<td><code>bool</code></td>
+<td><code>false</code></td>
+<td>Switches the drivetrain's gear between forward and reverse -- a real gear change (PxVehicle2 has no neutral-coast/instant-reverse shortcut), so <code>throttle</code> in reverse gear still needs to first bring the bike to a stop if it was moving...</td>
+</tr>
+<tr>
+<td><code>reverse_gear_ratio</code></td>
+<td><code>float</code></td>
+<td><code>2.6</code></td>
+<td>The reverse gear's ratio, as a positive number. Only with <code>drivetrain</code> set to <code>DRIVETRAIN_ENGINE</code>.</td>
+</tr>
+<tr>
+<td><code>steer</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Steering input, <code>-1</code> to <code>1</code>. Scales up to <code>max_steer_angle</code> on the front wheel. Set every physics tick from script.</td>
+</tr>
+<tr>
+<td><code>throttle</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Throttle input, <code>0</code> to <code>1</code>. Scales up to <code>max_engine_torque</code> of drive torque at the rear wheel, in whichever direction <code>reverse</code> currently selects. Set every physics tick from script.</td>
+</tr>
+<tr>
+<td><code>tire_grip</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>A live multiplier on every tire's grip: below <code>1</code> for ice, mud or wet roads, above for sticky tires. It takes effect at once, without rebuilding the vehicle (the wheels' own <code>tire_*</code> properties rebuild it), so it can follow the ground the...</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>add_collision_exception_with(body: Node) -&gt; void</code></td>
+<td>Stops the motorcycle and <code>body</code> (a <code>PhysicsBody3D</code> or another PhysX vehicle) colliding: they pass through each other, its wheels included, as with <code>PhysicsBody3D.add_collision_exception_with</code>.</td>
+</tr>
+<tr>
+<td><code>apply_central_force(force: Vector3) -&gt; void</code></td>
+<td>Applies a world-space force at the chassis's center of mass for this physics step (call it every step to keep pushing), as <code>RigidBody3D.apply_central_force</code>. For autopilot steering and docking assists, wind, gravity wells.</td>
+</tr>
+<tr>
+<td><code>apply_central_impulse(impulse: Vector3) -&gt; void</code></td>
+<td>Applies a one-off world-space impulse at the center of mass, as <code>RigidBody3D.apply_central_impulse</code>: the velocity changes by <code>impulse</code> / <code>mass</code> at once.</td>
+</tr>
+<tr>
+<td><code>apply_force(force: Vector3, position: Vector3 = Vector3(0, 0, 0)) -&gt; void</code></td>
+<td>Applies a world-space force at <code>position</code> for this physics step, as <code>RigidBody3D.apply_force</code>: <code>position</code> is an offset from the motorcycle's origin, in world axes. Off the center of mass it also turns the motorcycle.</td>
+</tr>
+<tr>
+<td><code>apply_force_at_local_position(force: Vector3, local_position: Vector3) -&gt; void</code></td>
+<td>Applies a continuous world-space <code>force</code> at <code>local_position</code> (in the body's own local/rotated frame, e.g. <code>Node3D.position</code> of a wheel child) -- useful for a script-side balance controller to push at a specific wheel's contact point, such...</td>
+</tr>
+<tr>
+<td><code>apply_impulse(impulse: Vector3, position: Vector3 = Vector3(0, 0, 0)) -&gt; void</code></td>
+<td>Applies a one-off world-space impulse at <code>position</code> (an offset from the motorcycle's origin, in world axes), as <code>RigidBody3D.apply_impulse</code>.</td>
+</tr>
+<tr>
+<td><code>apply_torque(torque: Vector3) -&gt; void</code></td>
+<td>Applies a world-space torque for this physics step, as <code>RigidBody3D.apply_torque</code>.</td>
+</tr>
+<tr>
+<td><code>apply_torque_impulse(impulse: Vector3) -&gt; void</code></td>
+<td>Applies a one-off world-space angular impulse, as <code>RigidBody3D.apply_torque_impulse</code>.</td>
+</tr>
+<tr>
+<td><code>get_actor_position() -&gt; Vector3</code></td>
+<td>The real PhysX actor's own world-space origin -- for comparing against this node's own <code>Node3D.global_position</code> (which tracks the same point) when diagnosing a suspension/placement issue.</td>
+</tr>
+<tr>
+<td><code>get_angular_velocity() -&gt; Vector3</code></td>
+<td>The chassis's world-space angular velocity, in radians per second.</td>
+</tr>
+<tr>
+<td><code>get_collision_exceptions() -&gt; Node[]</code></td>
+<td>The bodies and vehicles this motorcycle has collision exceptions with.</td>
+</tr>
+<tr>
+<td><code>get_current_gear() -&gt; int</code></td>
+<td>The gear engaged now, numbered as <code>gear</code>: -1 reverse, 0 neutral, 1 and up forward. It reads 0 while a shift is under way. With <code>DRIVETRAIN_DIRECT</code>, 1, or -1 with <code>reverse</code>.</td>
+</tr>
+<tr>
+<td><code>get_engine_rpm() -&gt; float</code></td>
+<td>The engine speed in revolutions per minute. 0 with <code>DRIVETRAIN_DIRECT</code>.</td>
+</tr>
+<tr>
+<td><code>get_forward() -&gt; Vector3</code></td>
+<td>Current world-space forward direction of the chassis: its local +Z axis, the same forward as <code>VehicleBody3D</code> (<code>Vector3.MODEL_FRONT</code>).</td>
+</tr>
+<tr>
+<td><code>get_forward_speed() -&gt; float</code></td>
+<td>Current speed along the bike's own forward axis, in m/s. Positive while driving forward, negative while rolling backward -- a simple way to decide when it is safe to switch <code>reverse</code> on (a real gear should only engage once the bike has...</td>
+</tr>
+<tr>
+<td><code>get_linear_velocity() -&gt; Vector3</code></td>
+<td>The chassis's world-space linear velocity. It reads the chassis itself, so a velocity just set with <code>set_linear_velocity</code> or changed by an impulse reads back at once.</td>
+</tr>
+<tr>
+<td><code>get_rid() -&gt; RID</code></td>
+<td>The motorcycle's identity in the physics server: a raycast or shape query that hits it, or a <code>CharacterBody3D</code> that bumps into it, reports this RID as the collider's (and the motorcycle node as the collider).</td>
+</tr>
+<tr>
+<td><code>get_roll_angle() -&gt; float</code></td>
+<td>The chassis's current lean/roll angle, in radians, isolating rotation about the forward axis regardless of yaw (exact when pitch is small, the practical case a lean controller cares about).</td>
+</tr>
+<tr>
+<td><code>get_target_gear() -&gt; int</code></td>
+<td>The gear the gearbox is shifting to, numbered as <code>gear</code> (the current gear when no shift is under way). A new gear is taken only once the current shift has finished (<code>gear_switch_time</code>).</td>
+</tr>
+<tr>
+<td><code>get_up() -&gt; Vector3</code></td>
+<td>Current world-space up direction of the chassis.</td>
+</tr>
+<tr>
+<td><code>get_wheel_camber_angle(wheel: int) -&gt; float</code></td>
+<td>Current camber angle of wheel <code>wheel</code>, in radians. <code>wheel</code> is the child index among this node's <code>PhysXVehicleWheel3D</code> children, in the order they were added.</td>
+</tr>
+<tr>
+<td><code>get_wheel_jounce(wheel: int) -&gt; float</code></td>
+<td>How compressed wheel <code>wheel</code>'s suspension is right now, from <code>0</code> (fully extended / max droop) to that wheel's own <code>PhysXVehicleWheel3D.suspension_travel</code> (fully compressed / bottomed out).</td>
+</tr>
+<tr>
+<td><code>get_wheel_lateral_direction(wheel: int) -&gt; Vector3</code></td>
+<td>The world-space direction PxVehicle2's own tire model currently treats as &quot;lateral&quot; (sideways) for wheel <code>wheel</code> -- a ground-truth diagnostic for checking a balance controller's own assumptions against the real tire model.</td>
+</tr>
+<tr>
+<td><code>get_wheel_lateral_force(wheel: int) -&gt; float</code></td>
+<td>The raw PxVehicle2 tire lateral force PhysX itself computed for wheel <code>wheel</code> this tick, projected onto the chassis's own current right vector.</td>
+</tr>
+<tr>
+<td><code>get_wheel_lateral_force_vector(wheel: int) -&gt; Vector3</code></td>
+<td>Same as <code>get_wheel_lateral_force</code>, but as a full world-space vector instead of a scalar projected onto the chassis's right axis.</td>
+</tr>
+<tr>
+<td><code>get_wheel_lateral_speed(wheel: int) -&gt; float</code></td>
+<td>The sideways (lateral) slip speed of wheel <code>wheel</code>'s contact patch, as PxVehicle2's own tire model computes it.</td>
+</tr>
+<tr>
+<td><code>get_wheel_lateral_velocity(wheel: int) -&gt; Vector3</code></td>
+<td>Same as <code>get_wheel_lateral_speed</code>, but as a full world-space velocity vector.</td>
+</tr>
+<tr>
+<td><code>get_wheel_separation(wheel: int) -&gt; float</code></td>
+<td><code>0</code> when wheel <code>wheel</code> can reach the ground within its suspension travel. A negative value means the wheel is penetrating the ground even at full compression -- <code>PhysXVehicleWheel3D.suspension_travel</code> is too short for the current ride...</td>
+</tr>
+<tr>
+<td><code>is_sleeping() -&gt; bool</code></td>
+<td>Returns whether the underlying PhysX vehicle actor is currently sleeping.</td>
+</tr>
+<tr>
+<td><code>remove_collision_exception_with(body: Node) -&gt; void</code></td>
+<td>Removes an exception added with <code>add_collision_exception_with</code>.</td>
+</tr>
+<tr>
+<td><code>set_angular_velocity(velocity: Vector3) -&gt; void</code></td>
+<td>Sets the chassis's world-space angular velocity (radians per second) directly.</td>
+</tr>
+<tr>
+<td><code>set_linear_velocity(velocity: Vector3) -&gt; void</code></td>
+<td>Sets the chassis's world-space linear velocity directly. <code>get_linear_velocity</code> reads it back at once.</td>
+</tr>
+<tr>
+<td><code>teleport(transform: Transform3D, keep_velocity: bool = false) -&gt; void</code></td>
+<td>Moves the motorcycle to <code>transform</code> at once, without rebuilding it (the same chassis, wheels and settings carry on). Unless <code>keep_velocity</code> is <code>true</code>, it arrives at rest, its wheels no longer spinning.</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Constant</th>
+<th>Value</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>CENTER_OF_MASS_MODE_AUTO</code></td>
+<td>0</td>
+<td>The center of mass is the position of the chassis <code>CollisionShape3D</code> child.</td>
+</tr>
+<tr>
+<td><code>CENTER_OF_MASS_MODE_CUSTOM</code></td>
+<td>1</td>
+<td>The center of mass is <code>center_of_mass</code>.</td>
+</tr>
+<tr>
+<td><code>DRIVETRAIN_DIRECT</code></td>
+<td>0</td>
+<td>Throttle is wheel torque, up to <code>max_engine_torque</code>, forward or in reverse.</td>
+</tr>
+<tr>
+<td><code>DRIVETRAIN_ENGINE</code></td>
+<td>1</td>
+<td>PhysX's engine drive: an engine with a torque curve drives the rear wheel through a clutch and a gearbox (automatic or manual).</td>
+</tr>
+</tbody>
+</table>
+<h3><code>PhysXTank3D</code></h3>
+<p>Inherits <code>Node3D</code>. A PhysX-specific tracked (tank-style) vehicle, powered by PxVehicle2 -- the same real per-wheel suspension/tire/drivetrain composition <code>PhysXVehicle3D</code> and <code>PhysXMotorcycle3D</code> offer, driven entirely by skid-steer instead of a throttle+steer pair.</p>
+<p>PxVehicle2 has no track/tank primitive of its own. Every wheel is driven and none steer; instead, each wheel's own throttle response is set independently every tick from <code>left_ratio</code>/<code>right_ratio</code>, so the two sides of the vehicle can spin in genuinely opposite directions at once for a real pivot turn. Node structure mirrors <code>PhysXVehicle3D</code>/<code>PhysXMotorcycle3D</code>: add a <code>CollisionShape3D</code> child with a <code>BoxShape3D</code> for the hull, and 2 to 16 <code>PhysXVehicleWheel3D</code> children. Which track a wheel belongs to is inferred automatically from its own local X position sign (positive = left, negative = right: the hull faces local +Z, the same forward as <code>VehicleBody3D</code>) -- there is no explicit per-wheel track-side property, and <code>PhysXVehicleWheel3D.use_as_steering</code>/<code>PhysXVehicleWheel3D.use_as_traction</code> are unused on a tank's wheels.</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Type</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>brake</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Brake pedal input, <code>0</code> to <code>1</code>. Scales up to <code>max_brake_torque</code> of braking torque at each wheel, on both tracks at once. Set every physics tick from script; does not persist on its own the way a real pedal would.</td>
+</tr>
+<tr>
+<td><code>can_sleep</code></td>
+<td><code>bool</code></td>
+<td><code>true</code></td>
+<td>Whether the vehicle is allowed to sleep after remaining below the PhysX space's configured sleep thresholds. The global <code>physics/physx_3d/simulation/allow_sleep</code> project setting can disable sleeping for all PhysX bodies.</td>
+</tr>
+<tr>
+<td><code>center_of_mass</code></td>
+<td><code>Vector3</code></td>
+<td><code>Vector3(0, 0, 0)</code></td>
+<td>The vehicle center of mass in the vehicle's local coordinates when <code>center_of_mass_mode</code> is <code>Custom</code>. In <code>Auto</code> mode, the center of mass follows the hull <code>CollisionShape3D</code> child position.</td>
+</tr>
+<tr>
+<td><code>center_of_mass_mode</code></td>
+<td><code>PhysXTank3D.CenterOfMassMode</code></td>
+<td><code>0</code></td>
+<td>Whether to derive the center of mass from the hull <code>CollisionShape3D</code> position (<code>Auto</code>) or use <code>center_of_mass</code> directly (<code>Custom</code>).</td>
+</tr>
+<tr>
+<td><code>collision_layer</code></td>
+<td><code>int</code></td>
+<td><code>1</code></td>
+<td>Same meaning as <code>CollisionObject3D.collision_layer</code>. Applies to the hull only -- the wheels do not have their own collision shapes (their ground contact is handled entirely by the suspension, not by a physical wheel shape touching the...</td>
+</tr>
+<tr>
+<td><code>collision_mask</code></td>
+<td><code>int</code></td>
+<td><code>1</code></td>
+<td>Same meaning as <code>CollisionObject3D.collision_mask</code>. Applies to the hull (see <code>collision_layer</code>) and to the wheels' ground raycasts: like a <code>RayCast3D</code>, a wheel only rests on a shape whose collision layer is in this mask, and never on an...</td>
+</tr>
+<tr>
+<td><code>left_ratio</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Drive input for the left track, <code>-1</code> to <code>1</code>. Scales up to <code>max_engine_torque</code> of drive torque, split evenly across the left track's own wheels; sign is direction, not a separate reverse gear. Set every physics tick from script.</td>
+</tr>
+<tr>
+<td><code>mass</code></td>
+<td><code>float</code></td>
+<td><code>4000.0</code></td>
+<td>Total mass of the tank, in kg.</td>
+</tr>
+<tr>
+<td><code>max_brake_torque</code></td>
+<td><code>float</code></td>
+<td><code>8000.0</code></td>
+<td>The braking torque applied to each wheel when <code>brake</code> is <code>1</code>. Higher values stop the wheel's own rotation faster, but do not by themselves determine whether the tire skids once locked -- see <code>PhysXVehicleWheel3D.tire_friction</code> for that.</td>
+</tr>
+<tr>
+<td><code>max_engine_torque</code></td>
+<td><code>float</code></td>
+<td><code>4000.0</code></td>
+<td>The total drive torque a fully-throttled track produces, split evenly across that track's own wheels -- see <code>left_ratio</code>/<code>right_ratio</code>.</td>
+</tr>
+<tr>
+<td><code>moment_of_inertia</code></td>
+<td><code>Vector3</code></td>
+<td><code>Vector3(8000, 9000, 9000)</code></td>
+<td>The vehicle's own rotational inertia around its X/Y/Z axes. Higher values resist rotation (pitch/yaw/roll) more.</td>
+</tr>
+<tr>
+<td><code>physics_material_override</code></td>
+<td><code>PhysicsMaterial</code></td>
+<td></td>
+<td>The contact material of the hull box: what the vehicle feels like when its body, not its wheels, touches something -- on its roof or side after a flip, grinding along a wall, bottoming out.</td>
+</tr>
+<tr>
+<td><code>right_ratio</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Drive input for the right track, <code>-1</code> to <code>1</code>. Same convention as <code>left_ratio</code>, applied to the right track's own wheels. Setting <code>left_ratio</code> and <code>right_ratio</code> to opposite signs pivots the vehicle in place.</td>
+</tr>
+<tr>
+<td><code>tire_grip</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>A live multiplier on every tire's grip: below <code>1</code> for ice, mud or wet roads, above for sticky tires. It takes effect at once, without rebuilding the vehicle (the wheels' own <code>tire_*</code> properties rebuild it), so it can follow the ground the...</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>add_collision_exception_with(body: Node) -&gt; void</code></td>
+<td>Stops the tank and <code>body</code> (a <code>PhysicsBody3D</code> or another PhysX vehicle) colliding: they pass through each other, its wheels included, as with <code>PhysicsBody3D.add_collision_exception_with</code>.</td>
+</tr>
+<tr>
+<td><code>apply_central_force(force: Vector3) -&gt; void</code></td>
+<td>Applies a world-space force at the chassis's center of mass for this physics step (call it every step to keep pushing), as <code>RigidBody3D.apply_central_force</code>. For autopilot steering and docking assists, wind, gravity wells.</td>
+</tr>
+<tr>
+<td><code>apply_central_impulse(impulse: Vector3) -&gt; void</code></td>
+<td>Applies a one-off world-space impulse at the center of mass, as <code>RigidBody3D.apply_central_impulse</code>: the velocity changes by <code>impulse</code> / <code>mass</code> at once.</td>
+</tr>
+<tr>
+<td><code>apply_force(force: Vector3, position: Vector3 = Vector3(0, 0, 0)) -&gt; void</code></td>
+<td>Applies a world-space force at <code>position</code> for this physics step, as <code>RigidBody3D.apply_force</code>: <code>position</code> is an offset from the tank's origin, in world axes. Off the center of mass it also turns the tank.</td>
+</tr>
+<tr>
+<td><code>apply_impulse(impulse: Vector3, position: Vector3 = Vector3(0, 0, 0)) -&gt; void</code></td>
+<td>Applies a one-off world-space impulse at <code>position</code> (an offset from the tank's origin, in world axes), as <code>RigidBody3D.apply_impulse</code>.</td>
+</tr>
+<tr>
+<td><code>apply_torque(torque: Vector3) -&gt; void</code></td>
+<td>Applies a world-space torque for this physics step, as <code>RigidBody3D.apply_torque</code>.</td>
+</tr>
+<tr>
+<td><code>apply_torque_impulse(impulse: Vector3) -&gt; void</code></td>
+<td>Applies a one-off world-space angular impulse, as <code>RigidBody3D.apply_torque_impulse</code>.</td>
+</tr>
+<tr>
+<td><code>get_actor_position() -&gt; Vector3</code></td>
+<td>The real PhysX actor's own world-space origin -- for comparing against this node's own <code>Node3D.global_position</code> (which tracks the same point) when diagnosing a suspension/placement issue.</td>
+</tr>
+<tr>
+<td><code>get_angular_velocity() -&gt; Vector3</code></td>
+<td>The chassis's world-space angular velocity, in radians per second.</td>
+</tr>
+<tr>
+<td><code>get_collision_exceptions() -&gt; Node[]</code></td>
+<td>The bodies and vehicles this tank has collision exceptions with.</td>
+</tr>
+<tr>
+<td><code>get_forward() -&gt; Vector3</code></td>
+<td>Current world-space forward direction of the hull: its local +Z axis, the same forward as <code>VehicleBody3D</code> (<code>Vector3.MODEL_FRONT</code>).</td>
+</tr>
+<tr>
+<td><code>get_forward_speed() -&gt; float</code></td>
+<td>Current speed along the hull's own forward axis, in m/s. Positive while driving forward, negative while driving backward.</td>
+</tr>
+<tr>
+<td><code>get_linear_velocity() -&gt; Vector3</code></td>
+<td>The chassis's world-space linear velocity. It reads the chassis itself, so a velocity just set with <code>set_linear_velocity</code> or changed by an impulse reads back at once.</td>
+</tr>
+<tr>
+<td><code>get_rid() -&gt; RID</code></td>
+<td>The tank's identity in the physics server: a raycast or shape query that hits it, or a <code>CharacterBody3D</code> that bumps into it, reports this RID as the collider's (and the tank node as the collider).</td>
+</tr>
+<tr>
+<td><code>get_up() -&gt; Vector3</code></td>
+<td>Current world-space up direction of the hull.</td>
+</tr>
+<tr>
+<td><code>get_wheel_jounce(wheel: int) -&gt; float</code></td>
+<td>How compressed wheel <code>wheel</code>'s suspension is right now, from <code>0</code> (fully extended / max droop) to that wheel's own <code>PhysXVehicleWheel3D.suspension_travel</code> (fully compressed / bottomed out).</td>
+</tr>
+<tr>
+<td><code>get_wheel_separation(wheel: int) -&gt; float</code></td>
+<td><code>0</code> when wheel <code>wheel</code> can reach the ground within its suspension travel. A negative value means the wheel is penetrating the ground even at full compression -- <code>PhysXVehicleWheel3D.suspension_travel</code> is too short for the current ride...</td>
+</tr>
+<tr>
+<td><code>is_sleeping() -&gt; bool</code></td>
+<td>Returns whether the underlying PhysX vehicle actor is currently sleeping.</td>
+</tr>
+<tr>
+<td><code>remove_collision_exception_with(body: Node) -&gt; void</code></td>
+<td>Removes an exception added with <code>add_collision_exception_with</code>.</td>
+</tr>
+<tr>
+<td><code>set_angular_velocity(velocity: Vector3) -&gt; void</code></td>
+<td>Sets the chassis's world-space angular velocity (radians per second) directly.</td>
+</tr>
+<tr>
+<td><code>set_linear_velocity(velocity: Vector3) -&gt; void</code></td>
+<td>Sets the chassis's world-space linear velocity directly. <code>get_linear_velocity</code> reads it back at once.</td>
+</tr>
+<tr>
+<td><code>teleport(transform: Transform3D, keep_velocity: bool = false) -&gt; void</code></td>
+<td>Moves the tank to <code>transform</code> at once, without rebuilding it (the same chassis, wheels and settings carry on). Unless <code>keep_velocity</code> is <code>true</code>, it arrives at rest, its wheels no longer spinning.</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Constant</th>
+<th>Value</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>CENTER_OF_MASS_MODE_AUTO</code></td>
+<td>0</td>
+<td>The center of mass is the position of the hull <code>CollisionShape3D</code> child.</td>
+</tr>
+<tr>
+<td><code>CENTER_OF_MASS_MODE_CUSTOM</code></td>
+<td>1</td>
+<td>The center of mass is <code>center_of_mass</code>.</td>
+</tr>
+</tbody>
+</table>
+<h3><code>PhysXVehicleWheel3D</code></h3>
+<p>Inherits <code>Node3D</code>. One wheel of a <code>PhysXVehicle3D</code> or <code>PhysXMotorcycle3D</code>. Add exactly 4 as children of a <code>PhysXVehicle3D</code>, or 2 of a <code>PhysXMotorcycle3D</code>, the same way <code>VehicleWheel3D</code> children work on a <code>VehicleBody3D</code>.</p>
+<p>This node's own <code>Node3D.position</code> is where the wheel rests under its own static share of the vehicle's weight -- the same convention <code>VehicleWheel3D</code>'s own position uses. It is not a separate offset property, so a <code>MeshInstance3D</code> parented under it lines up with the real, live wheel motion (suspension jounce, steering angle, roll) automatically, with no manual transform syncing, and the Inspector's own gizmo shows the wheel sitting exactly where Play will settle it -- no separate editor-time-vs-runtime estimate involved. Exactly 2 of a <code>PhysXVehicle3D</code>'s 4 wheels (the front axle), or 1 of a <code>PhysXMotorcycle3D</code>'s 2 (the front wheel), must have <code>use_as_steering</code> enabled -- the vehicle shows a configuration warning if that is not the case.</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Type</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>damping_rate</code></td>
+<td><code>float</code></td>
+<td><code>0.25</code></td>
+<td>Damping applied to the wheel's own spin (rotation around its axle), independent of the tire's road grip -- resists the wheel spinning up or down, similar to driveline/bearing friction.</td>
+</tr>
+<tr>
+<td><code>half_width</code></td>
+<td><code>float</code></td>
+<td><code>0.15</code></td>
+<td>Half the wheel's thickness, in meters.</td>
+</tr>
+<tr>
+<td><code>radius</code></td>
+<td><code>float</code></td>
+<td><code>0.35</code></td>
+<td>The wheel's radius, in meters -- also the size the suspension raycast uses to place the wheel above the ground, so this should match whatever wheel mesh is parented under this node.</td>
+</tr>
+<tr>
+<td><code>suspension_damping</code></td>
+<td><code>float</code></td>
+<td><code>5200.0</code></td>
+<td>How strongly the suspension resists the <em>rate</em> of compression change, separate from <code>suspension_stiffness</code>'s resistance to compression itself -- higher values settle bounces (from a bump, or landing after a jump) faster, with less...</td>
+</tr>
+<tr>
+<td><code>suspension_stiffness</code></td>
+<td><code>float</code></td>
+<td><code>22000.0</code></td>
+<td>The suspension spring's stiffness, in N/m. The default matches PhysX's own reference vehicle scaled to this node's default <code>PhysXVehicle3D.mass</code> (same stiffness-to-sprung-mass ratio, roughly a 1.2Hz natural frequency) -- too high and...</td>
+</tr>
+<tr>
+<td><code>suspension_travel</code></td>
+<td><code>float</code></td>
+<td><code>0.22</code></td>
+<td>How far the suspension can move from full droop to full compression, in meters -- matches PhysX's own reference vehicle. <code>Node3D.position</code> (the resting point) sits somewhere inside this range, not at either end, so raising this alone does...</td>
+</tr>
+<tr>
+<td><code>tire_camber_stiffness</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>How much lateral force the tire develops from camber angle. This is useful for leaned motorcycle tires; zero disables camber-generated force.</td>
+</tr>
+<tr>
+<td><code>tire_friction</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>The tire's peak grip coefficient, reached at ~10% wheel slip. Grip below and above that point is scaled by <code>tire_rest_grip</code> and <code>tire_slide_grip</code> -- a real tire (and <code>VehicleWheel3D</code>'s own simpler single-coefficient model) grips less once...</td>
+</tr>
+<tr>
+<td><code>tire_lateral_stiffness</code></td>
+<td><code>float</code></td>
+<td><code>20000.0</code></td>
+<td>How much sideways (cornering) force the tire develops per unit of lateral slip angle. Higher values corner more sharply for the same steering input, at the cost of feeling less forgiving/more twitchy.</td>
+</tr>
+<tr>
+<td><code>tire_longitudinal_stiffness</code></td>
+<td><code>float</code></td>
+<td><code>20000.0</code></td>
+<td>How much forward/backward (acceleration or braking) force the tire develops per unit of longitudinal slip. Higher values put down power more directly for the same throttle/brake input, at the cost of feeling less forgiving/more twitchy.</td>
+</tr>
+<tr>
+<td><code>tire_rest_grip</code></td>
+<td><code>float</code></td>
+<td><code>0.9</code></td>
+<td>Grip at zero wheel slip, as a fraction of <code>tire_friction</code>. Lower than <code>1.0</code> so grip still ramps up toward the peak at ~10% slip rather than starting there.</td>
+</tr>
+<tr>
+<td><code>tire_slide_grip</code></td>
+<td><code>float</code></td>
+<td><code>0.7</code></td>
+<td>Grip once the tire is fully sliding/locked (100% wheel slip), as a fraction of <code>tire_friction</code>. Lower values make a locked wheel (hard braking) or a spun-out wheel (hard throttle) slide/skid more readily instead of gripping like a rolling...</td>
+</tr>
+<tr>
+<td><code>use_as_steering</code></td>
+<td><code>bool</code></td>
+<td><code>false</code></td>
+<td>Whether this wheel steers (the front axle, or a motorcycle's front wheel). Exactly 2 of a <code>PhysXVehicle3D</code>'s 4 wheels, or 1 of a <code>PhysXMotorcycle3D</code>'s 2, must have this enabled -- the vehicle shows a configuration warning otherwise.</td>
+</tr>
+<tr>
+<td><code>use_as_traction</code></td>
+<td><code>bool</code></td>
+<td><code>true</code></td>
+<td>Whether this wheel of a <code>PhysXVehicle3D</code> receives engine torque from <code>PhysXVehicle3D.throttle</code>. All 4 wheels default to <code>true</code> (all-wheel drive) -- disable on the rear (or front) pair for front-wheel (or rear-wheel) drive instead.</td>
+</tr>
+<tr>
+<td><code>wheel_mass</code></td>
+<td><code>float</code></td>
+<td><code>20.0</code></td>
+<td>The wheel's own mass, in kg -- affects how quickly it spins up/down under engine torque or braking, independent of the vehicle's own <code>PhysXVehicle3D.mass</code>.</td>
+</tr>
+<tr>
+<td><code>wheel_moment_of_inertia</code></td>
+<td><code>float</code></td>
+<td><code>1.2</code></td>
+<td>The wheel's own rotational inertia around its axle -- higher values make its spin speed change more sluggishly under engine torque or braking.</td>
+</tr>
+</tbody>
+</table>
+<!-- physx-reference:end -->
 </main></div><footer>Diginaat Engine is an independent community fork of Godot Engine, meant as a base to fork and build on. Not affiliated with or endorsed by the Godot Foundation or NVIDIA.
 "Godot" is a trademark of the Godot Foundation. "NVIDIA", "DLSS", "RTX" and "PhysX" are trademarks of NVIDIA Corporation, used only to describe compatibility.
 Code is MIT licensed; see <a href="https://github.com/Diginaat/godot/blob/godot-diginaat-main/THIRD_PARTY_LICENSES.md">third-party licenses</a>.</footer>

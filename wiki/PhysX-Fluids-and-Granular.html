@@ -162,6 +162,374 @@ get plowed and cratered by bodies moving through them. Tune with <code>density</
 <h2>Related</h2>
 <p><a href="PhysX-Smoke-and-Fire.html">PhysX Smoke and Fire</a> can burn fluid: a <code>PhysXFlowPointEmitter3D</code> can take its points from a fluid's particles, so a liquid
 flamethrower leaves fire where it lands. Light shafts are blocked by screen-space fluid, see <a href="PhysX-Visual-Effects.html">PhysX Visual Effects</a>.</p>
+<!-- physx-reference:start -->
+<h2>Full reference</h2>
+<p>Every property, method, signal and constant of the classes on this page, condensed from the PhysX module's own class reference (press F1 in the editor and search a class name for the complete text). The module and its class reference are by Wild Ox Studios (MIT license). Defaults are shown as the editor shows them.</p>
+<h3><code>PhysXParticleFluid3D</code></h3>
+<p>Inherits <code>GeometryInstance3D</code>. A GPU position-based fluid simulated by the PhysX physics backend.</p>
+<p>Fills a box-shaped region with fluid particles that are simulated on the GPU and collide with the rigid bodies in the same space. The particles are drawn as a <code>MultiMesh</code> of small spheres; <code>GeometryInstance3D.material_override</code> applies to them. Particles can also be streamed in over time by enabling <code>emitting</code>, which turns the node into a faucet or hose: particles spawn near the node origin at <code>emission_rate</code> per second with <code>emission_velocity</code> (in node-local space) and, once <code>particle_count</code> is reached, the oldest particles are recycled. Two solvers back the node, chosen by <code>solver</code>. The <strong>PBD</strong> solver is PhysX 5's position-based fluid and needs a usable CUDA device; it supports foam (<code>foam_enabled</code>) and the anisotropic surface (<code>surface_anisotropy</code>). The <strong>MPM</strong> solver is a material-point-method fluid that runs on any GPU through plain compute shaders, for machines without CUDA;</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Type</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>adhesion</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>PBD solver only. How much the fluid sticks to the surfaces it touches: <code>0</code> runs off cleanly like water, higher values cling like honey or blood on a wall.</td>
+</tr>
+<tr>
+<td><code>cohesion</code></td>
+<td><code>float</code></td>
+<td><code>0.02</code></td>
+<td>How strongly particles clump together. Higher values give a more gel-like fluid.</td>
+</tr>
+<tr>
+<td><code>emission_radius</code></td>
+<td><code>float</code></td>
+<td><code>0.1</code></td>
+<td>Radius of the disc around the node origin that streamed particles spawn within, in meters. Only used while <code>emitting</code>.</td>
+</tr>
+<tr>
+<td><code>emission_rate</code></td>
+<td><code>float</code></td>
+<td><code>2000.0</code></td>
+<td>Number of particles spawned per second while <code>emitting</code>.</td>
+</tr>
+<tr>
+<td><code>emission_velocity</code></td>
+<td><code>Vector3</code></td>
+<td><code>Vector3(0, -3, 0)</code></td>
+<td>Initial velocity given to streamed particles, in node-local space (it is rotated by the node's global transform). Its length is the spawn speed. Only used while <code>emitting</code>.</td>
+</tr>
+<tr>
+<td><code>emitting</code></td>
+<td><code>bool</code></td>
+<td><code>false</code></td>
+<td>When enabled, the node continuously streams new particles from its origin, acting as a faucet or hose. Once <code>particle_count</code> particles are live, the oldest are recycled to make room.</td>
+</tr>
+<tr>
+<td><code>foam_buoyancy</code></td>
+<td><code>float</code></td>
+<td><code>0.9</code></td>
+<td>How strongly bubble-type foam particles (those below the surface) rise back up, from 0 to 1. Only used when <code>foam_enabled</code> is set.</td>
+</tr>
+<tr>
+<td><code>foam_enabled</code></td>
+<td><code>bool</code></td>
+<td><code>false</code></td>
+<td>When enabled, the solver spawns diffuse particles — foam, spray and bubbles — wherever the fluid is agitated enough (splashes, streams hitting a pool, fast-moving crests). They do not affect the fluid.</td>
+</tr>
+<tr>
+<td><code>foam_lifetime</code></td>
+<td><code>float</code></td>
+<td><code>1.5</code></td>
+<td>How long, in seconds, a diffuse particle lives before it disappears. Only used when <code>foam_enabled</code> is set.</td>
+</tr>
+<tr>
+<td><code>foam_particle_count</code></td>
+<td><code>int</code></td>
+<td><code>16384</code></td>
+<td>Maximum number of diffuse particles. Only used when <code>foam_enabled</code> is set.</td>
+</tr>
+<tr>
+<td><code>foam_size</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Froth clump scale, in meters, for the foam layer — independent of <code>particle_size</code>. Larger values give chunkier sea-foam, smaller values a finer spray. <code>0</code> means follow <code>particle_size</code>. Only used when <code>foam_enabled</code> is set;</td>
+</tr>
+<tr>
+<td><code>foam_threshold</code></td>
+<td><code>float</code></td>
+<td><code>300.0</code></td>
+<td>How agitated the fluid must be locally before diffuse particles spawn there. Lower values produce foam more readily. Only used when <code>foam_enabled</code> is set.</td>
+</tr>
+<tr>
+<td><code>gravity_scale</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>Multiplies the gravity the fluid falls with. The PBD solver takes a change at once; the MPM solver takes it at its next configure (<code>spawn</code>, or a grid rebuild), like <code>viscosity</code>.</td>
+</tr>
+<tr>
+<td><code>mpm_auto_colliders</code></td>
+<td><code>bool</code></td>
+<td><code>false</code></td>
+<td>MPM solver only. When enabled, the fluid also collides with every non-static <code>PhysicsBody3D</code> overlapping <code>mpm_domain_size</code> each step — the player, thrown objects, moving platforms — without listing them in <code>mpm_colliders</code>, the way the PBD...</td>
+</tr>
+<tr>
+<td><code>mpm_colliders</code></td>
+<td><code>NodePath[]</code></td>
+<td><code>[]</code></td>
+<td>MPM solver only. <code>PhysicsBody3D</code> (or <code>CollisionShape3D</code>) nodes the fluid collides with, resolved to an analytic sphere, box, capsule, cylinder or plane from each node's first shape.</td>
+</tr>
+<tr>
+<td><code>mpm_domain_size</code></td>
+<td><code>Vector3</code></td>
+<td><code>Vector3(6, 6, 6)</code></td>
+<td>MPM solver only. The MPM fluid is <strong>boundless</strong> — its grid follows the fluid, so this no longer confines it. It still sets: the box <code>spawn</code> fills (with <code>spawn_region_size</code>), the volume <code>mpm_auto_colliders</code> scans for nearby bodies, and —...</td>
+</tr>
+<tr>
+<td><code>mpm_grid_resolution</code></td>
+<td><code>int</code></td>
+<td><code>0</code></td>
+<td><code>PhysXGranular3D</code> only (hidden on the fluid). Number of dense grid cells along the box's X axis. <code>0</code> derives it from <code>particle_size</code> at roughly two cells per grain.</td>
+</tr>
+<tr>
+<td><code>mpm_stiffness</code></td>
+<td><code>float</code></td>
+<td><code>6000.0</code></td>
+<td>MPM solver only. Pressure stiffness of the weakly-compressible fluid. Higher values resist compression harder (less springy, more incompressible) but need more <code>mpm_substeps</code> to stay stable.</td>
+</tr>
+<tr>
+<td><code>mpm_substeps</code></td>
+<td><code>int</code></td>
+<td><code>5</code></td>
+<td>MPM solver only. Simulation substeps per physics frame. More substeps are more stable and more expensive; the grid-density pressure model stays stable at low counts, so the default is deliberately small.</td>
+</tr>
+<tr>
+<td><code>particle_count</code></td>
+<td><code>int</code></td>
+<td><code>4096</code></td>
+<td>Capacity of the particle buffer. For <code>spawn</code> this is also limited by how many fit in <code>spawn_region_size</code> at <code>particle_size</code> spacing; for <code>emitting</code> it is the point at which the oldest particles start being recycled.</td>
+</tr>
+<tr>
+<td><code>particle_size</code></td>
+<td><code>float</code></td>
+<td><code>0.1</code></td>
+<td>Rest distance between neighboring particles, in meters. Also the diameter of the rendered spheres. Drives the fluid's rest density.</td>
+</tr>
+<tr>
+<td><code>render_mode</code></td>
+<td><code>PhysXParticleFluid3D.RenderMode</code></td>
+<td><code>0</code></td>
+<td>How the fluid is drawn. <code>RENDER_MODE_ISOSURFACE</code> marches a mesh every few steps (the most expensive on the CPU (PBD) path, but a real mesh: it casts shadows and shows in reflections and other cameras);</td>
+</tr>
+<tr>
+<td><code>screen_space_radius</code></td>
+<td><code>float</code></td>
+<td><code>1.5</code></td>
+<td>With <code>RENDER_MODE_SCREEN_SPACE</code>, each particle's sphere, in <code>particle_size</code>: larger merges sparse particles (a fast stream) into one surface.</td>
+</tr>
+<tr>
+<td><code>screen_space_refraction</code></td>
+<td><code>float</code></td>
+<td><code>0.04</code></td>
+<td>With <code>RENDER_MODE_SCREEN_SPACE</code> and no material override, how much the fluid bends what is behind it. A <code>StandardMaterial3D</code> override with refraction on uses its own refraction scale instead.</td>
+</tr>
+<tr>
+<td><code>screen_space_resolution</code></td>
+<td><code>PhysXParticleFluid3D.ScreenSpaceResolution</code></td>
+<td><code>1</code></td>
+<td>With <code>RENDER_MODE_SCREEN_SPACE</code>, the resolution the particles are splatted and smoothed at; the surface is still shaded at full resolution, and its edge against the scene's geometry stays sharp.</td>
+</tr>
+<tr>
+<td><code>screen_space_smoothing</code></td>
+<td><code>float</code></td>
+<td><code>3.0</code></td>
+<td>With <code>RENDER_MODE_SCREEN_SPACE</code>, how far the surface is smoothed, in <code>particle_size</code>: higher melts the spheres into a calmer surface.</td>
+</tr>
+<tr>
+<td><code>screen_space_tint</code></td>
+<td><code>Color</code></td>
+<td><code>Color(0.53, 0.85, 0.92, 1)</code></td>
+<td>With <code>RENDER_MODE_SCREEN_SPACE</code> and no material override, the colour 10 cm of fluid lets through: what's behind it is tinted by that through 10 cm and more deeply through more (the default takes out red first, so deep water turns...</td>
+</tr>
+<tr>
+<td><code>solver</code></td>
+<td><code>PhysXParticleFluid3D.SolverBackend</code></td>
+<td><code>0</code></td>
+<td>Which fluid solver simulates the particles. <code>Auto</code> uses the PBD solver when a CUDA device is present and falls back to the MPM compute solver otherwise; the dropdown shows which one it picks on this machine.</td>
+</tr>
+<tr>
+<td><code>spawn_on_ready</code></td>
+<td><code>bool</code></td>
+<td><code>true</code></td>
+<td>When enabled, <code>spawn</code> runs automatically the first time the node enters the world outside the editor.</td>
+</tr>
+<tr>
+<td><code>spawn_region_size</code></td>
+<td><code>Vector3</code></td>
+<td><code>Vector3(1, 1, 1)</code></td>
+<td>Size of the box, centered on the node, that <code>spawn</code> fills with particles.</td>
+</tr>
+<tr>
+<td><code>surface_anisotropy</code></td>
+<td><code>bool</code></td>
+<td><code>false</code></td>
+<td>Only used when <code>surface_mesh</code> is enabled. Anisotropy is PhysX computing a per-particle ellipsoid from each particle's neighbor distribution instead of treating every particle as a sphere: a particle deep in the fluid stays round, while one...</td>
+</tr>
+<tr>
+<td><code>surface_friction</code></td>
+<td><code>float</code></td>
+<td><code>0.2</code></td>
+<td>PBD solver only. Friction between the fluid and the surfaces it flows over. Low values let particles keep sliding once the fluid has thinned out to a single layer, so a pool frays into stray droplets creeping across the floor;</td>
+</tr>
+<tr>
+<td><code>surface_mesh</code></td>
+<td><code>bool</code></td>
+<td></td>
+<td><code>true</code> is <code>render_mode</code> <code>RENDER_MODE_ISOSURFACE</code>, <code>false</code> <code>RENDER_MODE_PARTICLES</code>. Still read from scenes saved with it; no longer saved.</td>
+</tr>
+<tr>
+<td><code>surface_tension</code></td>
+<td><code>float</code></td>
+<td><code>0.006</code></td>
+<td>Strength of the force that minimizes the fluid's surface area, rounding off droplets and edges.</td>
+</tr>
+<tr>
+<td><code>viscosity</code></td>
+<td><code>float</code></td>
+<td><code>0.01</code></td>
+<td>Resistance to flow. Higher values make the fluid thicker and slower, like honey.</td>
+</tr>
+<tr>
+<td><code>vorticity</code></td>
+<td><code>float</code></td>
+<td><code>8.0</code></td>
+<td>Vorticity confinement. Re-injects swirling motion that the solver would otherwise damp out, keeping the fluid lively.</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>clear() -&gt; void</code></td>
+<td>Removes every particle.</td>
+</tr>
+<tr>
+<td><code>get_live_foam_count() -&gt; int</code></td>
+<td>Returns the number of diffuse (foam, spray, bubble) particles currently alive. Always <code>0</code> unless <code>foam_enabled</code> is set.</td>
+</tr>
+<tr>
+<td><code>get_live_particle_count() -&gt; int</code></td>
+<td>Returns the number of particles currently simulated.</td>
+</tr>
+<tr>
+<td><code>get_mpm_step_msec() -&gt; float</code></td>
+<td>Returns how long the last MPM solve took on the GPU, in milliseconds (submit plus wait). <code>0</code> on the PBD solver. Useful for profiling <code>mpm_substeps</code> and the collider count.</td>
+</tr>
+<tr>
+<td><code>get_particle_positions() -&gt; PackedVector3Array</code></td>
+<td>Returns the world-space position of every live particle, as read back from the GPU after the last physics step.</td>
+</tr>
+<tr>
+<td><code>get_submersion(world_aabb: AABB) -&gt; float</code></td>
+<td>Returns the fraction (0 to 1) of the given world-space box currently filled with fluid, estimated from the number of particles inside it.</td>
+</tr>
+<tr>
+<td><code>spawn() -&gt; void</code></td>
+<td>Fills <code>spawn_region_size</code>, centered on the node, with a jittered grid of particles spaced <code>particle_size</code> apart (up to <code>particle_count</code>). Replaces any particles already present.</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Constant</th>
+<th>Value</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SOLVER_AUTO</code></td>
+<td>0</td>
+<td>PBD when a CUDA device is available, MPM otherwise.</td>
+</tr>
+<tr>
+<td><code>SOLVER_PBD</code></td>
+<td>1</td>
+<td>PhysX 5's position-based fluid. Requires CUDA. Supports foam and the anisotropic surface.</td>
+</tr>
+<tr>
+<td><code>SOLVER_MPM</code></td>
+<td>2</td>
+<td>Material-point-method fluid on plain GPU compute, for machines without CUDA. Block-sparse boundless grid; couples through <code>mpm_colliders</code> / <code>mpm_auto_colliders</code>.</td>
+</tr>
+<tr>
+<td><code>RENDER_MODE_PARTICLES</code></td>
+<td>0</td>
+<td>A small sphere per particle.</td>
+</tr>
+<tr>
+<td><code>RENDER_MODE_ISOSURFACE</code></td>
+<td>1</td>
+<td>A smooth mesh marched from the particles (see <code>render_mode</code>). Draw it with <code>GeometryInstance3D.material_override</code> (transparency + refraction for water).</td>
+</tr>
+<tr>
+<td><code>RENDER_MODE_SCREEN_SPACE</code></td>
+<td>2</td>
+<td>The particles are splatted, smoothed and shaded on the screen each frame: refraction, absorption by thickness, a fresnel reflection, the sun's highlight, thin fluid fading out.</td>
+</tr>
+<tr>
+<td><code>SCREEN_SPACE_RESOLUTION_FULL</code></td>
+<td>0</td>
+<td>Splat and smooth at the frame's resolution.</td>
+</tr>
+<tr>
+<td><code>SCREEN_SPACE_RESOLUTION_HALF</code></td>
+<td>1</td>
+<td>Half the resolution each way (the default).</td>
+</tr>
+<tr>
+<td><code>SCREEN_SPACE_RESOLUTION_QUARTER</code></td>
+<td>2</td>
+<td>A quarter of the resolution each way.</td>
+</tr>
+</tbody>
+</table>
+<h3><code>PhysXGranular3D</code></h3>
+<p>Inherits <code>PhysXParticleFluid3D</code>. A GPU granular volume simulated by the PhysX physics backend -- sand, gravel or snow.</p>
+<p>Fills <code>PhysXParticleFluid3D.spawn_region_size</code> (or streams via <code>PhysXParticleFluid3D.emitting</code>) with particles that behave as grains rather than a liquid: they pile up, hold a slope up to <code>friction</code>, and get plowed and cratered by bodies moving through them. Everything else -- emission, <code>PhysXParticleFluid3D.mpm_colliders</code> / <code>PhysXParticleFluid3D.mpm_auto_colliders</code>, the domain, the <code>MultiMesh</code> render, the <code>RID</code> lifecycle -- is inherited from <code>PhysXParticleFluid3D</code>. There is no isosurface; grains are always drawn as the sphere <code>MultiMesh</code>, with <code>GeometryInstance3D.material_override</code> applied. The <strong>MPM</strong> compute solver is the one that holds a real angle of repose -- PhysX's PBD particle friction cannot pile -- so <code>PhysXParticleFluid3D.solver</code> set to <code>Auto</code> always resolves to MPM here (which also runs on any GPU, no CUDA needed).</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Type</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>density</code></td>
+<td><code>float</code></td>
+<td><code>900.0</code></td>
+<td>Bulk density of the medium in kg/m³ -- the &quot;weight&quot; of the grains. It scales how hard a body has to work to plough through: light powder snow is around <code>300</code>, dry sand around <code>1500</code>, wet or packed sand higher.</td>
+</tr>
+<tr>
+<td><code>friction</code></td>
+<td><code>float</code></td>
+<td><code>35.0</code></td>
+<td>Internal friction angle in degrees -- the steepest slope a pile holds. The continuum discretisation loses a few degrees to free-surface creep, so set this a little above the angle of repose you actually want (dry sand is ~34, gravel ~45).</td>
+</tr>
+<tr>
+<td><code>grain_cohesion</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td><code>0</code> is dry sand. Small values pack the grains like wet sand or snow, letting a pile hold a steeper face and a light object rest on top instead of sinking.</td>
+</tr>
+<tr>
+<td><code>hardness</code></td>
+<td><code>float</code></td>
+<td><code>150000.0</code></td>
+<td>Young's modulus of the grains, in pascals. Softer settles mushier and is more numerically forgiving; stiffer resists deformation but can jitter. The solver already forces extra substeps for granular.</td>
+</tr>
+</tbody>
+</table>
+<!-- physx-reference:end -->
 </main></div><footer>Diginaat Engine is an independent community fork of Godot Engine, meant as a base to fork and build on. Not affiliated with or endorsed by the Godot Foundation or NVIDIA.
 "Godot" is a trademark of the Godot Foundation. "NVIDIA", "DLSS", "RTX" and "PhysX" are trademarks of NVIDIA Corporation, used only to describe compatibility.
 Code is MIT licensed; see <a href="https://github.com/Diginaat/godot/blob/godot-diginaat-main/THIRD_PARTY_LICENSES.md">third-party licenses</a>.</footer>

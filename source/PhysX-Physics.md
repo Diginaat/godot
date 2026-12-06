@@ -18,6 +18,8 @@ This fork only vendors and adapts it. All the PhysX work is theirs.
 
 <br clear="left">
 
+Every topic page ends with a **Full reference**: each class's properties, methods, signals and constants, with defaults. Some pages also have a **Deep dive** section with the details that do not fit a table.
+
 ## The PhysX pages
 
 | Page | What is in it |

@@ -173,6 +173,757 @@ skeleton's physical bones. About 0.16 ms for 11,000 strands.</li>
 <li><strong>Limits:</strong> strands collide only with capsules and spheres (up to 16), not with each other. In VR use Mesh mode.</li>
 <li>Needs the Alembic importer in the editor (<code>--alembic</code> build option). Exported games do not need it.</li>
 </ul>
+<h2>Deep dive: hair shadows on skin</h2>
+<p>Hair casts shadows like any mesh, but with Godot's default sun settings (shadow reach 100 m, default bias and normal bias) one shadow-map texel is about a centimeter and the shadow test is pushed out by about as much. Hair lying 0 to 2 cm off the scalp and face falls inside that, so its shadow on the skin does not show. On the shoulders, body or floor it does.</p>
+<ul>
+<li><strong>Gameplay (default settings):</strong> hair shadows the body and the world, not the skin under it.</li>
+<li><strong>Close-ups and cinematics:</strong> fit the light's shadow to the shot. The demo's sun uses <code>directional_shadow_max_distance</code> 5 m, <code>shadow_bias</code> 0.03, <code>shadow_normal_bias</code> 0.5 and <code>shadow_blur</code> 1.5 (the omni backlight uses bias 0.02 and normal bias 0.5), and then the hair shadows the face and neck.</li>
+<li>Hidden grooms and grooms in the editor are not simulated.</li>
+</ul>
+<!-- physx-reference:start -->
+<h2>Full reference</h2>
+<p>Every property, method, signal and constant of the classes on this page, condensed from the PhysX module's own class reference (press F1 in the editor and search a class name for the complete text). The module and its class reference are by Wild Ox Studios (MIT license). Defaults are shown as the editor shows them.</p>
+<h3><code>PhysXCloth3D</code></h3>
+<p>Inherits <code>GeometryInstance3D</code>. A simulated cloth patch, provided by the PhysX module.</p>
+<p>Simulates a rectangular grid (or a supplied triangle mesh) as cloth and draws the result as an <code>ArrayMesh</code>. The simulation runs on a built-in extended position-based-dynamics (XPBD) solver on the CPU, so it works on any platform; the GPU deformable-surface path is used when the PhysX backend has GPU support available. The cloth collides with the rest of the physics world through <code>PhysicsDirectSpaceState3D</code> queries (independent of which 3D physics engine is active) and reacts to the wind of an <code>Area3D</code> assigned to <code>wind_area</code>. Fix parts of the cloth in place with <code>pin_mode</code>, <code>pinned_vertices</code> or a moving <code>anchor_path</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Type</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>anchor_path</code></td>
+<td><code>NodePath</code></td>
+<td><code>NodePath(&quot;&quot;)</code></td>
+<td>Optional <code>Node3D</code> the pinned vertices follow: as it moves and rotates, so do the pins, so the cloth can hang off an animated object.</td>
+</tr>
+<tr>
+<td><code>bend_stiffness</code></td>
+<td><code>float</code></td>
+<td><code>0.1</code></td>
+<td>Resistance to folding, from 0 (limp) to 1 (stiff). Low values give soft, drapey cloth.</td>
+</tr>
+<tr>
+<td><code>collision_enabled</code></td>
+<td><code>bool</code></td>
+<td><code>true</code></td>
+<td>When enabled, each vertex is pushed out of any physics body it overlaps each step.</td>
+</tr>
+<tr>
+<td><code>collision_friction</code></td>
+<td><code>float</code></td>
+<td><code>0.4</code></td>
+<td>Fraction of a vertex's sideways velocity removed while it is touching a surface, from 0 (frictionless) to 1. Higher values stop the cloth sliding and spinning once it settles.</td>
+</tr>
+<tr>
+<td><code>collision_mask</code></td>
+<td><code>int</code></td>
+<td><code>1</code></td>
+<td>Physics layers the cloth collides with.</td>
+</tr>
+<tr>
+<td><code>damping</code></td>
+<td><code>float</code></td>
+<td><code>0.03</code></td>
+<td>Fraction of velocity removed per second. Raises to settle the cloth faster.</td>
+</tr>
+<tr>
+<td><code>density</code></td>
+<td><code>float</code></td>
+<td><code>0.2</code></td>
+<td>Areal mass in kg/m², used to weight the vertices. Heavier cloth swings less in the wind.</td>
+</tr>
+<tr>
+<td><code>drag</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>How hard air pushes on a triangle face-on. Drives the billow.</td>
+</tr>
+<tr>
+<td><code>grid_columns</code></td>
+<td><code>int</code></td>
+<td><code>24</code></td>
+<td>Vertices across the generated grid. Ignored when <code>source_mesh</code> is set.</td>
+</tr>
+<tr>
+<td><code>grid_rows</code></td>
+<td><code>int</code></td>
+<td><code>24</code></td>
+<td>Vertices down the generated grid. Ignored when <code>source_mesh</code> is set.</td>
+</tr>
+<tr>
+<td><code>grid_size</code></td>
+<td><code>Vector2</code></td>
+<td><code>Vector2(1, 1)</code></td>
+<td>Size of the generated grid in meters, centered on the node in its local XY plane (facing +Z).</td>
+</tr>
+<tr>
+<td><code>lift</code></td>
+<td><code>float</code></td>
+<td><code>0.2</code></td>
+<td>Sideways push from air flowing across a triangle, which makes slack cloth ripple.</td>
+</tr>
+<tr>
+<td><code>pin_mode</code></td>
+<td><code>PhysXCloth3D.PinMode</code></td>
+<td><code>1</code></td>
+<td>A quick way to fix an edge or the corners of a generated grid in place.</td>
+</tr>
+<tr>
+<td><code>pinned_vertices</code></td>
+<td><code>PackedInt32Array</code></td>
+<td><code>PackedInt32Array()</code></td>
+<td>Extra vertices to fix in place, by index, on top of <code>pin_mode</code>.</td>
+</tr>
+<tr>
+<td><code>shear_stiffness</code></td>
+<td><code>float</code></td>
+<td><code>0.4</code></td>
+<td>Resistance to in-plane skewing, from 0 to 1.</td>
+</tr>
+<tr>
+<td><code>simulating</code></td>
+<td><code>bool</code></td>
+<td><code>true</code></td>
+<td>When <code>false</code> the cloth freezes in place.</td>
+</tr>
+<tr>
+<td><code>simulation_mode</code></td>
+<td><code>PhysXCloth3D.SimulationMode</code></td>
+<td><code>0</code></td>
+<td>Which solver runs the cloth. <code>SIM_AUTO</code> uses the GPU deformable surface when a CUDA device is available and the built-in CPU solver otherwise. The GPU option is hidden in the inspector on machines without CUDA;</td>
+</tr>
+<tr>
+<td><code>source_mesh</code></td>
+<td><code>Mesh</code></td>
+<td></td>
+<td>A triangle mesh to simulate instead of a generated grid. Its first surface is used.</td>
+</tr>
+<tr>
+<td><code>stiffness</code></td>
+<td><code>float</code></td>
+<td><code>0.9</code></td>
+<td>Resistance to stretching along the weave, from 0 (elastic) to 1 (inextensible).</td>
+</tr>
+<tr>
+<td><code>substeps</code></td>
+<td><code>int</code></td>
+<td><code>12</code></td>
+<td>Solver substeps per physics tick. More substeps make stiff cloth more stable at some CPU cost.</td>
+</tr>
+<tr>
+<td><code>use_global_wind</code></td>
+<td><code>bool</code></td>
+<td><code>true</code></td>
+<td>If <code>true</code> and the weather module is built, the world's wind from <code>WindServer</code> is added to <code>wind</code> and <code>wind_area</code>, sampled at the cloth's position.</td>
+</tr>
+<tr>
+<td><code>wind</code></td>
+<td><code>Vector3</code></td>
+<td><code>Vector3(0, 0, 0)</code></td>
+<td>A constant world-space air velocity, added on top of any <code>wind_area</code>.</td>
+</tr>
+<tr>
+<td><code>wind_area</code></td>
+<td><code>NodePath</code></td>
+<td><code>NodePath(&quot;&quot;)</code></td>
+<td>An <code>Area3D</code> whose wind settings (force, source, attenuation) drive the cloth. The cloth does not need to be a physics body to use this.</td>
+</tr>
+<tr>
+<td><code>wind_enabled</code></td>
+<td><code>bool</code></td>
+<td><code>true</code></td>
+<td>Master switch for all air forces (<code>wind</code>, <code>wind_area</code>, <code>drag</code>, <code>lift</code>).</td>
+</tr>
+<tr>
+<td><code>wind_turbulence</code></td>
+<td><code>float</code></td>
+<td><code>0.4</code></td>
+<td>Adds a swirling gust on top of the steady wind, as a fraction of its speed.</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>get_pinned_positions() -&gt; PackedVector3Array</code></td>
+<td>Returns the current positions of the pinned vertices, in this node's local space, in the order they were pinned. Empty until the cloth has been built.</td>
+</tr>
+<tr>
+<td><code>get_vertex_count() -&gt; int</code></td>
+<td>Returns the number of simulated vertices.</td>
+</tr>
+<tr>
+<td><code>is_gpu_accelerated() -&gt; bool</code></td>
+<td>Returns <code>true</code> when the GPU deformable-surface path is in use rather than the CPU XPBD fallback.</td>
+</tr>
+<tr>
+<td><code>reset() -&gt; void</code></td>
+<td>Drops the cloth back to its rest shape at the node's current transform.</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Constant</th>
+<th>Value</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PIN_NONE</code></td>
+<td>0</td>
+<td>Nothing is pinned; the cloth falls freely.</td>
+</tr>
+<tr>
+<td><code>PIN_TOP_EDGE</code></td>
+<td>1</td>
+<td>The top row of a generated grid is fixed.</td>
+</tr>
+<tr>
+<td><code>PIN_TOP_CORNERS</code></td>
+<td>2</td>
+<td>Only the two top corners of a generated grid are fixed.</td>
+</tr>
+<tr>
+<td><code>PIN_LEFT_EDGE</code></td>
+<td>3</td>
+<td>The left column of a generated grid is fixed.</td>
+</tr>
+<tr>
+<td><code>PIN_RIGHT_EDGE</code></td>
+<td>4</td>
+<td>The right column of a generated grid is fixed.</td>
+</tr>
+<tr>
+<td><code>SIM_AUTO</code></td>
+<td>0</td>
+<td>GPU deformable surface when a CUDA device is present, the CPU solver otherwise.</td>
+</tr>
+<tr>
+<td><code>SIM_GPU</code></td>
+<td>1</td>
+<td>Force the GPU deformable surface. Falls back to the CPU solver (with a configuration warning) when no CUDA device is available.</td>
+</tr>
+<tr>
+<td><code>SIM_CPU</code></td>
+<td>2</td>
+<td>Always use the built-in CPU solver, even when a GPU is available.</td>
+</tr>
+</tbody>
+</table>
+<h3><code>PhysXSkinnedCloth3D</code></h3>
+<p>Inherits <code>Node3D</code>. Cloth on a region of a character's skinned mesh -- a robe, cape or skirt that moves with the animation and swings and drapes on its own.</p>
+<p>Simulates a surface of a skinned <code>MeshInstance3D</code> (set <code>mesh_instance_path</code>) as cloth driven by the character's animation. Every vertex has a max distance it may stray from where the animation puts it: <code>0</code> follows the animation exactly (shoulders, a waistband), larger values swing freely (a hem, the tail of a cape). The distances are painted per vertex with <code>max_distances</code>, read from the mesh's vertex colors (<code>use_vertex_color</code>), or ramped automatically from <code>pin_height</code> down to <code>max_distance</code> at the lowest point of the mesh. To paint them in the editor, select the node and press <strong>Paint Cloth</strong> in the 3D viewport toolbar. The garment turns into a heat map of its max distances (blue follows the animation, red swings furthest). Drag with the left mouse button to paint toward <strong>Value</strong>, hold <code>kbd</code>Shift[/kbd] to paint toward <code>0</code>, or hold <code>kbd</code>Ctrl[/kbd] to smooth.</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Type</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>animation_drive</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>How strongly free cloth is pulled back toward its animated shape: the fraction of the way back per 1/60 s, <code>0..1</code>. <code>0</code> lets the cloth move freely within its max distances;</td>
+</tr>
+<tr>
+<td><code>backstop</code></td>
+<td><code>float</code></td>
+<td><code>0.02</code></td>
+<td>How far (meters) the cloth may sink inward past its animated position, measured along the animated surface's normal. Keeps clothing on the outside of the body even where the body capsules don't quite fit. A negative value turns it off.</td>
+</tr>
+<tr>
+<td><code>bend_stiffness</code></td>
+<td><code>float</code></td>
+<td><code>0.3</code></td>
+<td>Resistance to folding, <code>0..1</code>. Low values crease and drape softly; high values keep broad, stiff folds.</td>
+</tr>
+<tr>
+<td><code>body_mesh_path</code></td>
+<td><code>NodePath</code></td>
+<td><code>NodePath(&quot;&quot;)</code></td>
+<td>Optional skinned <code>MeshInstance3D</code> of the character's body. For the automatic capsules (no physical skeleton), each radius is measured from the body vertices skinned to its bone, so the cloth wraps the actual limbs instead of generic ones.</td>
+</tr>
+<tr>
+<td><code>collide_with_body</code></td>
+<td><code>bool</code></td>
+<td><code>true</code></td>
+<td>Collide the cloth with the body: the physical bones' shapes or the automatic capsules (see <code>use_physical_bones</code>). The capsules from <code>set_body_capsules</code> collide either way, so with this off they're the only colliders.</td>
+</tr>
+<tr>
+<td><code>collision_radius_scale</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>Scales the body's colliders: the automatic capsules' radii, and the physical bones' shapes (capsule and sphere radii, box sizes). Raise it if limbs poke through the cloth. Not the capsules from <code>set_body_capsules</code>.</td>
+</tr>
+<tr>
+<td><code>damping</code></td>
+<td><code>float</code></td>
+<td><code>0.05</code></td>
+<td>Fraction of the cloth's motion relative to the animated garment lost per second: settles swinging and jiggle. Moving the character doesn't count, so running doesn't push the cloth back like a headwind.</td>
+</tr>
+<tr>
+<td><code>drag</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>How hard air pushes on the cloth face-on, which makes it billow. It's per unit of cloth area, so a denser mesh blows the same. Only applies with wind.</td>
+</tr>
+<tr>
+<td><code>extra_acceleration</code></td>
+<td><code>Vector3</code></td>
+<td><code>Vector3(0, 0, 0)</code></td>
+<td>A world-space acceleration added to the gravity, in m/s²: a game's own force field, set every frame from script. It pushes all of the cloth equally: for wind, which depends on how the cloth faces, use <code>wind</code>.</td>
+</tr>
+<tr>
+<td><code>fixed_gravity</code></td>
+<td><code>Vector3</code></td>
+<td><code>Vector3(0, -9.8, 0)</code></td>
+<td>The gravity the cloth uses when <code>use_world_gravity</code> is off, in m/s².</td>
+</tr>
+<tr>
+<td><code>lift</code></td>
+<td><code>float</code></td>
+<td><code>0.2</code></td>
+<td>Sideways push from air flowing across the cloth, which makes slack cloth ripple. Only applies with wind.</td>
+</tr>
+<tr>
+<td><code>max_distance</code></td>
+<td><code>float</code></td>
+<td><code>0.4</code></td>
+<td>The largest max distance (meters) of the automatic painting: the ramp's value at the mesh's lowest point (it rises linearly from <code>0</code> at <code>pin_height</code>), and the value a vertex colour of <code>1</code> maps to with <code>use_vertex_color</code>.</td>
+</tr>
+<tr>
+<td><code>max_distances</code></td>
+<td><code>PackedFloat32Array</code></td>
+<td><code>PackedFloat32Array()</code></td>
+<td>Painted max distance (meters) per vertex of <code>surface</code>, in the mesh's vertex order: how far each vertex may stray from its animated position. <code>0</code> follows the animation exactly.</td>
+</tr>
+<tr>
+<td><code>mesh_instance_path</code></td>
+<td><code>NodePath</code></td>
+<td><code>NodePath(&quot;&quot;)</code></td>
+<td>The skinned <code>MeshInstance3D</code> whose <code>surface</code> is simulated. It must have a <code>Skin</code> and a <code>Skeleton3D</code>.</td>
+</tr>
+<tr>
+<td><code>physical_bone_skip</code></td>
+<td><code>PackedStringArray</code></td>
+<td><code>PackedStringArray()</code></td>
+<td>Bone names whose physical bones' shapes the cloth doesn't collide with (a hand that would snag the skirt, a ragdoll-only bone). Changing it on a built cloth gathers the colliders again, without a rebuild.</td>
+</tr>
+<tr>
+<td><code>pin_height</code></td>
+<td><code>float</code></td>
+<td><code>1.3</code></td>
+<td>Automatic painting: vertices at or above this height in the mesh's bind pose (meters) follow the animation exactly.</td>
+</tr>
+<tr>
+<td><code>process_priority</code></td>
+<td><code>int</code></td>
+<td><code>100</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>render_material</code></td>
+<td><code>ShaderMaterial</code></td>
+<td></td>
+<td>Draws the cloth with your own <code>ShaderMaterial</code> instead of the built-in look. Its shader must place the vertices from the simulation itself, from these inputs, which the cloth sets on the material: - <code>CUSTOM0.x</code>: the particle the vertex is...</td>
+</tr>
+<tr>
+<td><code>self_collision</code></td>
+<td><code>bool</code></td>
+<td><code>false</code></td>
+<td>Keep the cloth from passing through itself where it folds and gathers: particles closer than <code>self_collision_thickness</code> are pushed apart, unless they're that close in the garment itself.</td>
+</tr>
+<tr>
+<td><code>self_collision_thickness</code></td>
+<td><code>float</code></td>
+<td><code>0.02</code></td>
+<td>How far apart (meters) the cloth keeps its own layers with <code>self_collision</code> on. Around the spacing of the mesh's vertices; much smaller lets layers slip between particles, much larger puffs folds up.</td>
+</tr>
+<tr>
+<td><code>simulating</code></td>
+<td><code>bool</code></td>
+<td><code>true</code></td>
+<td>Pauses the simulation when off (the cloth holds its last shape).</td>
+</tr>
+<tr>
+<td><code>stiffness</code></td>
+<td><code>float</code></td>
+<td><code>0.9</code></td>
+<td>Resistance to stretching, <code>0..1</code>.</td>
+</tr>
+<tr>
+<td><code>substeps</code></td>
+<td><code>int</code></td>
+<td><code>8</code></td>
+<td>Solver substeps per frame. More is stiffer and more stable under fast motion, at a proportional GPU cost.</td>
+</tr>
+<tr>
+<td><code>surface</code></td>
+<td><code>int</code></td>
+<td><code>0</code></td>
+<td>Which surface of the mesh is the cloth. While the cloth runs, only that surface of the source <code>MeshInstance3D</code> is hidden (its simulated copy draws in its place), so a character imported as one mesh with the body, hair and garments as...</td>
+</tr>
+<tr>
+<td><code>thickness</code></td>
+<td><code>float</code></td>
+<td><code>0.012</code></td>
+<td>Extra distance (meters) the cloth keeps from the body capsules.</td>
+</tr>
+<tr>
+<td><code>use_physical_bones</code></td>
+<td><code>bool</code></td>
+<td><code>true</code></td>
+<td>If <code>true</code>, the cloth collides with the physical bones' shapes when the skeleton has any (else with the automatic capsules).</td>
+</tr>
+<tr>
+<td><code>use_vertex_color</code></td>
+<td><code>bool</code></td>
+<td><code>false</code></td>
+<td>When <code>max_distances</code> isn't painted, take each vertex's max distance from the red channel of the mesh's vertex colour times <code>max_distance</code>, so distances painted in a modeling tool carry over. Ignored if the mesh has no vertex colors.</td>
+</tr>
+<tr>
+<td><code>use_world_gravity</code></td>
+<td><code>bool</code></td>
+<td><code>true</code></td>
+<td>If <code>true</code>, the cloth falls with its world's gravity: the physics space's default (the <code>physics/3d/default_gravity</code> project settings, or a change made to the space at run time). If <code>false</code>, it uses <code>fixed_gravity</code>.</td>
+</tr>
+<tr>
+<td><code>wind</code></td>
+<td><code>Vector3</code></td>
+<td><code>Vector3(0, 0, 0)</code></td>
+<td>A constant world-space air velocity in m/s, added on top of any <code>wind_area</code>. Cloth facing into it billows and cloth edge-on barely moves.</td>
+</tr>
+<tr>
+<td><code>wind_area</code></td>
+<td><code>NodePath</code></td>
+<td><code>NodePath(&quot;&quot;)</code></td>
+<td>An <code>Area3D</code> whose wind settings (force, source, attenuation) drive the cloth, read wherever the cloth is: the cloth doesn't have to be inside the area.</td>
+</tr>
+<tr>
+<td><code>wind_enabled</code></td>
+<td><code>bool</code></td>
+<td><code>true</code></td>
+<td>Master switch for <code>wind</code>, <code>wind_area</code> and <code>wind_turbulence</code>.</td>
+</tr>
+<tr>
+<td><code>wind_turbulence</code></td>
+<td><code>float</code></td>
+<td><code>0.4</code></td>
+<td>Adds a swirling gust on top of the steady wind, as a fraction of its speed. The whole cloth feels the same gust at once.</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>compute_height_ramp() -&gt; PackedFloat32Array</code></td>
+<td>The automatic max distances, one per vertex of <code>surface</code>: <code>0</code> at and above <code>pin_height</code>, rising linearly to <code>max_distance</code> at the mesh's lowest point. Empty if the source mesh can't be found.</td>
+</tr>
+<tr>
+<td><code>get_body_capsules() -&gt; Array</code></td>
+<td>The colliders the cloth uses, for debugging: one <code>Dictionary</code> per collider with <code>bone_a</code>, <code>bone_b</code>, <code>radius_a</code>, <code>radius_b</code> (with <code>collision_radius_scale</code> applied), <code>from_physical_bone</code>, <code>from_script</code> and <code>box</code> (a box also has <code>size</code>;</td>
+</tr>
+<tr>
+<td><code>get_effective_gravity() -&gt; Vector3</code></td>
+<td>The acceleration the cloth steps with right now, in m/s²: the world's gravity (or <code>fixed_gravity</code> when <code>use_world_gravity</code> is off) plus <code>extra_acceleration</code>.</td>
+</tr>
+<tr>
+<td><code>get_effective_max_distances() -&gt; PackedFloat32Array</code></td>
+<td>The max distances the cloth will be built with, one per vertex of <code>surface</code>: <code>max_distances</code> if it has one value per vertex, otherwise the vertex colors if <code>use_vertex_color</code> is on and the mesh has them, otherwise <code>compute_height_ramp</code>.</td>
+</tr>
+<tr>
+<td><code>get_effective_wind() -&gt; Vector3</code></td>
+<td>The air velocity the cloth last stepped with, in m/s: <code>wind</code>, <code>wind_area</code> and <code>wind_turbulence</code> together.</td>
+</tr>
+<tr>
+<td><code>get_particle_count() -&gt; int</code></td>
+<td>The number of simulated particles: the surface's vertices with seams (split UV/normal vertices at the same position) welded together.</td>
+</tr>
+<tr>
+<td><code>get_render_instance() -&gt; MeshInstance3D</code></td>
+<td>The internal <code>MeshInstance3D</code> the simulated surface is drawn through (a sibling of the source mesh), or <code>null</code> while the cloth isn't built. It's remade by every build.</td>
+</tr>
+<tr>
+<td><code>get_vertex_particles() -&gt; PackedInt32Array</code></td>
+<td>For each vertex of the render copy (the source surface's vertices, in order), the particle it's drawn from, as built; empty while the cloth isn't built.</td>
+</tr>
+<tr>
+<td><code>rebuild() -&gt; void</code></td>
+<td>Rebuilds the cloth from the source mesh on the next frame (after changing the mesh or its painted distances).</td>
+</tr>
+<tr>
+<td><code>reset() -&gt; void</code></td>
+<td>Puts the cloth back on the animated pose at rest, e.g. after teleporting the character.</td>
+</tr>
+<tr>
+<td><code>set_body_capsules(capsules: Array) -&gt; void</code></td>
+<td>Your own capsules for the cloth to collide with, on top of the body's colliders (they collide even with <code>collide_with_body</code> off): one <code>Dictionary</code> each, with its ends <code>a</code> and <code>b</code> (<code>Vector3</code>, world space) and a <code>radius</code> (or <code>radius_a</code> and...</td>
+</tr>
+</tbody>
+</table>
+<h3><code>PhysXGroom3D</code></h3>
+<p>Inherits <code>GeometryInstance3D</code>. Draws hair strands: a <code>PhysXGroom</code>.</p>
+<p>Draws the strands of a <code>PhysXGroom</code>, one of two ways (see <code>render_mode</code>): as thin ribbons turned toward the camera, an ordinary mesh, or by the module's own compute passes with each strand's exact share of every pixel. Either way the hair casts and receives shadows and takes the scene's lights, and it shades itself with a hair model (see <code>shading_model</code>) and the groom's baked self-shadowing (see <code>self_shadow</code>). A light only stops at the head when its shadows are on. At a distance it draws fewer strands, wider, so the hair keeps its look while it costs less: as many as keep it under about half a strand segment per pixel of its size on screen. <code>GeometryInstance3D.lod_bias</code> keeps more of them (2.0: twice as many), and <code>max_strands</code> caps them.</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Type</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>bend_stiffness</code></td>
+<td><code>float</code></td>
+<td><code>0.5</code></td>
+<td>How much each strand keeps its groomed bends: curls stay curls, waves stay waves (each point keeps its groomed distance to the points two and three before it). 0 lets the strands hang straight under gravity; 1 keeps their shape stiffly.</td>
+</tr>
+<tr>
+<td><code>collide_with_head</code></td>
+<td><code>bool</code></td>
+<td><code>true</code></td>
+<td>Keeps the strands off a sphere fitted to their roots, the head they grow from (in the groom's space, following the node).</td>
+</tr>
+<tr>
+<td><code>colliders</code></td>
+<td><code>NodePath[]</code></td>
+<td><code>[]</code></td>
+<td>Capsule and sphere <code>CollisionShape3D</code> nodes the strands stay out of, such as shoulders, neck and hands, as each path finds them: a <code>CollisionShape3D</code> itself; a <code>CollisionObject3D</code> (its <code>CollisionShape3D</code> children);</td>
+</tr>
+<tr>
+<td><code>damping</code></td>
+<td><code>float</code></td>
+<td><code>0.05</code></td>
+<td>How much of its speed the hair loses every 1/60 s: higher settles sooner and moves as if through thicker air.</td>
+</tr>
+<tr>
+<td><code>gravity_scale</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>Scales the project's default gravity (<code>ProjectSettings.physics/3d/default_gravity</code>) on the hair. A groom much larger than life falls slowly at its size: scale it up to match.</td>
+</tr>
+<tr>
+<td><code>groom</code></td>
+<td><code>PhysXGroom</code></td>
+<td></td>
+<td>The strands to draw, imported from an Alembic (<code>.abc</code>) file.</td>
+</tr>
+<tr>
+<td><code>max_strands</code></td>
+<td><code>int</code></td>
+<td><code>0</code></td>
+<td>The most strands drawn at any distance, 0 for no limit: a quality setting, as games cap grooms at lower settings. The rest of the strands widen to cover the same area.</td>
+</tr>
+<tr>
+<td><code>root_color</code></td>
+<td><code>Color</code></td>
+<td><code>Color(0.09, 0.055, 0.035, 1)</code></td>
+<td>The hair's color at the root; it blends to <code>tip_color</code> along each strand.</td>
+</tr>
+<tr>
+<td><code>render_mode</code></td>
+<td><code>PhysXGroom3D.RenderMode</code></td>
+<td><code>0</code></td>
+<td>How the strands are drawn. See <code>RenderMode</code>.</td>
+</tr>
+<tr>
+<td><code>roughness</code></td>
+<td><code>float</code></td>
+<td><code>0.35</code></td>
+<td>How far the highlights spread along the strands: lower is sharper and glossier, higher a softer, wider sheen. Both shading models.</td>
+</tr>
+<tr>
+<td><code>self_shadow</code></td>
+<td><code>float</code></td>
+<td><code>0.6</code></td>
+<td>How much light each strand between a point and a light takes away: the light is scaled by <code>exp(-self_shadow)</code> per strand in its way, as <code>PhysXGroom.self_shadow</code> counted them. It also darkens ambient light inside the hair.</td>
+</tr>
+<tr>
+<td><code>shading_model</code></td>
+<td><code>PhysXGroom3D.ShadingModel</code></td>
+<td><code>0</code></td>
+<td>How the strands are lit: a choice of look more than of cost. <code>SHADING_MODEL_KAJIYA_KAY</code> is stylized, bright and saturated with a crisp highlight;</td>
+</tr>
+<tr>
+<td><code>simulate</code></td>
+<td><code>bool</code></td>
+<td><code>true</code></td>
+<td>Moves the strands in a running game: their roots follow the node (put it under a <code>BoneAttachment3D</code> on a character's head) and the rest swing, fall and blow in the wind, on the GPU (compute shaders, Forward+ and Mobile).</td>
+</tr>
+<tr>
+<td><code>stiffness</code></td>
+<td><code>float</code></td>
+<td><code>0.3</code></td>
+<td>How strongly the strands are pulled back toward the groomed shape: most at the root, none at the tip. Keeps a style (a parting, hair swept back) from collapsing under gravity; 0 lets the hair fall where it will.</td>
+</tr>
+<tr>
+<td><code>tip_color</code></td>
+<td><code>Color</code></td>
+<td><code>Color(0.32, 0.2, 0.11, 1)</code></td>
+<td>The hair's color at the tip. See <code>root_color</code>.</td>
+</tr>
+<tr>
+<td><code>width_scale</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>Scales the strands' widths from the groom's: hair drawn a little thicker than real reads fuller, as groomers often do.</td>
+</tr>
+<tr>
+<td><code>wind</code></td>
+<td><code>Vector3</code></td>
+<td><code>Vector3(0, 0, 0)</code></td>
+<td>Air velocity on the hair, in m/s: the strands catch it side-on.</td>
+</tr>
+<tr>
+<td><code>wind_area</code></td>
+<td><code>NodePath</code></td>
+<td><code>NodePath(&quot;&quot;)</code></td>
+<td>An <code>Area3D</code> whose wind settings (<code>Area3D.wind_force_magnitude</code>, <code>Area3D.wind_source_path</code>, <code>Area3D.wind_attenuation_factor</code>) add to <code>wind</code>.</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>get_drawn_strand_count() -&gt; int</code></td>
+<td>Returns how many of the groom's strands are drawn now, after the distance and <code>max_strands</code>.</td>
+</tr>
+<tr>
+<td><code>reset_simulation() -&gt; void</code></td>
+<td>Starts the strands over from the groomed shape, at rest: after a teleport, say, or a cut in a cutscene. Moving the node further than the hair could swing in a frame does it on its own.</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Constant</th>
+<th>Value</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>RENDER_MODE_MESH</code></td>
+<td>0</td>
+<td>A ribbon per strand, turned to face the camera: an ordinary mesh, in every renderer, with every effect that applies to one.</td>
+</tr>
+<tr>
+<td><code>RENDER_MODE_SCREEN_SPACE</code></td>
+<td>1</td>
+<td>The module's own compute passes draw the strands, each with its exact share of every pixel it crosses (as Indiana Jones and the Great Circle does, SIGGRAPH 2025), and the scene's lights and shadows...</td>
+</tr>
+<tr>
+<td><code>SHADING_MODEL_KAJIYA_KAY</code></td>
+<td>0</td>
+<td>Two highlights along each strand, the second tinted by the hair's color (Kajiya and Kay's model). Warm, and holds the hair's color in dark grooms.</td>
+</tr>
+<tr>
+<td><code>SHADING_MODEL_MARSCHNER</code></td>
+<td>1</td>
+<td>Light reflected off each strand, passed through it, and reflected inside it (Marschner's model, with Karis's real-time approximations): physically based, with the glow of backlit hair.</td>
+</tr>
+</tbody>
+</table>
+<h3><code>PhysXGroom</code></h3>
+<p>Inherits <code>Resource</code>. Hair strands, drawn by a <code>PhysXGroom3D</code>.</p>
+<p>A groom: hair or fur as strands, each a polyline of points from root to tip with a width at every point. Made by importing an Alembic (<code>.abc</code>) file, the format Blender, Houdini, Maya and Unreal Engine exchange grooms in: every open curve in the file becomes a strand, through its transforms. Closed curves are left out (they're never hair: Blender's braids demo ties its braids with rings). The importer needs an editor built with <code>alembic_sdk=</code>; the imported resource itself works in any build and in exported games. The importer shuffles the strands into a random order, the same every import, so that <code>PhysXGroom3D</code> can draw fewer of them at a distance by drawing the first ones. It also bakes the groom's self-shadowing (see <code>self_shadow</code>); the import options <code>self_shadow/rays</code> (0 leaves it out) and <code>self_shadow/reach</code> control it.</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Type</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>points</code></td>
+<td><code>PackedVector3Array</code></td>
+<td><code>PackedVector3Array()</code></td>
+<td>Every strand's points, one strand after another, each from root to tip. <code>strand_offsets</code> says where each starts.</td>
+</tr>
+<tr>
+<td><code>self_shadow</code></td>
+<td><code>PackedFloat32Array</code></td>
+<td><code>PackedFloat32Array()</code></td>
+<td>Four numbers per point, or empty: how many of the groom's own strands lie between the point and each direction, as an L1 spherical harmonic, so that <code>PhysXGroom3D</code> can shade a strand by the hair between it and each light, for every light...</td>
+</tr>
+<tr>
+<td><code>strand_offsets</code></td>
+<td><code>PackedInt32Array</code></td>
+<td><code>PackedInt32Array()</code></td>
+<td>Where each strand starts in <code>points</code>, and one more entry, the point count: strand <code>i</code> is <code>points[strand_offsets*]</code> up to (not including) <code>points[strand_offsets[i + 1]]</code>.</td>
+</tr>
+<tr>
+<td><code>widths</code></td>
+<td><code>PackedFloat32Array</code></td>
+<td><code>PackedFloat32Array()</code></td>
+<td>Each point's strand width there, a diameter, as Alembic files and Unreal Engine have it.</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>bake_self_shadow(rays: int = 32, reach: float = 0.0) -&gt; void</code></td>
+<td>Bakes <code>self_shadow</code> from the strands as they are now: from each point, <code>rays</code> rays count the groom's other strands they pass within <code>reach</code> of it (0: 15% of the groom's size). The importer does this;</td>
+</tr>
+<tr>
+<td><code>get_aabb() -&gt; AABB</code></td>
+<td>Returns the bounding box of the strands, widths included.</td>
+</tr>
+<tr>
+<td><code>get_point_count() -&gt; int</code></td>
+<td>Returns how many points the strands have in all.</td>
+</tr>
+<tr>
+<td><code>get_strand_count() -&gt; int</code></td>
+<td>Returns how many strands the groom has.</td>
+</tr>
+</tbody>
+</table>
+<!-- physx-reference:end -->
 </main></div><footer>Diginaat Engine is an independent community fork of Godot Engine, meant as a base to fork and build on. Not affiliated with or endorsed by the Godot Foundation or NVIDIA.
 "Godot" is a trademark of the Godot Foundation. "NVIDIA", "DLSS", "RTX" and "PhysX" are trademarks of NVIDIA Corporation, used only to describe compatibility.
 Code is MIT licensed; see <a href="https://github.com/Diginaat/godot/blob/godot-diginaat-main/THIRD_PARTY_LICENSES.md">third-party licenses</a>.</footer>

@@ -167,6 +167,1132 @@ mirrors and glossy floors.</li>
 <li><strong>Not in VR yet.</strong> It is computed once with the combined camera, so it is wrong in a headset.</li>
 </ul>
 <p>Compare with the engine's own ray traced options: <a href="DDGI-Global-Illumination.html">DDGI Global Illumination</a> and <a href="OSC-GI.html">OSC-GI</a>.</p>
+<h2>Deep dive: PXTGI3D</h2>
+<h3>How the light is found</h3>
+<ul>
+<li><strong>On screen first.</strong> Rays from visible surfaces follow what is already on screen. Where a ray leaves the screen it continues against the scene's <strong>collision shapes</strong>, and light reaching off-screen surfaces is stored in a <strong>radiance cache</strong>, which also gives multiple bounces.</li>
+<li><strong>The sun</strong> is the brightest visible <code>DirectionalLight3D</code> that lights surfaces. Of omni and spot lights, the <strong>8 of each nearest the camera</strong> are used, chosen every frame. Added or removed nodes are picked up within a few frames from the scene tree's signals.</li>
+<li><strong>Light units:</strong> with physical light units on, lights and emission are taken at the strength Godot renders them (lumens, lux, <code>emission_intensity</code>, the camera's exposure).</li>
+<li><strong>Reflections:</strong> surfaces at or below <code>reflection_roughness_cutoff</code> (0.5) get traced reflections, rougher ones keep Godot's. Raising the cutoff into common material roughness costs a lot.</li>
+<li><strong>Reflection probes win inside their box.</strong> A probe's cubemap replaces traced reflections (any <code>intensity</code> above 0), and its ambient replaces bounce light (any <code>ambient_mode</code> except Disabled). PXTGI skips tracing what a probe replaces, so probe-lit areas are cheap. A probe with ambient Disabled keeps PXTGI's bounce light and only adds reflections. <code>intensity</code> 0 keeps the traced reflections.</li>
+</ul>
+<h3>What counts as geometry</h3>
+<p>A body's look comes from the mesh under it, or the mesh it sits under (a model with its collision body as a child), or the first mesh beside it in a small group of up to 8 children. Its albedo is the average of its surfaces' colors weighted by area. Its glow comes from its brightest surface and is given off only where that surface sits on the shape, so a pot's thin light strip glows as a band, not the whole pot.</p>
+<p>PXTGI reads a <code>StandardMaterial3D</code>'s albedo <strong>color</strong> but not its albedo <strong>texture</strong>, and it cannot read a <code>ShaderMaterial</code> at all. Give those materials tags in their metadata (or on the <code>MeshInstance3D</code> or the physics body):</p>
+<table>
+<thead>
+<tr>
+<th>Tag</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pxtgi_albedo</code></td>
+<td>A <code>Color</code>: the share of light the surface bounces</td>
+</tr>
+<tr>
+<td><code>pxtgi_emission</code></td>
+<td>A <code>Color</code>: how bright the surface really glows. Read as sRGB, like an albedo color. For a glow of strength <code>L</code>, use <code>Color(L, L, L).linear_to_srgb()</code></td>
+</tr>
+</tbody>
+</table>
+<p>The tags are read only by PXTGI. They do not change how the material draws. A <code>pxtgi_emission</code> must match how bright the material actually draws, because probes and reflections see what the shader draws. If they disagree (for example a converted material whose shader scales its emission by a hidden factor), a probe may capture lamps far brighter than the tag says and blow out what it lights.</p>
+<p><strong>Measure Materials</strong> (a button on the <code>PXTGI3D</code> inspector) does the tagging for a whole scene: it lists the materials PXTGI cannot fully read, measures each by drawing it (first with no light for its true glow, then under even white light for its albedo), and <strong>Tag Selected</strong> writes the tags (undoable) and saves materials kept in their own files. Double-click a row to jump to a mesh using it. A glow that changes over time is tagged with its mean. A material inside an imported file cannot be tagged, because the tag would be lost on reimport, so make it unique or save it to a file first. Nothing is measured at run time, so the tags cost nothing in a game. Measure again after changing a material's textures or glow.</p>
+<p>A material's <code>AO</code> output above 1 multiplies all its indirect light instead of darkening it. Keep it within 0 to 1. Converted materials can carry intensities far above 1 that their source engine clamped.</p>
+<h3>Characters</h3>
+<ul>
+<li><strong>By default</strong> PXTGI sees a character off screen only through its <strong>collision shapes</strong>. For a character with physical bones (a ragdoll) that means the bones' capsules, following the animation while it is not limp, in neutral gray. They shadow and block bounce light roughly. A character without physical bones is not seen at all.</li>
+<li><strong>To trace the character as itself,</strong> give its skinned <code>MeshInstance3D</code> a <code>pxtgi_traced</code> metadata of <code>true</code> (Inspector &gt; Metadata; on a mesh inside an imported model, turn on Editable Children first). PXTGI then traces that mesh's own triangles, skinned to the current pose every frame, and leaves out the capsules of that skeleton (the physics still uses them). Each triangle has its surface's color, so a mirror shows the character's shape and colors, not fine texture detail or normal maps.</li>
+<li><strong>Which triangles:</strong> the mesh's own <strong>LODs</strong>, as Godot's importer generates them (Import dock &gt; Generate LODs, on by default for glTF, FBX and similar). PXTGI never simplifies meshes itself. For each surface it takes the coarsest LOD that still fits that surface's share of a triangle budget: about 3,000 for <code>true</code>, or the number you give as <code>pxtgi_traced</code> (for example <code>1500</code>). A mesh with no LODs is traced at full detail, which is correct but costs more. The demo mannequin has 13,744 triangles, and a budget of 1,000 lands on a 1,716-triangle LOD with about the same shape in a mirror.</li>
+<li><strong>Cost:</strong> the mesh is read once (a GPU readback, so a brief hitch when first tagged). Each frame its vertices are skinned on the CPU and only its part of the geometry is uploaded. On an RTX 5070 it adds about 0.3 ms over its capsules with the character filling a large mirror.</li>
+<li>If reflections use traced plus probes, static surfaces in a mirror take their color from probe captures, which do not have the moving character where it is now. Leave moving characters out of a probe's <code>cull_mask</code>.</li>
+</ul>
+<h3>Requirements and behavior</h3>
+<ul>
+<li><strong>Forward+ only.</strong> PXTGI uses <strong>SDFGI as its switch</strong>: while visible it turns SDFGI on in the scene's <code>Environment</code> at its cheapest settings and replaces its light. Hidden or removed, your own SDFGI settings come back. The scene needs an <code>Environment</code>. While PXTGI is visible, SDFGI is replaced in every world, so another <code>World3D</code> cannot use SDFGI at the same time (VoxelGI alone is fine). Each viewport keeps its own history.</li>
+<li><strong>Temporal smoothing:</strong> light is averaged over about 20 frames with a still camera and about 6 while it moves. Light from off screen fades through the radiance cache over a second or two. At a camera cut or teleport call <code>reset_history()</code> (or <code>reset_history(true)</code> to empty the cache too).</li>
+<li><strong>Cost</strong> (RTX 5070, 1080p): about 0.5 to 0.8 ms in the demo rooms, about 2 ms in a playground with 2,000 boxes blowing apart at <code>rays_per_texel</code> 2. <code>rays_per_texel</code> and <code>world_ray_distance</code> trade quality for speed. <code>emissive_candidates</code> (default 6) steadies light from emissives: each point weighs that many and traces one. More is steadier and costs a little more.</li>
+<li><strong>Debugging:</strong> <code>debug_view</code> draws the rays of the surface point at <code>debug_point</code>, colored by how each ended (on screen, a collision shape, the sky, out of reach), or the radiance cache's cells. <code>get_debug_stats()</code> returns the frame's counters. These read GPU results back every frame, so use them only for debugging.</li>
+<li>Demos: <code>gi_courtyard</code>, <code>gi_courtyard_night</code>, <code>gi_cornell_box</code>, <code>physx_playground_gi</code> (key G) and <code>gi_mirror_character</code> in the example project.</li>
+</ul>
+<h2>Deep dive: PhysXSkyAtmosphere3D</h2>
+<ul>
+<li><strong>Atmosphere values</strong> (Rayleigh, Mie, ozone, planet size) default to Earth's, in kilometers, and can be changed for other planets. <code>sky_intensity</code> sets the sky's brightness against the sunlight. Physically the sky is a few percent of sunlit ground, and the default of 4 matches Godot's usual look without physical light units.</li>
+<li><strong>Aerial perspective</strong> is on by default with or without clouds. <code>aerial_perspective_distance_scale</code> thickens or thins it (0 turns it off) and <code>aerial_perspective_start_depth</code> (0.1 km) keeps nearby geometry exact. Turn the <code>Environment</code>'s distance fog off so the distance is not hazed twice. Godot's fog and volumetric fog still work on top for ground and local fog.</li>
+<li><strong>Cost</strong> (RTX 5070, 1080p, sun moving every frame): about 0.13 ms over no sky, the same as <code>PhysicalSkyMaterial</code>. The cloud layer adds about 0.05 ms. Forward+ and Mobile, not Compatibility.</li>
+<li><strong>Limits:</strong> with several 3D views open in the editor, volumetric clouds are traced for the last one used (the others show them misplaced). Cloud shadows fade out while the sun or moon is low. Volumetric clouds and their shadows have not been checked in VR. The passes over geometry (aerial perspective, cloud shadows, <code>cloud_depth_aware</code>) run before the transparent pass, so transparent objects get none of them. On Mobile with MSAA compositor effects get no depth, so those passes draw nothing.</li>
+<li><strong>Demos</strong> in the example project's <code>sky/</code> folder: a cheap cloud layer, a courtyard by day, a courtyard by night (moon only), a full day and night cycle, and a flight through clouds past mountains.</li>
+</ul>
+<!-- physx-reference:start -->
+<h2>Full reference</h2>
+<p>Every property, method, signal and constant of the classes on this page, condensed from the PhysX module's own class reference (press F1 in the editor and search a class name for the complete text). The module and its class reference are by Wild Ox Studios (MIT license). Defaults are shown as the editor shows them.</p>
+<h3><code>PhysXLensDirt3D</code></h3>
+<p>Inherits <code>Node3D</code>. Lens dirt lit by the frame's bright light, provided by the PhysX module.</p>
+<p>Dust, smudges and droplet marks on the camera lens that light up where bright light reaches it: the frame's bright light, spread wide the way a lens scatters it, multiplies <code>dirt_texture</code> and is added on top -- the way other engines' bloom dirt masks work. Any bright light does it (the sky, the sun, fire, headlights, <code>PhysXLightShafts3D</code>'s rays, <code>PhysXLensFlare3D</code>'s ghosts, <code>PhysXFlow3D</code> flames); where the texture is black, or nothing in that part of the screen is bright, the frame is untouched. Add the node anywhere in the scene and give it a texture. Not the same as <code>Environment.glow_map</code>, which <em>multiplies</em> Godot's glow by a texture (dimming the glow where the texture is dark) rather than adding light where the texture has dirt. The texture is stretched over the screen: author it at the screen's aspect ratio (typically 16:9), with the dirt bright on black.</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Type</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>dirt_texture</code></td>
+<td><code>Texture2D</code></td>
+<td></td>
+<td>The dirt on the lens: bright where there's dirt, black where the glass is clean. Stretched over the screen. Nothing is drawn without one.</td>
+</tr>
+<tr>
+<td><code>intensity</code></td>
+<td><code>float</code></td>
+<td><code>3.0</code></td>
+<td>How bright the lit dirt is.</td>
+</tr>
+<tr>
+<td><code>threshold</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>How bright (linear HDR luminance) a part of the frame must be before it lights the dirt. At <code>0</code> all light counts, more where it's brighter -- a dirty lens shows against a bright sky as well as around the sun.</td>
+</tr>
+<tr>
+<td><code>tint</code></td>
+<td><code>Color</code></td>
+<td><code>Color(1, 1, 1, 1)</code></td>
+<td>Multiplies the lit dirt's color.</td>
+</tr>
+</tbody>
+</table>
+<h3><code>PhysXLensFlare3D</code></h3>
+<p>Inherits <code>Node3D</code>. A camera lens flare from the frame's bright light, provided by the PhysX module.</p>
+<p>The light a real lens reflects between its glass elements: every bright part of the frame (the sun, fire, headlights, <code>PhysXFlow3D</code> flames) is copied back over the screen as a row of soft, tinted ghosts along the line through the screen's center, plus a faint halo ring. The flare follows the light as it moves on screen and fades as the light leaves the frame or is covered. It is image-based: no light needs to be tagged, and it works the same for every bright light. How it looks is a <code>PhysXLensFlareSettings</code> resource in <code>settings</code>: save one with the Inspector to reuse a look across scenes. Without one the node draws <code>PhysXLensFlareSettings</code>'s defaults (a warm eight-ghost flare). The flare is drawn after <code>PhysXLightShafts3D</code> and before <code>PhysXLensDirt3D</code>, so a lens with dirt on it lights up under the flare too.</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Type</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>settings</code></td>
+<td><code>PhysXLensFlareSettings</code></td>
+<td></td>
+<td>How the flare looks. Edits to it show the next frame. When <code>null</code>, the default look is drawn.</td>
+</tr>
+</tbody>
+</table>
+<h3><code>PhysXLensFlareSettings</code></h3>
+<p>Inherits <code>Resource</code>. How a <code>PhysXLensFlare3D</code> looks, provided by the PhysX module.</p>
+<p>A <code>PhysXLensFlare3D</code>'s look, as a resource, so it can be saved as a preset and shared between scenes. The defaults are a warm, eight-ghost camera flare. Each ghost is a copy of the frame's bright light reflected about the screen's center, given by a color in <code>ghost_colors</code> and a scale at the same index in <code>ghost_scales</code>. A light at some distance from the center shows up at that distance divided by the scale, drawn <code>1 / \|scale\|</code> times its size: <code>-1</code> mirrors it through the center at its own size, <code>2</code> draws it half as large, halfway to the center on the same side, <code>-0.5</code> twice as large and twice as far out on the opposite side (a ghost drawn larger spreads the same light thinner, so it's dimmer). Up to 8 ghosts.</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Type</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ghost_chroma_shift</code></td>
+<td><code>float</code></td>
+<td><code>0.015</code></td>
+<td>The colored fringe on each ghost: its red, green and blue are drawn slightly apart, by this fraction of the ghost's distance from the screen's center. Around <code>0.01</code>-<code>0.03</code> gives the thin fringe of a real lens;</td>
+</tr>
+<tr>
+<td><code>ghost_colors</code></td>
+<td><code>PackedColorArray</code></td>
+<td><code>PackedColorArray(1, 0.8, 0.4, 1, 1, 1, 0.6, 1, 0.8, 0.8, 1, 1, 0.5, 1, 0.4, 1, 0.5, 0.8, 1, 1, 0.9, 1, 0.8, 1, 1, 0.8, 0.4, 1, 0.9, 0.7, 0.7, 1)</code></td>
+<td>Each ghost's color; its alpha scales that ghost's brightness (alpha <code>0</code> hides it). Entry <em>n</em> here and entry <em>n</em> of <code>ghost_scales</code> make ghost <em>n</em>: only as many ghosts are drawn as both arrays have entries, 8 at most.</td>
+</tr>
+<tr>
+<td><code>ghost_intensity</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>How bright all the ghosts are. Set it to <code>0</code> to tune the halo on its own.</td>
+</tr>
+<tr>
+<td><code>ghost_scales</code></td>
+<td><code>PackedFloat32Array</code></td>
+<td><code>PackedFloat32Array(-1.5, 2.5, -5, 10, 0.7, -0.4, -0.2, -0.1)</code></td>
+<td>Where each ghost sits and how big it is; entry <em>n</em> pairs with entry <em>n</em> of <code>ghost_colors</code>. Ghosts line up along the line from the light through the screen's center: - <strong>Negative</strong>: on the opposite side of the center from the light (<code>-1</code> is...</td>
+</tr>
+<tr>
+<td><code>halo_chroma_shift</code></td>
+<td><code>float</code></td>
+<td><code>0.015</code></td>
+<td>The halo's rainbow edge: how far apart its red, green and blue rings are drawn. Small values give a thin colored rim; larger ones a broad rainbow band. Negative reverses the order of the colors.</td>
+</tr>
+<tr>
+<td><code>halo_compression</code></td>
+<td><code>float</code></td>
+<td><code>0.65</code></td>
+<td>Bends the screen like a fisheye before the ring is drawn, so the ring stays round and closer to the light near the screen's edges. <code>0</code> for a plain ring.</td>
+</tr>
+<tr>
+<td><code>halo_intensity</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>How bright the halo is. The halo is a ring around the screen's center that a bright light lights up as an arc on the far side of the ring; it moves as the light moves. Set <code>ghost_intensity</code> to <code>0</code> to see it on its own.</td>
+</tr>
+<tr>
+<td><code>halo_mask</code></td>
+<td><code>float</code></td>
+<td><code>0.5</code></td>
+<td>How much of the ring toward the screen's center is faded out: at <code>0.5</code> it fades in from the center to the screen's edge; nearer <code>1</code> only the outermost part shows.</td>
+</tr>
+<tr>
+<td><code>halo_width</code></td>
+<td><code>float</code></td>
+<td><code>0.6</code></td>
+<td>The ring's diameter, as a fraction of the screen's height.</td>
+</tr>
+<tr>
+<td><code>intensity</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>How bright the whole flare is. <code>0</code> draws nothing.</td>
+</tr>
+<tr>
+<td><code>threshold</code></td>
+<td><code>float</code></td>
+<td><code>0.8</code></td>
+<td>How bright (linear HDR luminance) a part of the frame must be before it flares. Every bright part flares, not only lights: a sunlit surface or the glow around the sun makes its own ghosts too.</td>
+</tr>
+<tr>
+<td><code>threshold_range</code></td>
+<td><code>float</code></td>
+<td><code>0.5</code></td>
+<td>How far above <code>threshold</code> a light must be to flare fully; it eases in over this range, so lights crossing the threshold don't pop.</td>
+</tr>
+<tr>
+<td><code>tint</code></td>
+<td><code>Color</code></td>
+<td><code>Color(1, 0.85, 0.7, 1)</code></td>
+<td>Multiplies the whole flare's color.</td>
+</tr>
+</tbody>
+</table>
+<h3><code>PhysXLightShafts3D</code></h3>
+<p>Inherits <code>Node3D</code>. Screen-space light shafts (god rays) from a <code>DirectionalLight3D</code>, provided by the PhysX module.</p>
+<p>Screen-space light shafts, as other engines offer them as a post effect (light shaft bloom and light shaft occlusion): where the sky shows near the sun, its light streams outward in rays (<strong>bloom</strong>); where something blocks the sun, the open air on the way to it (the sky, distant haze) is darkened along the same rays (<strong>occlusion</strong>); the blocking things themselves aren't, so a wall hiding the sun is no darker for it. Add it as a child of the <code>DirectionalLight3D</code> (or point <code>light</code> at one); nothing else needs setting up. Not the same as <code>Environment.glow_enabled</code> (Godot's bloom): glow blurs every bright pixel evenly in all directions into a halo, wherever it is. Shaft bloom only takes the unblocked sky around the sun and smears it outward along lines from the sun, so the gaps in what blocks the sun become streaks of light. The two stack (glow runs after the shafts).</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Type</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>edge_fade</code></td>
+<td><code>float</code></td>
+<td><code>0.3</code></td>
+<td>How far off screen (in screen widths / heights) the sun can be before the rays have faded out completely. <code>0</code> cuts them off as soon as the sun leaves the screen.</td>
+</tr>
+<tr>
+<td><code>light</code></td>
+<td><code>NodePath</code></td>
+<td><code>NodePath(&quot;&quot;)</code></td>
+<td>The <code>DirectionalLight3D</code> the shafts come from. Empty: the parent node, which must then be a <code>DirectionalLight3D</code>.</td>
+</tr>
+<tr>
+<td><code>mode</code></td>
+<td><code>PhysXLightShafts3D.ShaftMode</code></td>
+<td><code>0</code></td>
+<td>Which shafts are drawn.</td>
+</tr>
+<tr>
+<td><code>ray_length</code></td>
+<td><code>float</code></td>
+<td><code>0.6</code></td>
+<td>How far the rays reach from the sun, as a fraction of the screen.</td>
+</tr>
+<tr>
+<td><code>shaft_bloom_max_brightness</code></td>
+<td><code>float</code></td>
+<td><code>8.0</code></td>
+<td>The most any pixel adds to the rays, after <code>shaft_bloom_threshold</code> (keeps a very bright sun disk from blowing the rays out).</td>
+</tr>
+<tr>
+<td><code>shaft_bloom_scale</code></td>
+<td><code>float</code></td>
+<td><code>4.0</code></td>
+<td>How bright the rays are.</td>
+</tr>
+<tr>
+<td><code>shaft_bloom_threshold</code></td>
+<td><code>float</code></td>
+<td><code>0.75</code></td>
+<td>How bright a pixel of unblocked sky must be before it adds to the rays, as a fraction of the light's <code>Light3D.light_energy</code> (the sun's disk in the sky is about that bright): at the default, the sun and the sky right around it stream,...</td>
+</tr>
+<tr>
+<td><code>shaft_bloom_tint</code></td>
+<td><code>Color</code></td>
+<td><code>Color(1, 1, 1, 1)</code></td>
+<td>Multiplies the rays' color.</td>
+</tr>
+<tr>
+<td><code>shaft_occlusion_depth_range</code></td>
+<td><code>float</code></td>
+<td><code>1000.0</code></td>
+<td>Geometry blocks the sun less the further away it is, not at all from this distance (meters) on: distant terrain and buildings don't darken the frame like nearby ones do.</td>
+</tr>
+<tr>
+<td><code>shaft_occlusion_strength</code></td>
+<td><code>float</code></td>
+<td><code>0.6</code></td>
+<td>How much the frame is darkened where the way to the sun is blocked (<code>1</code>: to black, near the sun).</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Constant</th>
+<th>Value</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SHAFTS_BLOOM_AND_OCCLUSION</code></td>
+<td>0</td>
+<td>Bright rays from the sky and darkening where the sun is blocked (the default).</td>
+</tr>
+<tr>
+<td><code>SHAFTS_BLOOM</code></td>
+<td>1</td>
+<td>Only the bright rays.</td>
+</tr>
+<tr>
+<td><code>SHAFTS_OCCLUSION</code></td>
+<td>2</td>
+<td>Only the darkening.</td>
+</tr>
+</tbody>
+</table>
+<h3><code>PhysXSkyAtmosphere3D</code></h3>
+<p>Inherits <code>Node3D</code>. A physically based sky with a day and night cycle, a moon, stars and a cheap cloud layer.</p>
+<p>Draws the sky from the light scattered in an Earth-like atmosphere, the method of Hillaire 2020 (the one Unreal's SkyAtmosphere uses): small lookup tables are computed on the GPU (the atmosphere's transmittance and multiple scattering when its properties change, the whole sky around the viewer when the sun moves), and a sky shader samples them. Blue noon skies, white haze at the horizon, orange and red sunsets, twilight and a dark night all follow from where the sun is. The sky goes into the scene's <code>WorldEnvironment</code> (the only one, or the one <code>environment</code> points at), so Godot's ambient light and reflections come from it too. It is put there on the rendering side only: the <code>Environment</code> resource saved with the scene keeps its own <code>Sky</code>. Leave the environment's background mode on Sky for the sky to be drawn. <code>sun</code> is the <code>DirectionalLight3D</code> the sky follows.</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Type</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>aerial_perspective_distance_scale</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>The air between the camera and what it sees (aerial perspective, as Unreal's sky atmosphere): opaque geometry and the <code>volumetric_clouds</code> sink into the same air the sky is drawn from, by their distance, so distant mountains turn blue and...</td>
+</tr>
+<tr>
+<td><code>aerial_perspective_start_depth</code></td>
+<td><code>float</code></td>
+<td><code>0.1</code></td>
+<td>Distance from the camera, in kilometers, before which there's no <code>aerial_perspective_distance_scale</code> air: nearby geometry keeps its exact colors.</td>
+</tr>
+<tr>
+<td><code>atmosphere_height</code></td>
+<td><code>float</code></td>
+<td><code>60.0</code></td>
+<td>Height of the top of the atmosphere above the ground, in kilometers.</td>
+</tr>
+<tr>
+<td><code>cirrus_altitude</code></td>
+<td><code>float</code></td>
+<td><code>9.0</code></td>
+<td>Height of the cirrus layer above the ground, in kilometers.</td>
+</tr>
+<tr>
+<td><code>cirrus_coverage</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Cirrus: thin, wispy ice cloud high above everything else, a cheap layer in the sky shader (too thin and fine for the volumetric clouds), drawn in patches (shaped by <code>cirrus_type</code>) and lit by the sun (pink at sunset) and at night by the...</td>
+</tr>
+<tr>
+<td><code>cirrus_halo</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>Strength of the 22 degree halo that <code>CIRRUS_TYPE_CIRROSTRATUS</code> draws around the sun and the <code>moon</code>. 0: none. Only where the veil is, so it also follows <code>cirrus_coverage</code> and <code>cirrus_opacity</code>.</td>
+</tr>
+<tr>
+<td><code>cirrus_opacity</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>How much the cirrus hides the sky behind it: lower is fainter and more see-through, without changing how much of the sky it covers (<code>cirrus_coverage</code>).</td>
+</tr>
+<tr>
+<td><code>cirrus_scale</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>Size of the cirrus' features (streaks, puffs, patches): above 1 larger, below 1 finer.</td>
+</tr>
+<tr>
+<td><code>cirrus_type</code></td>
+<td><code>PhysXSkyAtmosphere3D.CirrusType</code></td>
+<td><code>0</code></td>
+<td>The look of the high cheap layer drawn by <code>cirrus_coverage</code>: streaks, small puffs or a thin veil. Each costs under 0.1 ms on an RTX 5070 at 1080p; the veil is the cheapest.</td>
+</tr>
+<tr>
+<td><code>cloud_altitude</code></td>
+<td><code>float</code></td>
+<td><code>2.0</code></td>
+<td>Height of the cloud layer above the ground, in kilometers.</td>
+</tr>
+<tr>
+<td><code>cloud_anvil</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>How much the tops of the <code>volumetric_clouds</code> spread out where the rest narrows: the anvil of a cumulonimbus.</td>
+</tr>
+<tr>
+<td><code>cloud_bottom_density</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>How much denser the <code>volumetric_clouds</code> are toward their bottom: dark bases (stratus, storm clouds). 0: even.</td>
+</tr>
+<tr>
+<td><code>cloud_bottom_softness</code></td>
+<td><code>float</code></td>
+<td><code>0.08</code></td>
+<td>How gradually the <code>volumetric_clouds</code> rise from the bottom of the layer, as a fraction of its thickness: small values give flat, sharp bases (cumulus), larger ones soft bottoms.</td>
+</tr>
+<tr>
+<td><code>cloud_color</code></td>
+<td><code>Color</code></td>
+<td><code>Color(1, 1, 1, 1)</code></td>
+<td>Tint of the clouds, multiplied with their lighting: the cheap layer, the volumetric clouds and the cirrus.</td>
+</tr>
+<tr>
+<td><code>cloud_coverage</code></td>
+<td><code>float</code></td>
+<td><code>0.45</code></td>
+<td>How much of the sky the clouds cover: 0 clear, 1 overcast.</td>
+</tr>
+<tr>
+<td><code>cloud_depth_aware</code></td>
+<td><code>bool</code></td>
+<td><code>false</code></td>
+<td>If <code>true</code>, the <code>volumetric_clouds</code> are also drawn in front of the scene's geometry: a mountain reaching into the cloud layer disappears into it, an aircraft flying into a cloud is hidden by it, and from above the layer the clouds cover the...</td>
+</tr>
+<tr>
+<td><code>cloud_density</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>How dense the <code>volumetric_clouds</code> are: higher values give darker undersides and sharper edges.</td>
+</tr>
+<tr>
+<td><code>cloud_erosion</code></td>
+<td><code>float</code></td>
+<td><code>0.35</code></td>
+<td>How much fine detail eats into the <code>volumetric_clouds</code>' edges: wisps at the bottom, billows at the top. Low values give smooth sheets.</td>
+</tr>
+<tr>
+<td><code>cloud_fade_distance</code></td>
+<td><code>float</code></td>
+<td><code>40.0</code></td>
+<td>Distance, in kilometers, over which the cheap cloud layer (<code>clouds_enabled</code>) fades out toward the horizon. The <code>volumetric_clouds</code> sink into the air by <code>aerial_perspective_distance_scale</code> instead.</td>
+</tr>
+<tr>
+<td><code>cloud_multiple_scattering</code></td>
+<td><code>float</code></td>
+<td><code>0.25</code></td>
+<td>How much sunlight the <code>volumetric_clouds</code> scatter more than once inside them. Low values keep thick clouds dark inside and give them dark bases from below;</td>
+</tr>
+<tr>
+<td><code>cloud_opacity</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>How opaque the thickest clouds are.</td>
+</tr>
+<tr>
+<td><code>cloud_scale</code></td>
+<td><code>float</code></td>
+<td><code>6.0</code></td>
+<td>Size of the cloud pattern, in kilometers: larger values give bigger, broader clouds.</td>
+</tr>
+<tr>
+<td><code>cloud_shadow_strength</code></td>
+<td><code>float</code></td>
+<td><code>0.65</code></td>
+<td>How much a thick cloud blocks the sun (or moon) for <code>cloud_shadows</code>: 1 takes all its direct light away from the ground under it (the sky's light remains), lower values leave some (a cloud scatters much of the sunlight on toward the ground:...</td>
+</tr>
+<tr>
+<td><code>cloud_shadows</code></td>
+<td><code>bool</code></td>
+<td><code>false</code></td>
+<td>The <code>volumetric_clouds</code> shadow the scene. Each frame a shadow map of the clouds' depth toward the sun (the <code>moon</code> by night) is made for a 20 km square around where the camera's way to that light meets the clouds, and a pass before the...</td>
+</tr>
+<tr>
+<td><code>cloud_shape_scale</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>Size of the <code>volumetric_clouds</code>' shapes against the layer's thickness: below 1 smaller puffs (altocumulus), above 1 broader masses.</td>
+</tr>
+<tr>
+<td><code>cloud_stretch</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>Stretches the <code>volumetric_clouds</code>' shapes along X, for rolls and sheets drawn out by the wind. 1: none.</td>
+</tr>
+<tr>
+<td><code>cloud_thickness</code></td>
+<td><code>float</code></td>
+<td><code>2.5</code></td>
+<td>Depth of the <code>volumetric_clouds</code> layer above <code>cloud_altitude</code>, in kilometers: how tall the clouds can grow.</td>
+</tr>
+<tr>
+<td><code>cloud_top_roundness</code></td>
+<td><code>float</code></td>
+<td><code>0.55</code></td>
+<td>Where, as a fraction of the layer's thickness, the <code>volumetric_clouds</code> start narrowing toward their tops: lower values give rounder, more pointed tops.</td>
+</tr>
+<tr>
+<td><code>cloud_type</code></td>
+<td><code>PhysXSkyAtmosphere3D.CloudType</code></td>
+<td><code>0</code></td>
+<td>A kind of cloud for the <code>volumetric_clouds</code>: picking one sets <code>cloud_altitude</code>, <code>cloud_thickness</code>, <code>cloud_coverage</code>, <code>cloud_density</code>, <code>cloud_scale</code> and the shape properties to match. They stay editable afterwards;</td>
+</tr>
+<tr>
+<td><code>clouds_enabled</code></td>
+<td><code>bool</code></td>
+<td><code>false</code></td>
+<td>Draws a cheap cloud layer in the sky shader: a single layer of noise at <code>cloud_altitude</code>, lit by the sun through the atmosphere (orange at sunset) with a self-shadow and a bright rim toward the sun, by the <code>moon</code> at night, and by the sky...</td>
+</tr>
+<tr>
+<td><code>day_length</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>With <code>drive_sun_direction</code>, how many real minutes a full day takes while the game runs; <code>time_of_day</code> advances by itself. 0 keeps the clock still. The clock doesn't run in the editor.</td>
+</tr>
+<tr>
+<td><code>day_of_year</code></td>
+<td><code>int</code></td>
+<td><code>172</code></td>
+<td>Day of the year (1 to 365) for <code>drive_sun_direction</code>: it sets how high the sun climbs. 172 is the June solstice, 355 the December one.</td>
+</tr>
+<tr>
+<td><code>drive_sun_color</code></td>
+<td><code>bool</code></td>
+<td><code>true</code></td>
+<td>Sets the <code>sun</code> light's color and energy from the atmosphere it shines through, and the <code>moon</code> light's likewise. The light's own energy and color are its full strength and tint (or <code>sun_energy</code> if set);</td>
+</tr>
+<tr>
+<td><code>drive_sun_direction</code></td>
+<td><code>bool</code></td>
+<td><code>false</code></td>
+<td>Places the <code>sun</code> light (and the <code>moon</code> light) from <code>time_of_day</code>, <code>day_of_year</code>, <code>latitude</code> and <code>north_heading</code>, and turns the stars with them.</td>
+</tr>
+<tr>
+<td><code>environment</code></td>
+<td><code>NodePath</code></td>
+<td><code>NodePath(&quot;&quot;)</code></td>
+<td>The <code>WorldEnvironment</code> to draw the sky in. Empty: the scene's only one.</td>
+</tr>
+<tr>
+<td><code>ground_albedo</code></td>
+<td><code>Color</code></td>
+<td><code>Color(0.4, 0.4, 0.4, 1)</code></td>
+<td>The planet ground's color: what the sky shows below the horizon where no scene geometry covers it (lit by the sun and the sky, hazed with distance), and how much light it reflects back into the atmosphere (it brightens the multiple...</td>
+</tr>
+<tr>
+<td><code>latitude</code></td>
+<td><code>float</code></td>
+<td><code>45.0</code></td>
+<td>Latitude in degrees for <code>drive_sun_direction</code>: positive north. Near 0 the sun passes overhead; toward the poles it stays low.</td>
+</tr>
+<tr>
+<td><code>mie_absorption_color</code></td>
+<td><code>Color</code></td>
+<td><code>Color(1, 1, 1, 1)</code></td>
+<td>Color of the light the aerosols absorb, times <code>mie_absorption_scale</code>.</td>
+</tr>
+<tr>
+<td><code>mie_absorption_scale</code></td>
+<td><code>float</code></td>
+<td><code>0.000444</code></td>
+<td>Absorption by aerosols (dust, smoke) at the ground, per kilometer.</td>
+</tr>
+<tr>
+<td><code>mie_anisotropy</code></td>
+<td><code>float</code></td>
+<td><code>0.8</code></td>
+<td>How much aerosols scatter forward: higher values give a tighter, brighter glow around the sun.</td>
+</tr>
+<tr>
+<td><code>mie_color</code></td>
+<td><code>Color</code></td>
+<td><code>Color(1, 1, 1, 1)</code></td>
+<td>Color of the light aerosols scatter, times <code>mie_scale</code>.</td>
+</tr>
+<tr>
+<td><code>mie_scale</code></td>
+<td><code>float</code></td>
+<td><code>0.003996</code></td>
+<td>Scattering by aerosols at the ground, per kilometer: higher values give a hazier, whiter sky and a bigger glow around the sun.</td>
+</tr>
+<tr>
+<td><code>mie_scale_height</code></td>
+<td><code>float</code></td>
+<td><code>1.2</code></td>
+<td>Height in kilometers over which the aerosols thin out by a factor of e.</td>
+</tr>
+<tr>
+<td><code>moon</code></td>
+<td><code>NodePath</code></td>
+<td><code>NodePath(&quot;&quot;)</code></td>
+<td>An optional <code>DirectionalLight3D</code> for moonlight. The node points it at the moon (opposite the sun, or by the time of day with <code>drive_sun_direction</code>) and, with <code>drive_sun_color</code>, sets its color and energy from <code>moon_energy</code>, the moon's phase...</td>
+</tr>
+<tr>
+<td><code>moon_disk_intensity</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>Brightness of the moon's disk in the sky. At 1 it's about three times the <code>moon_energy</code> (as Godot's sun disk is against its light), but never too dim to see: brighter than its light, it would feed glow, lens effects and light shafts far...</td>
+</tr>
+<tr>
+<td><code>moon_disk_size</code></td>
+<td><code>float</code></td>
+<td><code>0.52</code></td>
+<td>Apparent diameter of the moon, in degrees (the real moon's is about 0.52; games often draw it two to four times larger, which shows its face better).</td>
+</tr>
+<tr>
+<td><code>moon_energy</code></td>
+<td><code>float</code></td>
+<td><code>0.08</code></td>
+<td>Energy of the <code>moon</code> light at full moon, high in the sky.</td>
+</tr>
+<tr>
+<td><code>moon_glow</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>Strength of the moon's aureole: moonlight scattered forward by the haze, a tight glow at the disk's edge and a faint skirt out to ten degrees or so.</td>
+</tr>
+<tr>
+<td><code>moon_phase</code></td>
+<td><code>float</code></td>
+<td><code>0.5</code></td>
+<td>The moon's phase: 0 new, 0.25 first quarter, 0.5 full, 0.75 last quarter. With <code>drive_sun_direction</code> it also sets where the moon is (it trails the sun by this fraction of a day).</td>
+</tr>
+<tr>
+<td><code>moon_texture</code></td>
+<td><code>Texture2D</code></td>
+<td></td>
+<td>An optional face for the moon: an equirectangular (longitude-latitude) map whose center faces the viewer, as albedo. Empty: a procedural face (dark maria over bright highlands, with craters).</td>
+</tr>
+<tr>
+<td><code>moon_tint</code></td>
+<td><code>Color</code></td>
+<td><code>Color(0.7, 0.8, 1, 1)</code></td>
+<td>Tint of the <code>moon</code> light: moonlight looks bluish to eyes used to the dark.</td>
+</tr>
+<tr>
+<td><code>multi_scattering</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>Scales the light scattered more than once. 1 is physical; lower values give a darker, more saturated sky.</td>
+</tr>
+<tr>
+<td><code>night_sky_color</code></td>
+<td><code>Color</code></td>
+<td><code>Color(0.0008, 0.0012, 0.003, 1)</code></td>
+<td>The night sky's own faint glow (starlight, airglow, moonlit air), coming up as the sun sinks past twilight. It also keeps the ambient light from going fully black at night.</td>
+</tr>
+<tr>
+<td><code>north_heading</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Where north is for <code>drive_sun_direction</code>, in degrees: north is -Z turned this much about +Y (east is then +X turned the same).</td>
+</tr>
+<tr>
+<td><code>ozone_color</code></td>
+<td><code>Color</code></td>
+<td><code>Color(0.345561, 1, 0.045189, 1)</code></td>
+<td>Color of the light ozone absorbs, times <code>ozone_scale</code>. Ozone keeps the twilight sky blue.</td>
+</tr>
+<tr>
+<td><code>ozone_scale</code></td>
+<td><code>float</code></td>
+<td><code>0.001881</code></td>
+<td>Absorption by ozone at its densest (about 25 km up), per kilometer.</td>
+</tr>
+<tr>
+<td><code>planet_radius</code></td>
+<td><code>float</code></td>
+<td><code>6360.0</code></td>
+<td>Radius of the planet, in kilometers.</td>
+</tr>
+<tr>
+<td><code>rayleigh_color</code></td>
+<td><code>Color</code></td>
+<td><code>Color(0.175287, 0.409607, 1, 1)</code></td>
+<td>Color of the light air molecules scatter, times <code>rayleigh_scale</code>: Earth's makes the sky blue and sunsets red.</td>
+</tr>
+<tr>
+<td><code>rayleigh_scale</code></td>
+<td><code>float</code></td>
+<td><code>0.0331</code></td>
+<td>Scattering by air molecules at the ground, per kilometer.</td>
+</tr>
+<tr>
+<td><code>rayleigh_scale_height</code></td>
+<td><code>float</code></td>
+<td><code>8.0</code></td>
+<td>Height in kilometers over which the air thins out by a factor of e.</td>
+</tr>
+<tr>
+<td><code>sky_intensity</code></td>
+<td><code>float</code></td>
+<td><code>4.0</code></td>
+<td>Brightness of the sky against the sunlight. Physically the sky is only a few percent as bright as sunlit ground, which a real camera's exposure makes up for; 4 matches Godot's usual look without physical light units.</td>
+</tr>
+<tr>
+<td><code>star_intensity</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>Brightness of the stars. They come out as the sun sinks past -2 to -12 degrees and turn with the sky.</td>
+</tr>
+<tr>
+<td><code>sun</code></td>
+<td><code>NodePath</code></td>
+<td><code>NodePath(&quot;&quot;)</code></td>
+<td>The <code>DirectionalLight3D</code> the sky follows (and, with <code>drive_sun_color</code> and <code>drive_sun_direction</code>, the one it drives).</td>
+</tr>
+<tr>
+<td><code>sun_disk_intensity</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>Brightness of the sun's disk in the sky. At 1 it's about as bright as Godot's own sky's sun: a bright white on screen, but not so bright that glow, <code>PhysXLensFlare3D</code> or <code>PhysXLightShafts3D</code> smear it over the sky.</td>
+</tr>
+<tr>
+<td><code>sun_disk_size</code></td>
+<td><code>float</code></td>
+<td><code>0.545</code></td>
+<td>Apparent diameter of the sun, in degrees, used when the <code>sun</code> light has no angular size of its own: with its <code>Light3D.light_angular_distance</code> above 0 (which also softens its shadows), the disk is that size.</td>
+</tr>
+<tr>
+<td><code>sun_energy</code></td>
+<td><code>float</code></td>
+<td><code>-1.0</code></td>
+<td>With <code>drive_sun_color</code>, the <code>sun</code> light's energy outside the atmosphere; what reaches the ground is less, the lower the sun.</td>
+</tr>
+<tr>
+<td><code>sun_halo_curve</code></td>
+<td><code>float</code></td>
+<td><code>0.15</code></td>
+<td>How the <code>sun_halo_size</code> halo falls off from the disk, as <code>ProceduralSkyMaterial.sun_curve</code>: lower keeps it tighter around the disk, higher spreads it out.</td>
+</tr>
+<tr>
+<td><code>sun_halo_intensity</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>How bright the halo is next to the disk: <code>1</code> is the sun's color at about the brightness Godot's <code>ProceduralSkyMaterial</code> gives its sun (a light energy of 1), the sky blending into it at the disk's edge and back out over <code>sun_halo_size</code>;</td>
+</tr>
+<tr>
+<td><code>sun_halo_size</code></td>
+<td><code>float</code></td>
+<td><code>20.0</code></td>
+<td>How far from the sun's center its halo reaches, in degrees: the glow a camera shows around something as bright as the sun, painted into the sky as <code>ProceduralSkyMaterial.sun_angle_max</code> paints it.</td>
+</tr>
+<tr>
+<td><code>time_of_day</code></td>
+<td><code>float</code></td>
+<td><code>12.0</code></td>
+<td>Hour of the day (solar time, 12 is noon) for <code>drive_sun_direction</code>.</td>
+</tr>
+<tr>
+<td><code>volumetric_clouds</code></td>
+<td><code>bool</code></td>
+<td><code>false</code></td>
+<td>Ray marched clouds with real volume, as Unreal's VolumetricCloud: a layer from <code>cloud_altitude</code> up <code>cloud_thickness</code>, shaped by a weather map (<code>cloud_coverage</code>, <code>cloud_scale</code>) and 3D noise, lit by the sun through the atmosphere with shadow...</td>
+</tr>
+<tr>
+<td><code>volumetric_resolution</code></td>
+<td><code>float</code></td>
+<td><code>0.5</code></td>
+<td>Resolution the <code>volumetric_clouds</code> are traced at, as a fraction of the view's each way. 0.25 costs about half as much as 0.5 and is softer.</td>
+</tr>
+<tr>
+<td><code>wind</code></td>
+<td><code>Vector2</code></td>
+<td><code>Vector2(10, 4)</code></td>
+<td>Wind that drifts the cloud layer while the game runs, in meters per second along X and Z.</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>get_sky() -&gt; Sky</code></td>
+<td>The <code>Sky</code> this node draws (its material is the atmosphere's sky shader). It is already in the environment; use it to change <code>Sky.radiance_size</code> or <code>Sky.process_mode</code>.</td>
+</tr>
+<tr>
+<td><code>get_sun_direction() -&gt; Vector3</code></td>
+<td>The direction toward the sun: from the time of day with <code>drive_sun_direction</code>, else the <code>sun</code> light's (it shines along its -Z, so this is its +Z).</td>
+</tr>
+<tr>
+<td><code>get_sun_transmittance(to_sun: Vector3, altitude_km: float = 0.0) -&gt; Color</code></td>
+<td>The fraction of sunlight, per channel, that reaches a point <code>altitude_km</code> above the ground from the direction <code>to_sun</code> through this atmosphere; black when the planet is in the way. Worked out on the CPU (it's what <code>drive_sun_color</code> uses).</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Constant</th>
+<th>Value</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>CLOUD_TYPE_CUSTOM</code></td>
+<td>0</td>
+<td>The cloud properties as set.</td>
+</tr>
+<tr>
+<td><code>CLOUD_TYPE_CUMULUS</code></td>
+<td>1</td>
+<td>Fair-weather heaps: flat bases about 1.5 km up, rounded tops, half the sky.</td>
+</tr>
+<tr>
+<td><code>CLOUD_TYPE_STRATOCUMULUS</code></td>
+<td>2</td>
+<td>A low (about 1 km), thin layer of lumpy rolls covering most of the sky, with breaks of blue.</td>
+</tr>
+<tr>
+<td><code>CLOUD_TYPE_STRATUS</code></td>
+<td>3</td>
+<td>A low, smooth gray sheet: an overcast day.</td>
+</tr>
+<tr>
+<td><code>CLOUD_TYPE_ALTOCUMULUS</code></td>
+<td>4</td>
+<td>A thin mid-level (about 4 km) layer of small puffs.</td>
+</tr>
+<tr>
+<td><code>CLOUD_TYPE_ALTOSTRATUS</code></td>
+<td>5</td>
+<td>A thin mid-level sheet, streaky and nearly unbroken.</td>
+</tr>
+<tr>
+<td><code>CLOUD_TYPE_CUMULONIMBUS</code></td>
+<td>6</td>
+<td>Storm towers about 9 km tall with dark bases and spreading anvil tops. The tallest clouds cost the most to trace.</td>
+</tr>
+<tr>
+<td><code>CLOUD_TYPE_MAX</code></td>
+<td>7</td>
+<td>The number of cloud types.</td>
+</tr>
+<tr>
+<td><code>CIRRUS_TYPE_CIRRUS</code></td>
+<td>0</td>
+<td>Thin streaks stretched along the <code>wind</code>.</td>
+</tr>
+<tr>
+<td><code>CIRRUS_TYPE_CIRROCUMULUS</code></td>
+<td>1</td>
+<td>Small puffs lined up in rows across the wind (a mackerel sky). Far off they blend into a thin, even layer.</td>
+</tr>
+<tr>
+<td><code>CIRRUS_TYPE_CIRROSTRATUS</code></td>
+<td>2</td>
+<td>A thin, even veil with faint fibers that whitens the sky, with the 22 degree halo around the sun and the <code>moon</code>.</td>
+</tr>
+</tbody>
+</table>
+<h3><code>PhysXMirror3D</code></h3>
+<p>Inherits <code>Node3D</code>. A flat mirror drawn by a scene capture, provided by the PhysX module.</p>
+<p>A mirror as Unreal's SceneCaptureComponent2D draws one: a second camera renders the world into a texture, and the mirror's glass shows it. It shows the real render, textures, normal maps, Godot's lights and shadows and everything drawn, characters included, at the cost of rendering what the mirror sees again. For reflections on curved or many smooth surfaces, or a cheaper view of a character in a mirror, see <code>PXTGI3D</code>'s traced reflections and its <code>pxtgi_traced</code> tag. The glass is a rectangle of <code>size</code> in the node's local XY plane, facing its +Z; the node draws it. Place the node on the mirror's surface (or a little in front of the mesh it replaces).</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Type</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>cull_mask</code></td>
+<td><code>int</code></td>
+<td><code>1048575</code></td>
+<td>The render layers the mirror shows (the glass's own layers are always left out). Leave a layer out to keep what's on it out of the mirror.</td>
+</tr>
+<tr>
+<td><code>far</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>How far the mirror shows, in meters from the mirrored eye. <code>0</code> takes the viewing camera's <code>Camera3D.far</code>. A shorter distance draws less.</td>
+</tr>
+<tr>
+<td><code>gi</code></td>
+<td><code>bool</code></td>
+<td><code>true</code></td>
+<td>With a <code>PXTGI3D</code> in the scene, the capture is lit by PXTGI as the room is (bounce light, emissive light). Off, it has direct light only and PXTGI doesn't run for it: much cheaper, but what the room's bounce light lights reads dark in the...</td>
+</tr>
+<tr>
+<td><code>glass_layers</code></td>
+<td><code>int</code></td>
+<td><code>524288</code></td>
+<td>The render layers the glass is drawn on. The capture leaves them out (it would see itself), so keep other things off them.</td>
+</tr>
+<tr>
+<td><code>lod_threshold</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>The capture's <code>Viewport.mesh_lod_threshold</code>: higher draws coarser mesh LODs in the mirror, for less cost.</td>
+</tr>
+<tr>
+<td><code>material</code></td>
+<td><code>Material</code></td>
+<td></td>
+<td>The glass's material, instead of the default (the capture, unshaded). A <code>ShaderMaterial</code> is given the capture as its <code>mirror_texture</code> sampler uniform: sample it at <code>vec2(1.0 - UV.x, UV.y)</code> (see <code>get_mirror_texture</code>).</td>
+</tr>
+<tr>
+<td><code>max_resolution</code></td>
+<td><code>int</code></td>
+<td><code>1024</code></td>
+<td>The most pixels high the capture is, whatever <code>resolution_scale</code> gives.</td>
+</tr>
+<tr>
+<td><code>resolution_scale</code></td>
+<td><code>float</code></td>
+<td><code>0.5</code></td>
+<td>The capture's height as a share of the viewing camera's viewport height (its width follows the glass's shape). <code>1</code> is about as sharp as the screen for a mirror that fills the view; smaller ones look the same at lower values.</td>
+</tr>
+<tr>
+<td><code>size</code></td>
+<td><code>Vector2</code></td>
+<td><code>Vector2(2, 2)</code></td>
+<td>The glass's width and height, in the node's local units.</td>
+</tr>
+<tr>
+<td><code>update_interval</code></td>
+<td><code>int</code></td>
+<td><code>1</code></td>
+<td>Render the capture every this many frames (between them the glass keeps the last one): cheaper, but what moves in the mirror lags. <code>1</code>: every frame.</td>
+</tr>
+<tr>
+<td><code>update_mode</code></td>
+<td><code>PhysXMirror3D.UpdateMode</code></td>
+<td><code>0</code></td>
+<td>When the capture renders.</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>get_mirror_texture() -&gt; ViewportTexture</code></td>
+<td>The capture's texture (linear HDR), as the glass shows it: the mirror view seen from behind the glass, so flipped left to right relative to the glass's UV (<code>vec2(1.0 - UV.x, UV.y)</code>). <code>null</code> in the editor.</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Constant</th>
+<th>Value</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>UPDATE_WHEN_VISIBLE</code></td>
+<td>0</td>
+<td>Only while the glass is in the viewing camera's frustum and seen from its front.</td>
+</tr>
+<tr>
+<td><code>UPDATE_ALWAYS</code></td>
+<td>1</td>
+<td>Whenever the glass is seen from its front, in the frustum or not (for a texture used elsewhere too, see <code>get_mirror_texture</code>).</td>
+</tr>
+</tbody>
+</table>
+<h3><code>PXTGI3D</code></h3>
+<p>Inherits <code>Node3D</code>. Real-time global illumination traced against the physics shapes (PXTGI), provided by the PhysX module.</p>
+<p>Adds bounce light to the whole scene, every frame, with nothing to bake: light from the sun, <code>OmniLight3D</code>s, <code>SpotLight3D</code>s and emissive surfaces bounces off what it reaches and colors what is around it, and moving objects take part as they move. Add one node to a scene; where it sits does not matter. Each visible surface sends rays out. A ray first follows what is on screen; where it leaves the screen or passes behind what the screen shows, it continues against the scene's collision shapes (<code>CollisionShape3D</code>s of every physics body, static ones included), which stand in for the geometry. So walls, floors and objects only bounce light off-screen if they have collision shapes; a body's colour is taken from its <code>MeshInstance3D</code>'s material.</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Type</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>debug</code></td>
+<td><code>int</code></td>
+<td><code>0</code></td>
+<td>Shows one stage of the work instead of the lit scene, to see what each adds. <code>0</code> is off (the normal result).</td>
+</tr>
+<tr>
+<td><code>debug_point</code></td>
+<td><code>Vector2</code></td>
+<td><code>Vector2(0.5, 0.5)</code></td>
+<td>Where on the screen the <code>debug_view</code>'s rays are drawn from, as a fraction of its width and height (<code>Vector2(0.5, 0.5)</code>: its center).</td>
+</tr>
+<tr>
+<td><code>debug_view</code></td>
+<td><code>int</code></td>
+<td><code>0</code></td>
+<td>Draws what PXTGI traces over the view (walls included), to see where its light comes from: on the screen in a running game, as lines in the scene in the editor. <code>0</code> is off.</td>
+</tr>
+<tr>
+<td><code>emissive_candidates</code></td>
+<td><code>int</code></td>
+<td><code>6</code></td>
+<td>How many emissives (and points on them) each traced point weighs, from <code>1</code> to <code>16</code>, before spending its one shadow ray on the one likely to light it most.</td>
+</tr>
+<tr>
+<td><code>intensity</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>How strong the bounce light is: <code>1.0</code> is physically based; higher brightens it artistically.</td>
+</tr>
+<tr>
+<td><code>max_distance</code></td>
+<td><code>float</code></td>
+<td><code>8.0</code></td>
+<td>How far, in meters, rays follow what is on screen before continuing against the collision shapes.</td>
+</tr>
+<tr>
+<td><code>multi_bounce</code></td>
+<td><code>bool</code></td>
+<td><code>true</code></td>
+<td>If <code>true</code>, light bounces more than once: surfaces lit by bounce light pass some of it on, filling dark corners and enclosed spaces. If <code>false</code>, one bounce only, which is darker.</td>
+</tr>
+<tr>
+<td><code>rays_per_texel</code></td>
+<td><code>int</code></td>
+<td><code>4</code></td>
+<td>Rays each traced point sends per frame, from <code>1</code> to <code>4</code>. More rays settle faster and flicker less when the camera or the lights move, at about proportional cost. <code>2</code> suits most daylight scenes;</td>
+</tr>
+<tr>
+<td><code>reflection_mode</code></td>
+<td><code>int</code></td>
+<td><code>2</code></td>
+<td>Reflections on surfaces smoother than <code>reflection_roughness_cutoff</code>: <code>0</code> leaves them to Godot (reflection probes, sky, screen-space reflection); <code>1</code> traces them on screen;</td>
+</tr>
+<tr>
+<td><code>reflection_roughness_cutoff</code></td>
+<td><code>float</code></td>
+<td><code>0.5</code></td>
+<td>Surfaces below this roughness get traced reflections (<code>reflection_mode</code>); rougher ones keep Godot's own reflection (reflection probes, sky).</td>
+</tr>
+<tr>
+<td><code>world_ray_distance</code></td>
+<td><code>float</code></td>
+<td><code>30.0</code></td>
+<td>How far, in meters, rays go against the collision shapes. Shorter is cheaper in large, cluttered scenes, but light from surfaces further than this is not bounced (it falls back to the environment's ambient light).</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>get_debug_rays() -&gt; Dictionary[]</code></td>
+<td>With <code>debug_view</code> on Rays, the latest frame's rays of the surface point at <code>debug_point</code>, each a <code>Dictionary</code>: <code>from</code> and <code>to</code> (world positions), <code>kind</code> (how it ended: <code>0</code> a surface on screen, <code>1</code> a collision shape, <code>2</code> it left the scene,...</td>
+</tr>
+<tr>
+<td><code>get_debug_stats() -&gt; Dictionary</code></td>
+<td>With <code>debug_view</code> on Stats, the latest frame's counters over the whole view: <code>rays</code> and <code>ray_hit_fraction</code> (this frame's rays and the share that hit something), <code>nan_texels</code> (texels whose result was discarded), <code>texels</code>,...</td>
+</tr>
+<tr>
+<td><code>reset_history(cache: bool = false) -&gt; void</code></td>
+<td>Drops what PXTGI has accumulated over past frames on every view, as at a camera cut or a teleport: the next frames start over from their own rays (noisy for a moment) instead of carrying light from where the camera was.</td>
+</tr>
+</tbody>
+</table>
+<h3><code>PXTGIEmissionMeter</code></h3>
+<p>Inherits <code>RefCounted</code>. Measures how brightly materials glow and what share of light they reflect, for <code>PXTGI3D</code>'s <code>pxtgi_emission</code> and <code>pxtgi_albedo</code> tags.</p>
+<p><code>PXTGI3D</code> can't read a <code>ShaderMaterial</code>'s glow or colors, nor the colors of a <code>BaseMaterial3D</code>'s albedo texture: such a material needs a <code>pxtgi_emission</code> and / or <code>pxtgi_albedo</code> <code>Color</code> in its metadata for the light it gives off and bounces off screen. This measures what a material actually draws: each material on a tile of one HDR viewport, first with no lights and no environment light, at a known exposure, then under an even white ambient light, then in a white sky's reflections. The results include everything the shader does (textures, tints, any multiplier it hides), so they're the values the tags should have. The editor's <strong>Measure Materials</strong> tool, on the <code>PXTGI3D</code> inspector, uses it. Each material's glow is read several times over about half a second: it's the mean of those readings, and one that changes over time (animated by <code>TIME</code>) is flagged.</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>static albedo_tag(albedo: Color) -&gt; Color</code></td>
+<td>The <code>pxtgi_albedo</code> <code>Color</code> that stands for a measured (linear) <code>albedo</code>: sRGB encoded, as <code>PXTGI3D</code> reads it.</td>
+</tr>
+<tr>
+<td><code>static emission_tag(glow: Color) -&gt; Color</code></td>
+<td>The <code>pxtgi_emission</code> <code>Color</code> that stands for a measured (linear) <code>glow</code>: sRGB encoded, as <code>PXTGI3D</code> reads it.</td>
+</tr>
+<tr>
+<td><code>static find_untagged(root: Node) -&gt; Dictionary</code></td>
+<td>The <code>ShaderMaterial</code>s used under <code>root</code> (itself included) that <code>PXTGI3D</code> can't read a glow from: with no <code>pxtgi_emission</code> on the material or on the <code>MeshInstance3D</code> using it. Each maps to an <code>Array</code> of the <code>MeshInstance3D</code>s using it.</td>
+</tr>
+<tr>
+<td><code>static find_untagged_albedo(root: Node) -&gt; Dictionary</code></td>
+<td>The materials used under <code>root</code> (itself included) whose albedo <code>PXTGI3D</code> can't read in full and that have no <code>pxtgi_albedo</code>: <code>ShaderMaterial</code>s, and <code>BaseMaterial3D</code>s with an albedo texture (PXTGI reads their color, not the texture's).</td>
+</tr>
+<tr>
+<td><code>is_measuring() -&gt; bool</code></td>
+<td>Whether a <code>measure</code> is still running.</td>
+</tr>
+<tr>
+<td><code>measure(materials: Material[]) -&gt; int</code></td>
+<td>Starts measuring <code>materials</code> (any kind of <code>Material</code>); <code>finished</code> gives the results. Needs a running <code>SceneTree</code>, with a window: it draws. Returns <code>ERR_BUSY</code> while a measuring is running.</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Signal</th>
+<th>When it fires</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>finished(results: Array)</code></td>
+<td>The measurements, one <code>Dictionary</code> for each material in the order given: <code>material</code>, <code>glow</code> (a linear <code>Color</code>), <code>luminance</code> (its brightness), <code>changes</code> (whether it changed while being read) and...</td>
+</tr>
+</tbody>
+</table>
+<!-- physx-reference:end -->
 </main></div><footer>Diginaat Engine is an independent community fork of Godot Engine, meant as a base to fork and build on. Not affiliated with or endorsed by the Godot Foundation or NVIDIA.
 "Godot" is a trademark of the Godot Foundation. "NVIDIA", "DLSS", "RTX" and "PhysX" are trademarks of NVIDIA Corporation, used only to describe compatibility.
 Code is MIT licensed; see <a href="https://github.com/Diginaat/godot/blob/godot-diginaat-main/THIRD_PARTY_LICENSES.md">third-party licenses</a>.</footer>

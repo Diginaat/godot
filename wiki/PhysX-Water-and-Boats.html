@@ -125,6 +125,882 @@ the beach and slides back out with the backwash (<code>shore_foam_band</code>, <
 <ul>
 <li>Liquid you can pour: <a href="PhysX-Fluids-and-Granular.html">PhysX Fluids and Granular</a>.</li>
 </ul>
+<!-- physx-reference:start -->
+<h2>Full reference</h2>
+<p>Every property, method, signal and constant of the classes on this page, condensed from the PhysX module's own class reference (press F1 in the editor and search a class name for the complete text). The module and its class reference are by Wild Ox Studios (MIT license). Defaults are shown as the editor shows them.</p>
+<h3><code>PhysXWaterSurface3D</code></h3>
+<p>Inherits <code>Node3D</code>. A real animated water surface: a GPU FFT ocean spectrum layer plus a local ripple layer that bodies can disturb, rendered as a displaced mesh.</p>
+<p>Two coupled simulation layers, both real-time GPU compute through the shared main <code>RenderingDevice</code> when windowed: a local iWave-style ripple layer (a damped 2D wave equation you can disturb via <code>submit_sphere</code>/<code>submit_impulse</code>) and a Tessendorf FFT ocean spectrum layer (large-scale wind-driven chop, tuned by <code>wind_speed</code>/<code>wind_direction</code>/<code>wave_amplitude</code>). Rendering also produces optional light-space caustics with a direct <code>RenderingDevice</code> graphics pass; it does not create a second <code>SubViewport</code>. A child <code>MeshInstance3D</code> (a subdivided <code>PlaneMesh</code>, sized to <code>ocean_domain_size</code>, or the resampled <code>surface_mesh</code> footprint) is created automatically and displaced by both layers, summed. Call <code>sample_height</code> to query the same combined surface on the CPU -- e.g.</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Type</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>caustics_enabled</code></td>
+<td><code>bool</code></td>
+<td><code>false</code></td>
+<td>Enables the light-space caustics draw pass and its render target. When disabled, the extra GPU buffers and draw are skipped. See <code>get_caustics_texture</code>.</td>
+</tr>
+<tr>
+<td><code>caustics_reference_depth</code></td>
+<td><code>float</code></td>
+<td><code>2.5</code></td>
+<td>Approximate distance the refracted light travels below the surface before it is mapped into the caustics texture. Larger values spread the pattern farther sideways for oblique light.</td>
+</tr>
+<tr>
+<td><code>caustics_sun_direction</code></td>
+<td><code>Vector3</code></td>
+<td><code>Vector3(-0.35, -1, -0.25)</code></td>
+<td>World-space direction that light travels from the source toward the water. It need not be normalized.</td>
+</tr>
+<tr>
+<td><code>choppiness</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>Tessendorf horizontal displacement of the ocean layer: pulls the surface toward the wave crests so they sharpen and the troughs flatten, the way real wind waves look. <code>0</code> is a pure height field;</td>
+</tr>
+<tr>
+<td><code>cull_margin</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Extra room (m) added around the surface before it is culled. The surface's bounds already allow for 4 times <code>wave_amplitude</code>, or 2 m if that is larger.</td>
+</tr>
+<tr>
+<td><code>damping</code></td>
+<td><code>float</code></td>
+<td><code>0.08</code></td>
+<td>Damping (ALPHA) on the local ripple layer's wave equation -- higher settles disturbances faster.</td>
+</tr>
+<tr>
+<td><code>depth</code></td>
+<td><code>float</code></td>
+<td><code>3.0</code></td>
+<td>Still-water depth in meters used everywhere unless <code>seabed_from_floor</code> measures it per cell (then it only applies where no floor is found below the water).</td>
+</tr>
+<tr>
+<td><code>domain_size</code></td>
+<td><code>Vector2</code></td>
+<td><code>Vector2(20, 20)</code></td>
+<td>World-space extent (X, Z) of the local ripple layer -- independent of <code>ocean_domain_size</code>, see <code>ocean_grid_resolution</code>'s own note on why. Ignored when <code>surface_mesh</code> is set: the ripple grid is then fitted to the footprint's bounds.</td>
+</tr>
+<tr>
+<td><code>fetch</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>How far the wind has blown over open water, in meters. The ocean layer is a fetch-limited JONSWAP spectrum, so fetch sets how tall and how long the wind waves get at a given <code>wind_speed</code>: a few meters give tiny, short ripples, kilometers...</td>
+</tr>
+<tr>
+<td><code>foam_enabled</code></td>
+<td><code>bool</code></td>
+<td><code>true</code></td>
+<td>Whether whitecap foam forms at all. Turn it off for water that should never show foam, like a pool or a sheltered pond; turning it off also clears any foam already there.</td>
+</tr>
+<tr>
+<td><code>foam_persistence</code></td>
+<td><code>float</code></td>
+<td><code>2.5</code></td>
+<td>Time constant in seconds over which whitecap foam fades once its wave has passed. The foam is kept in a texture that moves with the water rather than the wave shape, so a longer persistence leaves longer streaks behind the crests.</td>
+</tr>
+<tr>
+<td><code>foam_threshold</code></td>
+<td><code>float</code></td>
+<td><code>0.7</code></td>
+<td>How squeezed the surface must be before whitecap foam forms: foam is injected where the choppy displacement's area Jacobian drops below this (<code>1</code> = unsqueezed, <code>0</code> = folding over). Lower gives fewer whitecaps, needing steeper waves;</td>
+</tr>
+<tr>
+<td><code>grid_resolution</code></td>
+<td><code>int</code></td>
+<td><code>96</code></td>
+<td>Cell count per side of the local ripple layer's grid. Not required to be a power of two, unlike <code>ocean_grid_resolution</code>.</td>
+</tr>
+<tr>
+<td><code>normal_mode</code></td>
+<td><code>PhysXWaterSurface3D.NormalMode</code></td>
+<td><code>0</code></td>
+<td>How the surface's normals and whitecap foam are computed, set on the material through its <code>per_pixel_normals</code> uniform. <code>NORMAL_MODE_PER_PIXEL</code> uses the exact slopes and displacement derivatives the ocean FFT also produces...</td>
+</tr>
+<tr>
+<td><code>ocean_domain_size</code></td>
+<td><code>Vector2</code></td>
+<td><code>Vector2(40, 40)</code></td>
+<td>World-space extent (X, Z) of the FFT ocean layer -- also the size of the rendered <code>PlaneMesh</code>.</td>
+</tr>
+<tr>
+<td><code>ocean_grid_resolution</code></td>
+<td><code>int</code></td>
+<td><code>64</code></td>
+<td>Cell count per side of the FFT ocean layer's grid. Rounded up to the nearest power of two if set otherwise -- the Stockham FFT passes require it.</td>
+</tr>
+<tr>
+<td><code>open_sea_beyond</code></td>
+<td><code>bool</code></td>
+<td><code>false</code></td>
+<td>With a <code>render_extent</code> past the simulated square: if <code>true</code>, the sea out there is open, deep water (full waves, never dry) instead of the square's edge carried outward.</td>
+</tr>
+<tr>
+<td><code>render_extent</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Side length in meters of the rendered surface, centered on the simulation, for open water that runs to the horizon. Past the simulated square the FFT ocean tiles seamlessly (it's periodic), the ripples settle to still water, and the...</td>
+</tr>
+<tr>
+<td><code>ripple_amplitude</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>Multiplier on the ripple displacement driven by submitted floating-body proxies and impulses. Set lower for small splashes and wakes in a pool; this does not scale the FFT ocean waves.</td>
+</tr>
+<tr>
+<td><code>ripple_rest_threshold</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Lets the ripple layer rest. Above <code>0</code>, once the ripple height stayed within this many meters of <code>water_level</code> everywhere for a few steps, with no sphere (strength not zero) or impulse submitted, the ripple solve, its blit and its readback...</td>
+</tr>
+<tr>
+<td><code>seabed_collision_mask</code></td>
+<td><code>int</code></td>
+<td><code>1</code></td>
+<td>Physics layers <code>seabed_from_floor</code>'s rays hit. Only static bodies count; a rigid or character body in the way is skipped.</td>
+</tr>
+<tr>
+<td><code>seabed_from_floor</code></td>
+<td><code>bool</code></td>
+<td><code>false</code></td>
+<td>When on, the still-water depth of each ripple cell is measured on the first physics tick by a ray straight down onto the static bodies in <code>seabed_collision_mask</code>, starting 100 m above the water.</td>
+</tr>
+<tr>
+<td><code>shallow_fade_depth</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>Water shallower than this many meters fades the ocean chop out, down to none at the waterline, so the surface meets a beach calmly instead of the chop cutting through the sand.</td>
+</tr>
+<tr>
+<td><code>shore_foam_band</code></td>
+<td><code>float</code></td>
+<td><code>0.5</code></td>
+<td>Shore foam: where the still water is shallower than this many meters, each arriving wave crest leaves a thin, lacy foam sheet at the waterline that moves with the water (see <code>shore_undertow</code>), carries on up the swash onto the sand thinning...</td>
+</tr>
+<tr>
+<td><code>shore_undertow</code></td>
+<td><code>float</code></td>
+<td><code>0.3</code></td>
+<td>Steady seaward drift (m/s) of the shore foam. The foam moves with the water along the seabed slope at the shallow-water particle velocity -- pushed up the beach under each arriving crest, drawn back between crests (with the local wave...</td>
+</tr>
+<tr>
+<td><code>step_mode</code></td>
+<td><code>PhysXWaterSurface3D.StepMode</code></td>
+<td><code>0</code></td>
+<td>When the surface advances. <code>STEP_MODE_PER_TICK</code> runs the whole GPU step every physics tick. <code>STEP_MODE_PER_FRAME</code> records each physics tick (its delta and the spheres / impulses submitted so far) and runs them in ONE step per rendered...</td>
+</tr>
+<tr>
+<td><code>surface_mesh</code></td>
+<td><code>Mesh</code></td>
+<td></td>
+<td>Optional water outline: any flat <code>Mesh</code> (node-local) whose up-facing triangles' X/Z footprint is the water -- e.g. a disc baked from a <code>CSGCylinder3D</code>, or a shape modeled elsewhere. Its own vertices are not displaced directly;</td>
+</tr>
+<tr>
+<td><code>swash_drain_speed</code></td>
+<td><code>float</code></td>
+<td><code>0.12</code></td>
+<td>How fast (m/s, vertical) the swash slides back down the sand after a wave has run up. On a 1:14 beach the default 0.12 is a backwash of about 1.7 m/s along the sand.</td>
+</tr>
+<tr>
+<td><code>swash_run_up</code></td>
+<td><code>float</code></td>
+<td><code>0.3</code></td>
+<td>Swash: the bigger arriving waves (the crests well above the usual ones, so it comes in sets) run up past the still-water line onto the dry sand as a thin film, at most this high (m above still water, not distance along the sand), in...</td>
+</tr>
+<tr>
+<td><code>water_level</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Mean world-space Y of the surface -- place the node here rather than relying on its own transform, since the rendered mesh and both simulation layers are displaced relative to this baseline.</td>
+</tr>
+<tr>
+<td><code>water_material</code></td>
+<td><code>ShaderMaterial</code></td>
+<td></td>
+<td>The material driving the surface mesh's displacement/shading. A default is created automatically if left unset -- assign your own only if you need to customize the look;</td>
+</tr>
+<tr>
+<td><code>wave_amplitude</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>Linear height multiplier for the FFT ocean waves. At <code>1.0</code> they have physical heights for the JONSWAP spectrum at <code>wind_speed</code> and <code>fetch</code> (in meters); below 1 reduces them proportionally, 0 removes the FFT ocean waves.</td>
+</tr>
+<tr>
+<td><code>wet_sand_dry_time</code></td>
+<td><code>float</code></td>
+<td><code>12.0</code></td>
+<td>Time constant (s) for sand uncovered by the swash to dry: the wet darkening fades to about a third over this long. See <code>swash_run_up</code>.</td>
+</tr>
+<tr>
+<td><code>wind_direction</code></td>
+<td><code>Vector2</code></td>
+<td><code>Vector2(1, 0)</code></td>
+<td>Direction (X, Z) the wind blows toward; the FFT ocean waves are aligned with it and travel downwind. Need not be normalized.</td>
+</tr>
+<tr>
+<td><code>wind_speed</code></td>
+<td><code>float</code></td>
+<td><code>8.0</code></td>
+<td>Wind speed in m/s driving the FFT ocean layer's spectrum -- higher produces longer, larger waves, up to what <code>fetch</code> allows.</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>clear_sphere(owner: int) -&gt; void</code></td>
+<td>Removes a previously-submitted sphere proxy (see <code>submit_sphere</code>) by its owner id. Call this when a floating body leaves the water or is freed;</td>
+</tr>
+<tr>
+<td><code>get_caustics_half_extent() -&gt; float</code></td>
+<td>Half-width of the square light-space projection in world units, used to map receiver positions to <code>get_caustics_texture</code> UV coordinates.</td>
+</tr>
+<tr>
+<td><code>get_caustics_light_right() -&gt; Vector3</code></td>
+<td>Light-space horizontal projection axis used to sample <code>get_caustics_texture</code>.</td>
+</tr>
+<tr>
+<td><code>get_caustics_light_up() -&gt; Vector3</code></td>
+<td>Light-space vertical projection axis used to sample <code>get_caustics_texture</code>.</td>
+</tr>
+<tr>
+<td><code>get_caustics_origin() -&gt; Vector3</code></td>
+<td>World-space center of the light-space caustics projection.</td>
+</tr>
+<tr>
+<td><code>get_caustics_texture() -&gt; Texture2D</code></td>
+<td>The zero-copy caustics light-pattern texture. Project a receiving surface's world position onto <code>get_caustics_light_right</code> and <code>get_caustics_light_up</code>, relative to <code>get_caustics_origin</code>, and map the result through...</td>
+</tr>
+<tr>
+<td><code>get_caustics_tile_size() -&gt; Vector2</code></td>
+<td>The caustics repeat with the ocean waves, every <code>ocean_domain_size</code>. A receiver can fold its world XZ into the tile around <code>get_caustics_origin</code> (<code>p -= tile * round((p - origin) / tile)</code>) before projecting, so caustics reach the whole...</td>
+</tr>
+<tr>
+<td><code>get_effective_fetch() -&gt; float</code></td>
+<td>The fetch (meters of open water the wind blows over) the wave spectrum actually uses: <code>fetch</code> when it's above 0, otherwise the automatic value -- the longest side of the <code>surface_mesh</code> footprint for enclosed water, or 100 km (a fully...</td>
+</tr>
+<tr>
+<td><code>is_ripple_resting() -&gt; bool</code></td>
+<td><code>true</code> while the ripple layer is resting: <code>ripple_rest_threshold</code> is set, it stayed flat for a few readbacks and nothing has disturbed it since, so its solve is skipped (see <code>ripple_rest_threshold</code>).</td>
+</tr>
+<tr>
+<td><code>is_wet(world_pos: Vector3) -&gt; bool</code></td>
+<td>Whether there is water at <code>world_pos</code>'s XZ, at the ripple grid's resolution: inside the <code>surface_mesh</code> footprint, and not over dry seabed (<code>seabed_from_floor</code>).</td>
+</tr>
+<tr>
+<td><code>recenter(world_position: Vector3) -&gt; void</code></td>
+<td>Moves the simulated ripple square to <code>world_position</code>'s XZ (the node's height is kept), for a sea that follows the camera or the player.</td>
+</tr>
+<tr>
+<td><code>remeasure_seabed() -&gt; void</code></td>
+<td>Measures the floor again for <code>seabed_from_floor</code>, when it changed at runtime: a dug channel, a raised sandbar, a wall that came down. The ripples, foam and swash carry on, and the waves, the shoreline and <code>is_wet</code> follow the new floor.</td>
+</tr>
+<tr>
+<td><code>sample_height(world_pos: Vector3) -&gt; float</code></td>
+<td>The combined surface height (ripple + ocean layers, plus <code>water_level</code>) at <code>world_pos</code>'s XZ, bilinearly sampled from the last readback (refreshed every physics tick, a few frames behind the GPU simulation -- fine for buoyancy, not meant...</td>
+</tr>
+<tr>
+<td><code>sample_height_excluding_wake(world_pos: Vector3, wake: Object) -&gt; float</code></td>
+<td>The same as <code>sample_height</code>, but leaving out one <code>PhysXWaterWake3D</code>'s contribution (pass <code>null</code> to leave out nothing). A boat that does its own buoyancy in a script should pass its own wake: otherwise it reads the dip and bow wave its hull...</td>
+</tr>
+<tr>
+<td><code>sample_vertical_speed(world_pos: Vector3) -&gt; float</code></td>
+<td>How fast the surface above <code>world_pos</code>'s XZ is rising, in meters per second (negative while it falls): the ripple and ocean layers' change between the last two readbacks, so it is as far behind the GPU simulation as <code>sample_height</code>.</td>
+</tr>
+<tr>
+<td><code>set_sea_state(wind_speed: float, wind_direction: Vector2, wave_amplitude: float, fetch: float) -&gt; void</code></td>
+<td>Sets <code>wind_speed</code>, <code>wind_direction</code>, <code>wave_amplitude</code> and <code>fetch</code> at once. Once the surface is running, a change to any of them regenerates the wave spectrum in place: every wave keeps its phase and just grows, calms or turns, and the...</td>
+</tr>
+<tr>
+<td><code>submit_impulse(world_pos: Vector3, radius: float, strength: float) -&gt; void</code></td>
+<td>A one-shot local disturbance (a splash) at <code>world_pos</code>'s XZ -- consumed by the next simulation step, then cleared automatically. Call it once per event (e.g. on impact), not every tick.</td>
+</tr>
+<tr>
+<td><code>submit_sphere(owner: int, world_pos: Vector3, radius: float, strength: float = 1.0) -&gt; void</code></td>
+<td>A persistent body proxy that pushes the ripple layer's surface down near <code>world_pos</code>'s XZ, proportional to <code>radius</code> and <code>strength</code>. Call once per physics tick while a body is in the water (e.g.</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Constant</th>
+<th>Value</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>NORMAL_MODE_PER_PIXEL</code></td>
+<td>0</td>
+<td>Normals and foam per pixel from the ocean FFT's exact derivatives.</td>
+</tr>
+<tr>
+<td><code>NORMAL_MODE_PER_VERTEX</code></td>
+<td>1</td>
+<td>Normals and foam per vertex from finite differences of the displaced mesh.</td>
+</tr>
+<tr>
+<td><code>STEP_MODE_PER_TICK</code></td>
+<td>0</td>
+<td>The surface steps every physics tick.</td>
+</tr>
+<tr>
+<td><code>STEP_MODE_PER_FRAME</code></td>
+<td>1</td>
+<td>The surface steps once per rendered frame for all of that frame's physics ticks.</td>
+</tr>
+</tbody>
+</table>
+<h3><code>PhysXBuoyancy3D</code></h3>
+<p>Inherits <code>Node3D</code>. Floats its parent <code>RigidBody3D</code> on a <code>PhysXWaterSurface3D</code>.</p>
+<p>Add as a child of a <code>RigidBody3D</code> and set <code>water_surface_path</code>. Sample points on the hull each carry a share of the hull's footprint (<code>hull_area</code>): the water pushes each one up by the weight of the water it displaces (density x gravity x area x depth, up to <code>hull_height</code>), so the body settles at its real draft for its mass, pitches and rolls with the waves, and rights itself from the spread of the points. Submerged points drag against the water, and the body disturbs the water's ripple layer, more as it moves. With no <code>sample_points</code>, <code>hull_area</code> or <code>hull_height</code> set, they come from the bounds of the body's <code>CollisionShape3D</code> children: six points on the bottom (three along the longer side, two across), three quarters of the bounding footprint, and its height. It only applies <code>RigidBody3D</code> forces, so it works with whichever physics engine is selected, not just PhysX.</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Type</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>angular_drag</code></td>
+<td><code>float</code></td>
+<td><code>40.0</code></td>
+<td>Damping on the body's rotation (N·m per rad/s), scaled by how much of the hull is in the water.</td>
+</tr>
+<tr>
+<td><code>disturb_water</code></td>
+<td><code>bool</code></td>
+<td><code>true</code></td>
+<td>Push the water's ripple layer where the body floats, more as it moves.</td>
+</tr>
+<tr>
+<td><code>hull_area</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>The hull's footprint on the water (m²), shared between the sample points. With the body's mass it sets the draft: a body floats when <code>water_density * hull_area * depth</code> equals its mass.</td>
+</tr>
+<tr>
+<td><code>hull_height</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>How deep (m) the hull can sink before the push stops growing -- the depth at which it is fully under. <code>0</code> uses the collision shapes' bounding height.</td>
+</tr>
+<tr>
+<td><code>linear_drag</code></td>
+<td><code>float</code></td>
+<td><code>60.0</code></td>
+<td>Drag on each submerged point against its velocity (N per m/s per m² of footprint, scaled by how deep it is). Keeps the body from bobbing forever and settles drifting. A <code>PhysXBoat3D</code> adds its own directional hull drag on top.</td>
+</tr>
+<tr>
+<td><code>ripple_radius</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Radius (m) of the body's disturbance in the ripple layer. <code>0</code> uses half the collision shapes' footprint size.</td>
+</tr>
+<tr>
+<td><code>ripple_reference_speed</code></td>
+<td><code>float</code></td>
+<td><code>5.0</code></td>
+<td>Speed (m/s) at which the body's disturbance reaches full strength.</td>
+</tr>
+<tr>
+<td><code>ripple_rest_strength</code></td>
+<td><code>float</code></td>
+<td><code>0.15</code></td>
+<td>Disturbance strength when the body is still (<code>0..1</code>) -- a small, steady dimple; it ramps up to full strength at <code>ripple_reference_speed</code>.</td>
+</tr>
+<tr>
+<td><code>sample_points</code></td>
+<td><code>PackedVector3Array</code></td>
+<td><code>PackedVector3Array()</code></td>
+<td>Points on the hull, in the body's space, where the water pushes. Empty generates six on the bottom of the collision shapes' bounds. More points follow the waves more closely;</td>
+</tr>
+<tr>
+<td><code>water_density</code></td>
+<td><code>float</code></td>
+<td><code>1000.0</code></td>
+<td>Density of the water (kg/m³). <code>1000</code> for fresh water, about <code>1025</code> for sea water.</td>
+</tr>
+<tr>
+<td><code>water_surface_path</code></td>
+<td><code>NodePath</code></td>
+<td><code>NodePath(&quot;&quot;)</code></td>
+<td>The <code>PhysXWaterSurface3D</code> to float on.</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>get_effective_sample_points() -&gt; PackedVector3Array</code></td>
+<td>The sample points in use, in the body's space: <code>sample_points</code>, or the generated ones.</td>
+</tr>
+<tr>
+<td><code>get_point_depths() -&gt; PackedFloat32Array</code></td>
+<td>Each sample point's depth below the water surface this physics tick (m); <code>0</code> or less is above it, <code>-INF</code> where there is no water.</td>
+</tr>
+<tr>
+<td><code>get_submerged_fraction() -&gt; float</code></td>
+<td>How much of the hull's buoyancy is in use this physics tick: <code>0</code> out of the water, <code>1</code> fully under.</td>
+</tr>
+<tr>
+<td><code>get_water_height(world_pos: Vector3) -&gt; float</code></td>
+<td>The water surface height at <code>world_pos</code> (see <code>PhysXWaterSurface3D.sample_height</code>); <code>-INF</code> where there is no water.</td>
+</tr>
+</tbody>
+</table>
+<h3><code>PhysXBoat3D</code></h3>
+<p>Inherits <code>Node3D</code>. Drives its parent <code>RigidBody3D</code> as a powered boat.</p>
+<p>Add as a child of a <code>RigidBody3D</code> that also has a <code>PhysXBuoyancy3D</code> to float it, and drive it with <code>throttle</code> and <code>steering</code>. Forward is <code>+Z</code>, as for <code>VehicleBody3D</code>. These are the forces the boat makes itself, on top of the buoyancy: - <strong>Propeller</strong> at <code>propeller_position</code>: <code>throttle</code> pushes from there, only while it is in the water (a wave lifting the stern clear cuts the thrust); <code>steering</code> turns it, like an outboard motor or stern drive; reverse is weaker (<code>reverse_thrust_ratio</code>). Pushing from below and behind the center of mass lifts the bow under power. - <strong>Leg</strong>: the water flowing across the propeller's leg -- the boat moving past it, plus the propeller's wash at <code>propeller_wash_speed</code> -- pushes it sideways (<code>rudder_strength</code>). It steers with flow, so the boat turns well under power and little while drifting, holds the stern from sliding out, and points the boat along its course.</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Type</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>angular_damping</code></td>
+<td><code>Vector3</code></td>
+<td><code>Vector3(300, 500, 150)</code></td>
+<td>Rotational damping (N·m per rad/s) in the boat's frame: <code>x</code> pitch, <code>y</code> yaw, <code>z</code> roll.</td>
+</tr>
+<tr>
+<td><code>hull_drag</code></td>
+<td><code>Vector3</code></td>
+<td><code>Vector3(250, 400, 18)</code></td>
+<td>Quadratic hull drag (N per (m/s)²) in the boat's frame: <code>x</code> sideways, <code>y</code> vertical, <code>z</code> along the keel. Keep <code>z</code> low and <code>x</code> high for a hull that carves turns instead of skidding;</td>
+</tr>
+<tr>
+<td><code>hull_linear_drag</code></td>
+<td><code>Vector3</code></td>
+<td><code>Vector3(60, 200, 8)</code></td>
+<td>Linear hull drag (N per m/s), same axes as <code>hull_drag</code> -- settles slow drifting, where quadratic drag fades away.</td>
+</tr>
+<tr>
+<td><code>max_steer_angle</code></td>
+<td><code>float</code></td>
+<td><code>0.5235988</code></td>
+<td>How far the propeller turns at full <code>steering</code>.</td>
+</tr>
+<tr>
+<td><code>max_thrust</code></td>
+<td><code>float</code></td>
+<td><code>900.0</code></td>
+<td>Propeller thrust (N) at full throttle ahead. Roughly 150-200 N per horsepower for a small outboard.</td>
+</tr>
+<tr>
+<td><code>propeller_position</code></td>
+<td><code>Vector3</code></td>
+<td><code>Vector3(0, -0.2, -2.2)</code></td>
+<td>Where the propeller is, in the body's space: at the stern, below the waterline. Thrust only applies while this point is under the water.</td>
+</tr>
+<tr>
+<td><code>propeller_wash_speed</code></td>
+<td><code>float</code></td>
+<td><code>4.0</code></td>
+<td>Speed (m/s) of the propeller's wash over its leg at full throttle -- what lets the boat steer under power even at a standstill.</td>
+</tr>
+<tr>
+<td><code>reverse_thrust_ratio</code></td>
+<td><code>float</code></td>
+<td><code>0.4</code></td>
+<td>Thrust astern as a fraction of <code>max_thrust</code>.</td>
+</tr>
+<tr>
+<td><code>rudder_strength</code></td>
+<td><code>float</code></td>
+<td><code>15.0</code></td>
+<td>Side force from water flowing across the propeller's leg (N per (m/s)²). Higher turns more sharply and holds the boat on course more firmly.</td>
+</tr>
+<tr>
+<td><code>steering</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td><code>-1..1</code>: positive turns left (as <code>VehicleBody3D.steering</code>), turning the propeller up to <code>max_steer_angle</code>.</td>
+</tr>
+<tr>
+<td><code>throttle</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td><code>-1..1</code>: full astern to full ahead.</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>get_applied_thrust() -&gt; float</code></td>
+<td>The propeller's thrust this physics tick (N, negative astern); <code>0</code> while the propeller is out of the water.</td>
+</tr>
+<tr>
+<td><code>get_forward_speed() -&gt; float</code></td>
+<td>Speed along the keel (m/s); negative going astern.</td>
+</tr>
+</tbody>
+</table>
+<h3><code>PhysXWaterWake3D</code></h3>
+<p>Inherits <code>Node3D</code>. The wake and foam a <code>RigidBody3D</code> leaves on a <code>PhysXWaterSurface3D</code> as it moves.</p>
+<p>Add as a child of a <code>RigidBody3D</code> -- a boat, usually alongside a <code>PhysXBuoyancy3D</code> and a <code>PhysXBoat3D</code>. It runs a small ripple simulation on the GPU, centered a little behind the body, that the hull pushes down as it moves: a row of dips along its keel, deeper with speed. The grid is fixed to the water, not the body: as it slides along with the body, the waves and foam stay where they were made and fade out behind, and waves reaching the grid's edge are absorbed rather than reflected back. A boat at speed draws a Kelvin wake. The wake is drawn by the water surface's material and included in <code>PhysXWaterSurface3D.sample_height</code>, so other floating bodies ride it -- everywhere there is water, past the surface's simulated square and over its shore ripple grid alike. The body's own <code>PhysXBuoyancy3D</code> doesn't float on its own wake. A surface draws up to four wakes.</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Type</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>border_damping</code></td>
+<td><code>float</code></td>
+<td><code>8.0</code></td>
+<td>Damping per second at the grid's edge, easing in across the outer tenth of it: waves running into the border are absorbed instead of reflecting back at the body.</td>
+</tr>
+<tr>
+<td><code>bow_foam</code></td>
+<td><code>float</code></td>
+<td><code>8.0</code></td>
+<td>Hull foam churned in per second at the bow, along the hull's sides, at <code>reference_speed</code>; it tapers off toward the stern and scales with speed.</td>
+</tr>
+<tr>
+<td><code>cells</code></td>
+<td><code>int</code></td>
+<td><code>192</code></td>
+<td>Grid cells per side. With <code>size</code> this sets the cell size: keep it around 0.25 m for crisp foam and short wake waves. The cost grows with the square of it; the GPU step is cheap, but the readback for <code>sample_height</code> grows the same way.</td>
+</tr>
+<tr>
+<td><code>damping</code></td>
+<td><code>float</code></td>
+<td><code>0.25</code></td>
+<td>How quickly the wake's waves die out, per second.</td>
+</tr>
+<tr>
+<td><code>foam_persistence</code></td>
+<td><code>float</code></td>
+<td><code>4.0</code></td>
+<td>Seconds the foam takes to fade to about a third.</td>
+</tr>
+<tr>
+<td><code>foam_slope</code></td>
+<td><code>float</code></td>
+<td><code>0.08</code></td>
+<td>The wake wave slope past which waves break into hull foam.</td>
+</tr>
+<tr>
+<td><code>foam_slope_gain</code></td>
+<td><code>float</code></td>
+<td><code>4.0</code></td>
+<td>Foam per second per unit of slope past <code>foam_slope</code>.</td>
+</tr>
+<tr>
+<td><code>foam_spread</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>How fast (m/s) the hull foam is pushed out sideways from the hull's line at full speed -- strongest near the hull, fading out over about three beams -- so it opens into two bands behind the boat.</td>
+</tr>
+<tr>
+<td><code>hull_beam</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>The hull's width (m). <code>0</code> takes it from the sibling <code>PhysXBuoyancy3D</code>'s sample points.</td>
+</tr>
+<tr>
+<td><code>hull_length</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>The hull's length (m) along its <code>+Z</code>. <code>0</code> takes it from the sibling <code>PhysXBuoyancy3D</code>'s sample points.</td>
+</tr>
+<tr>
+<td><code>hull_offset</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>Where the hull's center sits along the body's <code>+Z</code> (m), for a hull not centered on the body. Used only with a <code>hull_length</code>; the sibling <code>PhysXBuoyancy3D</code>'s sample points already say where the hull is.</td>
+</tr>
+<tr>
+<td><code>hull_profile</code></td>
+<td><code>PackedFloat32Array</code></td>
+<td><code>PackedFloat32Array()</code></td>
+<td>The hull's shape seen from above: 8 half-beam fractions (0 to 1, of <code>hull_beam</code>'s half) from bow to stern. The hull foam and the keel's dip follow it, so a pointed bow doesn't churn foam where there's no hull.</td>
+</tr>
+<tr>
+<td><code>propeller_foam</code></td>
+<td><code>float</code></td>
+<td><code>1.0</code></td>
+<td>Propeller foam churned in per second at full thrust, behind a sibling <code>PhysXBoat3D</code>'s propeller or <code>propeller_position</code>. <code>0</code> turns it off.</td>
+</tr>
+<tr>
+<td><code>propeller_position</code></td>
+<td><code>Vector3</code></td>
+<td><code>Vector3(0, 0, 0)</code></td>
+<td>Where the propeller of <code>propeller_thrust</code> is, local to the body. The foam starts just behind it.</td>
+</tr>
+<tr>
+<td><code>propeller_thrust</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>A propeller's thrust from a script, <code>0</code> to <code>1</code>, for a body without a sibling <code>PhysXBoat3D</code>. With one, the stronger of the two is used.</td>
+</tr>
+<tr>
+<td><code>reference_speed</code></td>
+<td><code>float</code></td>
+<td><code>6.0</code></td>
+<td>The speed (m/s) at which the hull dips to <code>wake_depth</code> and churns <code>bow_foam</code>; faster goes up to 1.5 times that.</td>
+</tr>
+<tr>
+<td><code>rest_depth</code></td>
+<td><code>float</code></td>
+<td><code>0.02</code></td>
+<td>How far (m) the hull pushes the water down at rest.</td>
+</tr>
+<tr>
+<td><code>shore_grid_fade</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>How much the wake fades out over the water surface's simulated shore square: <code>0</code> draws it everywhere (open water, an ocean), <code>1</code> leaves that square to the body's <code>PhysXBuoyancy3D</code> ripples (a lake, where the interactive ripples are worth...</td>
+</tr>
+<tr>
+<td><code>size</code></td>
+<td><code>float</code></td>
+<td><code>48.0</code></td>
+<td>The grid's side length (m). Going straight, most of it trails behind the body; it has to cover all of a wake to keep it, so a body turning tight circles needs one that holds the circle. Changing it rebuilds the grid.</td>
+</tr>
+<tr>
+<td><code>source_count</code></td>
+<td><code>int</code></td>
+<td><code>5</code></td>
+<td>How many dips the hull is pushed down as, spread along its keel from bow to stern.</td>
+</tr>
+<tr>
+<td><code>wake_depth</code></td>
+<td><code>float</code></td>
+<td><code>0.18</code></td>
+<td>How far (m) the hull pushes the water down at the bow at <code>reference_speed</code>; shallower toward the stern.</td>
+</tr>
+<tr>
+<td><code>water_surface_path</code></td>
+<td><code>NodePath</code></td>
+<td><code>NodePath(&quot;&quot;)</code></td>
+<td>The <code>PhysXWaterSurface3D</code> to draw on. Empty uses the sibling <code>PhysXBuoyancy3D</code>'s.</td>
+</tr>
+<tr>
+<td><code>wave_speed</code></td>
+<td><code>float</code></td>
+<td><code>2.2</code></td>
+<td>How fast (m/s) the wake's waves travel. With the body's speed it sets the wake's angle: slower waves give a narrower V.</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>add_foam(world_position: Vector3, radius: float, amount_per_second: float, drift: bool = true) -&gt; void</code></td>
+<td>Churns foam into the wake's water around <code>world_position</code> on the next physics step: <code>amount_per_second</code> at the center (1 is fully white), fading out over <code>radius</code> meters.</td>
+</tr>
+<tr>
+<td><code>get_grid_origin() -&gt; Vector2</code></td>
+<td>The world XZ of the grid's corner, as last stepped. The grid spans <code>size</code> meters from there along +X and +Z.</td>
+</tr>
+<tr>
+<td><code>get_height_texture() -&gt; Texture2DRD</code></td>
+<td>The wake's texture, as the water material draws it: red the height (m), green the hull foam, blue the propeller foam (0 to 1).</td>
+</tr>
+<tr>
+<td><code>sample_height(world_pos: Vector3) -&gt; float</code></td>
+<td>The wake's height (m) at <code>world_pos</code>'s XZ, from the last readback (a few frames behind the simulation); <code>0</code> outside the grid. The water surface adds it into its own <code>PhysXWaterSurface3D.sample_height</code>.</td>
+</tr>
+</tbody>
+</table>
+<h3><code>PhysXWaterSpray3D</code></h3>
+<p>Inherits <code>Node3D</code>. Drives <code>GPUParticles3D</code> spray from a hull moving through a <code>PhysXWaterSurface3D</code>.</p>
+<p>Add as a child of a <code>RigidBody3D</code> (a boat), and point its emitter lists at ordinary <code>GPUParticles3D</code> nodes: their look -- the droplet mesh, material, size, colour, gravity -- is authored in the editor as usual. This node only drives them from the body's motion, every physics tick: - <code>bow_emitters</code> spray while the hull moves through the water: their rate and launch speed rise with forward speed (from <code>start_speed</code> to <code>reference_speed</code>), and none where that part of the hull is out of the water (<code>submerge_depth</code>). - <code>stern_emitters</code> spray with a sibling <code>PhysXBoat3D</code>'s propeller thrust, or <code>propeller_thrust</code>. - <code>slam_emitters</code> fire once (they should be <code>GPUParticles3D.one_shot</code>) when the hull drops back onto the water faster than <code>slam_speed</code>, scaled with the impact, and emit <code>slammed</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Type</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>bow_emitters</code></td>
+<td><code>NodePath[]</code></td>
+<td><code>[]</code></td>
+<td><code>GPUParticles3D</code> nodes that spray with forward speed while their part of the hull is in the water.</td>
+</tr>
+<tr>
+<td><code>collision_fit_radius</code></td>
+<td><code>float</code></td>
+<td><code>3.0</code></td>
+<td>How far (m) either side of the hull the water is sampled to fit the collision plane to the waves.</td>
+</tr>
+<tr>
+<td><code>collision_margin</code></td>
+<td><code>float</code></td>
+<td><code>0.08</code></td>
+<td>How far (m) above the collision plane emitters are held with <code>water_collision</code> on. A particle born touching a collider loses its speed off the surface at once, so the spray starts clear of it.</td>
+</tr>
+<tr>
+<td><code>collision_size</code></td>
+<td><code>float</code></td>
+<td><code>12.0</code></td>
+<td>The side length (m) of the water collider around the hull.</td>
+</tr>
+<tr>
+<td><code>collision_smoothing</code></td>
+<td><code>float</code></td>
+<td><code>0.1</code></td>
+<td>Seconds over which the collision plane eases to the water's fitted height and slope. The collider is fitted each physics tick and moved every frame between the last two fits.</td>
+</tr>
+<tr>
+<td><code>propeller_thrust</code></td>
+<td><code>float</code></td>
+<td><code>0.0</code></td>
+<td>A propeller's thrust from a script, <code>0</code> to <code>1</code>, for a body without a sibling <code>PhysXBoat3D</code>. With one, the stronger of the two is used.</td>
+</tr>
+<tr>
+<td><code>reference_speed</code></td>
+<td><code>float</code></td>
+<td><code>6.0</code></td>
+<td>The forward speed (m/s) at which bow spray reaches its full rate and launch speed.</td>
+</tr>
+<tr>
+<td><code>slam_cooldown</code></td>
+<td><code>float</code></td>
+<td><code>0.3</code></td>
+<td>Seconds before a slam emitter can fire again.</td>
+</tr>
+<tr>
+<td><code>slam_emitters</code></td>
+<td><code>NodePath[]</code></td>
+<td><code>[]</code></td>
+<td>One-shot <code>GPUParticles3D</code> nodes restarted when the hull drops back onto the water.</td>
+</tr>
+<tr>
+<td><code>slam_full_speed</code></td>
+<td><code>float</code></td>
+<td><code>4.0</code></td>
+<td>The closing speed (m/s) at which a slam fires at full strength.</td>
+</tr>
+<tr>
+<td><code>slam_speed</code></td>
+<td><code>float</code></td>
+<td><code>1.5</code></td>
+<td>How fast (m/s) the hull has to close on the water as it drops back in for a slam to fire.</td>
+</tr>
+<tr>
+<td><code>slow_velocity_scale</code></td>
+<td><code>float</code></td>
+<td><code>0.4</code></td>
+<td>The share of an emitter's launch speed used at low speed (or low thrust, for stern emitters), rising to all of it at <code>reference_speed</code>.</td>
+</tr>
+<tr>
+<td><code>spray_foam</code></td>
+<td><code>float</code></td>
+<td><code>0.6</code></td>
+<td>How white (0 to 1) each speck of foam the landing spray leaves starts. <code>0</code> turns the spray's foam off.</td>
+</tr>
+<tr>
+<td><code>spray_foam_density</code></td>
+<td><code>float</code></td>
+<td><code>0.3</code></td>
+<td>The chance, per launch spot per physics tick at full spray, of a speck of foam: lower for sparser, stirred-looking water.</td>
+</tr>
+<tr>
+<td><code>spray_foam_offset</code></td>
+<td><code>float</code></td>
+<td><code>0.4</code></td>
+<td>How much further out (m) than the spray lands the foam is placed.</td>
+</tr>
+<tr>
+<td><code>start_speed</code></td>
+<td><code>float</code></td>
+<td><code>1.5</code></td>
+<td>The forward speed (m/s) below which there is no bow spray.</td>
+</tr>
+<tr>
+<td><code>stern_emitters</code></td>
+<td><code>NodePath[]</code></td>
+<td><code>[]</code></td>
+<td><code>GPUParticles3D</code> nodes that spray with a sibling <code>PhysXBoat3D</code>'s propeller thrust, or <code>propeller_thrust</code>.</td>
+</tr>
+<tr>
+<td><code>submerge_depth</code></td>
+<td><code>float</code></td>
+<td><code>0.25</code></td>
+<td>How far (m) above the water an emitter's place on the hull can rise before it stops spraying, easing out over that height.</td>
+</tr>
+<tr>
+<td><code>water_collision</code></td>
+<td><code>bool</code></td>
+<td><code>false</code></td>
+<td>If <code>true</code>, a <code>GPUParticlesCollisionBox3D</code> follows the hull with its top on the water, for emitters whose process material collides to land on.</td>
+</tr>
+<tr>
+<td><code>water_surface_path</code></td>
+<td><code>NodePath</code></td>
+<td><code>NodePath(&quot;&quot;)</code></td>
+<td>The <code>PhysXWaterSurface3D</code> the spray comes off. Empty uses the sibling <code>PhysXBuoyancy3D</code>'s.</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Signal</th>
+<th>When it fires</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>slammed(position: Vector3, speed: float)</code></td>
+<td>Emitted when the hull drops back onto the water hard enough to fire the slam emitters: where, on the water, and how fast (m/s) it closed on it -- for a splash sound, a camera shake.</td>
+</tr>
+</tbody>
+</table>
+<!-- physx-reference:end -->
 </main></div><footer>Diginaat Engine is an independent community fork of Godot Engine, meant as a base to fork and build on. Not affiliated with or endorsed by the Godot Foundation or NVIDIA.
 "Godot" is a trademark of the Godot Foundation. "NVIDIA", "DLSS", "RTX" and "PhysX" are trademarks of NVIDIA Corporation, used only to describe compatibility.
 Code is MIT licensed; see <a href="https://github.com/Diginaat/godot/blob/godot-diginaat-main/THIRD_PARTY_LICENSES.md">third-party licenses</a>.</footer>
