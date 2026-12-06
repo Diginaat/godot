@@ -1,0 +1,106 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lighting and Materials · Diginaat Engine</title><meta name="description" content="Diginaat Engine: a community fork of Godot Engine with ray traced lighting, DLSS, PhysX 5, GPU-driven rendering and weather.">
+<link rel="icon" type="image/png" href="../images/logo/favicon.png"><link rel="stylesheet" href="../style.css"></head><body>
+<header class="top"><a class="brand" href="../index.html"><img src="../images/logo/diginaat-engine-logo-white-transparent.png" alt="Diginaat Engine"></a>
+<input id="q" placeholder="Search the docs…" autocomplete="off"><div id="res"></div>
+<nav><a href="../wiki/Home.html">Docs</a><a href="../wiki/Getting-Started.html">Get started</a><a href="https://github.com/Diginaat/godot/releases">Download</a><a href="https://github.com/Diginaat/godot">GitHub</a></nav></header>
+<div class="warn"><b>Back up your project first.</b> Opening a project with this engine can break it, and it may not work in official Godot afterwards. <a href="../wiki/Getting-Started.html">Read more</a></div><div class="layout"><aside><a class="home" href="Home.html">Home</a>
+<p>Start</p>
+<a href="Getting-Started.html">Getting Started</a>
+<a href="What-Is-Different.html">What Is Different</a>
+<p>Rendering</p>
+<a href="Path-Tracing-and-DLSS.html">Path Tracing and DLSS</a>
+<a href="DDGI-Global-Illumination.html">DDGI Global Illumination</a>
+<a href="OSC-GI.html">OSC-GI <span class="tag">exp</span></a>
+<a href="Reflections.html">Reflections</a>
+<a class="on" href="Lighting-and-Materials.html">Lighting and Materials</a>
+<a href="Color-and-Tonemapping.html">Color and Tonemapping</a>
+<a href="Atmosphere-and-Sky.html">Atmosphere and Sky</a>
+<p>World and speed</p>
+<a href="Large-Worlds-and-GPU-Rendering.html">Large Worlds and GPU Rendering</a>
+<a href="Performance-Tuning.html">Performance Tuning</a>
+<a href="Level-Streaming.html">Level Streaming <span class="tag">exp</span></a>
+<a href="Weather-and-Wind.html">Weather and Wind</a>
+<p>Physics</p>
+<a href="PhysX-Physics.html">PhysX Physics</a>
+<p>Editor</p>
+<a href="Editor-Features.html">Editor Features</a>
+<p>Help</p>
+<a href="Troubleshooting-and-FAQ.html">Troubleshooting and FAQ</a>
+<a href="Release-History.html">Release History</a>
+<a href="Maintainers-Guide.html">Maintainers Guide</a></aside><main><h1>Lighting and Materials</h1>
+<p>The lighting work in this fork makes Forward+ shading more physically correct, <strong>without changing Godot's light units</strong>.
+<code>light_energy</code>, attenuation, range, spot angles and physical light units all mean the same as before, and existing scenes load
+as before.</p>
+<h2>1. Energy-correct diffuse and specular</h2>
+<p><strong>The problem.</strong> In stock Godot, diffuse and specular are added as two separate layers. At grazing angles the specular
+layer already reflects most of the light, but the diffuse layer still gets all of it. A smooth white plastic ball sends back
+more light than it receives, which shows as a milky rim.</p>
+<p><strong>The fix.</strong> The diffuse layer now only gets what the specular layer did not reflect (<code>diffuse_response</code>). Smooth dielectrics
+now measure about 0.995 mean in a white furnace test (stock: 1.129).</p>
+<p><strong>What you do.</strong> Nothing. It is always on. Your plastic and painted materials just look cleaner at grazing angles.
+Burley and toon diffuse keep their own look on purpose.</p>
+<h2>2. Lights with a size</h2>
+<p>Set a size on a light and it now shapes the <strong>shading</strong>, not only the shadow softness:</p>
+<ul>
+<li>Omni and spot: <code>Light3D.light_size</code>.</li>
+<li>Sun: its angular distance.</li>
+</ul>
+<p>What you get: round, realistic highlights on glossy surfaces (a lamp looks like a lamp, not a pin dot), correct soft terminator
+on diffuse surfaces, and correct clearcoat and anisotropic highlights.</p>
+<p><strong>Cost.</strong> Lights with a size cost more per pixel than point lights. The shader only uses the sized path when a light in the
+frame has a size, so scenes with only point lights pay nothing.</p>
+<p><strong>When to use it.</strong> Lamps, panels, the sun. Leave <code>light_size</code> at 0 for cheap fill lights.</p>
+<h2>3. Contact shadows from every light</h2>
+<p>Contact shadows catch tiny shadows that shadow maps miss: where objects touch the floor, creases, thin parts. Stock Godot ran
+them for directional lights only. The fork runs them for <strong>omni, spot and area lights</strong> too.</p>
+<ul>
+<li>Enable <code>Light3D.shadow_contact_shadows_allow</code> on the light, with shadows on.</li>
+<li>The 8 nearest lights (by distance minus range) get the effect, to cap the cost.</li>
+<li>Uses the existing settings: <code>contact_shadow/enabled</code>, <code>shadow_length</code>, <code>surface_thickness</code>, and the light's
+<code>shadow_contact_shadows_blur</code>.</li>
+<li>Forward+ only.</li>
+</ul>
+<h2>4. Specular occlusion table</h2>
+<p>Reflections in crevices no longer glow where they should be dark. A lookup table gives better specular occlusion than the stock
+heuristic when no bent normals are used. Automatic.</p>
+<h2>When to reach for each</h2>
+<table>
+<thead>
+<tr>
+<th>Goal</th>
+<th>Do this</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Glossy highlights look too small and sharp</td>
+<td>Set <code>light_size</code> on the light</td>
+</tr>
+<tr>
+<td>Small props look like they float</td>
+<td>Turn on contact shadows for the nearby light</td>
+</tr>
+<tr>
+<td>Plastic rims look milky</td>
+<td>Nothing: already fixed</td>
+</tr>
+<tr>
+<td>You want to measure it yourself</td>
+<td><code>misc/lighting_test_project</code>, views <code>perf</code>, <code>contact</code></td>
+</tr>
+</tbody>
+</table>
+</main></div><footer>Diginaat Engine is an independent community fork of Godot Engine. Not affiliated with or endorsed by the Godot Foundation or NVIDIA.
+"Godot" is a trademark of the Godot Foundation. "NVIDIA", "DLSS", "RTX" and "PhysX" are trademarks of NVIDIA Corporation, used only to describe compatibility.
+Code is MIT licensed; see <a href="https://github.com/Diginaat/godot/blob/godot-diginaat-main/THIRD_PARTY_LICENSES.md">third-party licenses</a>.</footer>
+<script>const ROOT="../";
+const idx=[];fetch(ROOT+'search.json').then(r=>r.json()).then(d=>{idx.push(...d)});
+const q=document.getElementById('q'),res=document.getElementById('res');
+q.addEventListener('input',()=>{const s=q.value.trim().toLowerCase();if(s.length<2){res.style.display='none';return}
+const hits=idx.map(p=>({p,i:p.text.toLowerCase().indexOf(s),t:p.title.toLowerCase().includes(s)})).filter(x=>x.i>=0||x.t)
+.sort((a,b)=>b.t-a.t).slice(0,8);
+res.innerHTML=hits.map(h=>`<a href="${ROOT}wiki/${h.p.url}"><b>${h.p.title}</b><small>${h.i>=0?'…'+h.p.text.slice(Math.max(0,h.i-40),h.i+90).replace(/</g,'&lt;')+'…':''}</small></a>`).join('')||'<a>No results</a>';
+res.style.display='block'});
+document.addEventListener('click',e=>{if(!res.contains(e.target)&&e.target!==q)res.style.display='none'});
+</script></body></html>

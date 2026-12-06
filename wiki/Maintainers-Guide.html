@@ -1,0 +1,137 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Maintainers Guide · Diginaat Engine</title><meta name="description" content="Diginaat Engine: a community fork of Godot Engine with ray traced lighting, DLSS, PhysX 5, GPU-driven rendering and weather.">
+<link rel="icon" type="image/png" href="../images/logo/favicon.png"><link rel="stylesheet" href="../style.css"></head><body>
+<header class="top"><a class="brand" href="../index.html"><img src="../images/logo/diginaat-engine-logo-white-transparent.png" alt="Diginaat Engine"></a>
+<input id="q" placeholder="Search the docs…" autocomplete="off"><div id="res"></div>
+<nav><a href="../wiki/Home.html">Docs</a><a href="../wiki/Getting-Started.html">Get started</a><a href="https://github.com/Diginaat/godot/releases">Download</a><a href="https://github.com/Diginaat/godot">GitHub</a></nav></header>
+<div class="warn"><b>Back up your project first.</b> Opening a project with this engine can break it, and it may not work in official Godot afterwards. <a href="../wiki/Getting-Started.html">Read more</a></div><div class="layout"><aside><a class="home" href="Home.html">Home</a>
+<p>Start</p>
+<a href="Getting-Started.html">Getting Started</a>
+<a href="What-Is-Different.html">What Is Different</a>
+<p>Rendering</p>
+<a href="Path-Tracing-and-DLSS.html">Path Tracing and DLSS</a>
+<a href="DDGI-Global-Illumination.html">DDGI Global Illumination</a>
+<a href="OSC-GI.html">OSC-GI <span class="tag">exp</span></a>
+<a href="Reflections.html">Reflections</a>
+<a href="Lighting-and-Materials.html">Lighting and Materials</a>
+<a href="Color-and-Tonemapping.html">Color and Tonemapping</a>
+<a href="Atmosphere-and-Sky.html">Atmosphere and Sky</a>
+<p>World and speed</p>
+<a href="Large-Worlds-and-GPU-Rendering.html">Large Worlds and GPU Rendering</a>
+<a href="Performance-Tuning.html">Performance Tuning</a>
+<a href="Level-Streaming.html">Level Streaming <span class="tag">exp</span></a>
+<a href="Weather-and-Wind.html">Weather and Wind</a>
+<p>Physics</p>
+<a href="PhysX-Physics.html">PhysX Physics</a>
+<p>Editor</p>
+<a href="Editor-Features.html">Editor Features</a>
+<p>Help</p>
+<a href="Troubleshooting-and-FAQ.html">Troubleshooting and FAQ</a>
+<a href="Release-History.html">Release History</a>
+<a class="on" href="Maintainers-Guide.html">Maintainers Guide</a></aside><main><h1>Maintainers Guide</h1>
+<p>For people who build, update or release the fork. The full runbook is <code>CUSTOM_BUILD.md</code>. This is the friendly summary.</p>
+<blockquote>
+<p><strong>Tell your users to back up their projects first.</strong> Projects opened with this fork can break and may not work in official Godot
+afterwards. The project manager warns, but does not make a backup. Keep this warning in releases and docs.</p>
+</blockquote>
+<h2>Branches</h2>
+<table>
+<thead>
+<tr>
+<th>Branch</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>godot-diginaat-main</code></td>
+<td>The published, default branch. It must always build and pass smoke tests</td>
+</tr>
+<tr>
+<td><code>dev</code></td>
+<td>Day-to-day work. Merge into main only after build and tests pass, using <code>--ff-only</code></td>
+</tr>
+<tr>
+<td>Feature branches (for example <code>dev-pt</code>)</td>
+<td>Larger steps, merged into <code>dev</code> when finished</td>
+</tr>
+</tbody>
+</table>
+<p>Never push to the <code>nvidia</code> remote.</p>
+<h2>Where the code comes from</h2>
+<table>
+<thead>
+<tr>
+<th>Remote</th>
+<th>Source</th>
+<th>How it is combined</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>upstream</code></td>
+<td>godotengine/godot <code>master</code></td>
+<td>Merged as git history</td>
+</tr>
+<tr>
+<td><code>nvidia</code></td>
+<td>NVIDIA-RTX/godot</td>
+<td>Merged as git history</td>
+</tr>
+<tr>
+<td><code>physx</code></td>
+<td>uno1982/godot <code>feature/physx5-module</code></td>
+<td><strong>Only <code>modules/godot_physx/</code></strong> is taken, 3-way patched, never overwritten</td>
+</tr>
+</tbody>
+</table>
+<h2>&quot;Sync upstream with diginaat&quot;</h2>
+<p>The standing name for updating from upstream. The golden rule: <strong>upstream is added on top of the fork. The fork is never replaced.</strong>
+Every fork change must still work afterwards, and a lost or broken feature means the sync failed.</p>
+<ol>
+<li>Start clean (<code>git status</code> empty) and save a patch.</li>
+<li>Fetch <code>upstream</code>, <code>nvidia</code>, <code>physx</code>.</li>
+<li>See what is new. 4. Back up with <code>git branch backup/pre-sync-&lt;date&gt;</code>.</li>
+<li><code>git merge --no-ff upstream/master</code>. 6. Merge NVIDIA if it has new commits.</li>
+<li>Apply PhysX module changes as a 3-way patch.</li>
+<li>Build with <code>-k</code> and fix all errors in one pass.</li>
+<li>Smoke test. Both must pass.</li>
+<li>Commit, then update the sync state log.</li>
+<li>Publish: <code>git push origin godot-diginaat-main</code>. Check that no private paths are in tracked files first.</li>
+</ol>
+<p><strong>Conflict rules.</strong> Never take one side wholesale. Check for silent duplicates. If the shader container layout changes, bump
+<code>CONTAINER_VERSION</code>. After the merge, re-check the &quot;Fork-specific code to preserve&quot; list in <code>CUSTOM_BUILD.md</code>.</p>
+<h2>Build and test (Windows)</h2>
+<pre><code>devtools\setup\setup_dev_windows.ps1 -Build   # new PC, one go
+devtools\build\build.ps1 -KeepGoing           # editor
+devtools\build\build.ps1 -Mono                # .NET editor
+devtools\build\build.ps1 -Target templates    # export templates
+devtools\test\smoke.ps1                       # PhysX, path tracer, DDGI checks
+</code></pre>
+<p>Use PowerShell or cmd, not Git Bash. All builds use <code>production=yes</code>. Clone into a short folder (MSVC path limit).</p>
+<h2>Versioning</h2>
+<p><code>CUSTOM_VERSION</code> holds <code>MAJOR.MINOR.PATCH</code>. <strong>Major:</strong> breaks projects or removes a feature. <strong>Minor:</strong> a new feature, or a new Godot
+minor. <strong>Patch:</strong> fixes and syncs. Bump it in the commit that prepares a release, and never reuse a number.</p>
+<h2>Releasing</h2>
+<ol>
+<li>Build all six outputs: <code>build.ps1 -Target release</code>. 2. Run <code>smoke.ps1</code> (and <code>-Mono</code>).</li>
+<li>Package with <code>package_editor_win64.ps1</code> and <code>package_templates_win64.ps1</code> (add <code>-Mono</code>).</li>
+<li>Tag <code>godot&lt;major&gt;.&lt;minor&gt;-&lt;status&gt;-diginaat-physx-v&lt;own&gt;</code>.</li>
+</ol>
+<p>Never publish a zip that contains NVIDIA's DLSS files (<code>-WithNvidiaRuntime</code> is for private use).</p>
+<h2>Licenses</h2>
+<p>Godot and the fork's changes: MIT. PhysX, Blast and Flow: BSD-3-Clause. Streamline headers: MIT. DLSS and Reflex runtime DLLs:
+not included, under NVIDIA's terms. See <code>THIRD_PARTY_LICENSES.md</code>.</p>
+</main></div><footer>Diginaat Engine is an independent community fork of Godot Engine. Not affiliated with or endorsed by the Godot Foundation or NVIDIA.
+"Godot" is a trademark of the Godot Foundation. "NVIDIA", "DLSS", "RTX" and "PhysX" are trademarks of NVIDIA Corporation, used only to describe compatibility.
+Code is MIT licensed; see <a href="https://github.com/Diginaat/godot/blob/godot-diginaat-main/THIRD_PARTY_LICENSES.md">third-party licenses</a>.</footer>
+<script>const ROOT="../";
+const idx=[];fetch(ROOT+'search.json').then(r=>r.json()).then(d=>{idx.push(...d)});
+const q=document.getElementById('q'),res=document.getElementById('res');
+q.addEventListener('input',()=>{const s=q.value.trim().toLowerCase();if(s.length<2){res.style.display='none';return}
+const hits=idx.map(p=>({p,i:p.text.toLowerCase().indexOf(s),t:p.title.toLowerCase().includes(s)})).filter(x=>x.i>=0||x.t)
+.sort((a,b)=>b.t-a.t).slice(0,8);
+res.innerHTML=hits.map(h=>`<a href="${ROOT}wiki/${h.p.url}"><b>${h.p.title}</b><small>${h.i>=0?'…'+h.p.text.slice(Math.max(0,h.i-40),h.i+90).replace(/</g,'&lt;')+'…':''}</small></a>`).join('')||'<a>No results</a>';
+res.style.display='block'});
+document.addEventListener('click',e=>{if(!res.contains(e.target)&&e.target!==q)res.style.display='none'});
+</script></body></html>

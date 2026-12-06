@@ -1,0 +1,190 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Welcome to Diginaat Engine · Diginaat Engine</title><meta name="description" content="Diginaat Engine: a community fork of Godot Engine with ray traced lighting, DLSS, PhysX 5, GPU-driven rendering and weather.">
+<link rel="icon" type="image/png" href="../images/logo/favicon.png"><link rel="stylesheet" href="../style.css"></head><body>
+<header class="top"><a class="brand" href="../index.html"><img src="../images/logo/diginaat-engine-logo-white-transparent.png" alt="Diginaat Engine"></a>
+<input id="q" placeholder="Search the docs…" autocomplete="off"><div id="res"></div>
+<nav><a href="../wiki/Home.html">Docs</a><a href="../wiki/Getting-Started.html">Get started</a><a href="https://github.com/Diginaat/godot/releases">Download</a><a href="https://github.com/Diginaat/godot">GitHub</a></nav></header>
+<div class="warn"><b>Back up your project first.</b> Opening a project with this engine can break it, and it may not work in official Godot afterwards. <a href="../wiki/Getting-Started.html">Read more</a></div><div class="layout"><aside><a class="home" href="Home.html">Home</a>
+<p>Start</p>
+<a href="Getting-Started.html">Getting Started</a>
+<a href="What-Is-Different.html">What Is Different</a>
+<p>Rendering</p>
+<a href="Path-Tracing-and-DLSS.html">Path Tracing and DLSS</a>
+<a href="DDGI-Global-Illumination.html">DDGI Global Illumination</a>
+<a href="OSC-GI.html">OSC-GI <span class="tag">exp</span></a>
+<a href="Reflections.html">Reflections</a>
+<a href="Lighting-and-Materials.html">Lighting and Materials</a>
+<a href="Color-and-Tonemapping.html">Color and Tonemapping</a>
+<a href="Atmosphere-and-Sky.html">Atmosphere and Sky</a>
+<p>World and speed</p>
+<a href="Large-Worlds-and-GPU-Rendering.html">Large Worlds and GPU Rendering</a>
+<a href="Performance-Tuning.html">Performance Tuning</a>
+<a href="Level-Streaming.html">Level Streaming <span class="tag">exp</span></a>
+<a href="Weather-and-Wind.html">Weather and Wind</a>
+<p>Physics</p>
+<a href="PhysX-Physics.html">PhysX Physics</a>
+<p>Editor</p>
+<a href="Editor-Features.html">Editor Features</a>
+<p>Help</p>
+<a href="Troubleshooting-and-FAQ.html">Troubleshooting and FAQ</a>
+<a href="Release-History.html">Release History</a>
+<a href="Maintainers-Guide.html">Maintainers Guide</a></aside><main><p><img src="../images/logo/diginaat-engine-logo-black.png" alt="Diginaat Engine" /></p>
+<h1>Welcome to Diginaat Engine</h1>
+<p><strong>Diginaat Engine</strong> is a community fork of <a href="https://github.com/godotengine/godot">Godot Engine</a> (based on 4.8-beta) that adds
+ray traced lighting, NVIDIA DLSS, PhysX 5 physics, a much faster renderer for big worlds, a native weather
+system, and a more comfortable editor.</p>
+<p>This wiki teaches you <strong>what each new tool does, how to turn it on, and when it is the right choice.</strong>
+It only covers what is in the main branch, <code>godot-diginaat-main</code>.</p>
+<blockquote>
+<p><strong>Back up your project first.</strong> Opening a project with this fork can break it. Your project may no longer open or work in official
+Godot afterwards. Make a copy of the whole project folder before you open it for the first time.</p>
+</blockquote>
+<blockquote>
+<p>New here? Read <a href="Getting-Started.html">Getting Started</a> first, then skim <a href="What-Is-Different.html">What Is Different</a>. It is a one-page cheat sheet.</p>
+</blockquote>
+<h2>Pick what you want to do</h2>
+<table>
+<thead>
+<tr>
+<th>I want to...</th>
+<th>Read this</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Download it and run it</td>
+<td><a href="Getting-Started.html">Getting Started</a></td>
+</tr>
+<tr>
+<td>See every change on one page</td>
+<td><a href="What-Is-Different.html">What Is Different</a></td>
+</tr>
+<tr>
+<td>Make my scene look better</td>
+<td><a href="Lighting-and-Materials.html">Lighting and Materials</a>, <a href="DDGI-Global-Illumination.html">DDGI Global Illumination</a>, <a href="Reflections.html">Reflections</a></td>
+</tr>
+<tr>
+<td>Get photo-like images</td>
+<td><a href="Path-Tracing-and-DLSS.html">Path Tracing and DLSS</a></td>
+</tr>
+<tr>
+<td>Fix exposure, colors, sky</td>
+<td><a href="Color-and-Tonemapping.html">Color and Tonemapping</a>, <a href="Atmosphere-and-Sky.html">Atmosphere and Sky</a></td>
+</tr>
+<tr>
+<td>Build a huge open world</td>
+<td><a href="Large-Worlds-and-GPU-Rendering.html">Large Worlds and GPU Rendering</a>, <a href="Level-Streaming.html">Level Streaming</a></td>
+</tr>
+<tr>
+<td>Get more FPS</td>
+<td><a href="Performance-Tuning.html">Performance Tuning</a></td>
+</tr>
+<tr>
+<td>Add rain, wind and storms</td>
+<td><a href="Weather-and-Wind.html">Weather and Wind</a></td>
+</tr>
+<tr>
+<td>Use GPU physics, cloth, fluids, vehicles</td>
+<td><a href="PhysX-Physics.html">PhysX Physics</a></td>
+</tr>
+<tr>
+<td>Work comfortably in the editor</td>
+<td><a href="Editor-Features.html">Editor Features</a></td>
+</tr>
+<tr>
+<td>Fix a problem</td>
+<td><a href="Troubleshooting-and-FAQ.html">Troubleshooting and FAQ</a></td>
+</tr>
+<tr>
+<td>Keep the fork updated or make a release</td>
+<td><a href="Maintainers-Guide.html">Maintainers Guide</a></td>
+</tr>
+</tbody>
+</table>
+<h2>The big picture</h2>
+<p>The fork combines three sources in one tree, then adds its own work on top.</p>
+<table>
+<thead>
+<tr>
+<th>Part</th>
+<th>From</th>
+<th>What it brings</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Godot Engine</td>
+<td><a href="https://github.com/godotengine/godot">godotengine/godot</a> <code>master</code></td>
+<td>The engine itself, kept up to date</td>
+</tr>
+<tr>
+<td>NVIDIA RTX branch</td>
+<td><a href="https://github.com/NVIDIA-RTX/godot">NVIDIA-RTX/godot</a></td>
+<td>DLSS, Ray Reconstruction, Reflex, a real-time path tracer</td>
+</tr>
+<tr>
+<td>PhysX 5 module</td>
+<td><a href="https://github.com/uno1982/godot/tree/feature/physx5-module">uno1982/godot</a> (Wild Ox Studios)</td>
+<td>GPU physics, fluids, cloth, destruction, vehicles, water</td>
+</tr>
+<tr>
+<td><strong>This fork's own work</strong></td>
+<td>Diginaat</td>
+<td>DDGI, reflections, lighting and color science, atmosphere, GPU-driven rendering, faster scene tree, weather, level streaming, OSC-GI, editor upgrades</td>
+</tr>
+</tbody>
+</table>
+<h2>Credits</h2>
+<p>The PhysX 5 module is made by <strong><a href="https://www.youtube.com/@WildOxStudios">Wild Ox Studios</a></strong>
+(<a href="https://github.com/uno1982">uno1982</a>). See <a href="PhysX-Physics.html">PhysX Physics</a> for their links. Thanks also to the Godot contributors, NVIDIA's RTX team,
+and <a href="https://github.com/Snesmocha">Snesmocha</a> (mocha) for all the help with the core optimization of this fork, including the GPU and core engine improvements.</p>
+<h2>Experimental features</h2>
+<p>Some tools are still in development. Their pages start with an <strong>Experimental</strong> notice. Try them, give feedback, but do
+not build a shipping game on them yet.</p>
+<table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>Page</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>OSC-GI</td>
+<td><a href="OSC-GI.html">OSC-GI</a></td>
+</tr>
+<tr>
+<td>Cluster LOD, far-field voxel levels (<code>VoxelField3D</code>)</td>
+<td><a href="Large-Worlds-and-GPU-Rendering.html">Large Worlds and GPU Rendering</a></td>
+</tr>
+<tr>
+<td><code>PXTGI3D</code> (PhysX global illumination)</td>
+<td><a href="PhysX-Physics.html">PhysX Physics</a></td>
+</tr>
+<tr>
+<td>Level streaming (<code>LevelStreamer3D</code>)</td>
+<td><a href="Level-Streaming.html">Level Streaming</a></td>
+</tr>
+</tbody>
+</table>
+<h2>Three rules to remember</h2>
+<ol>
+<li><strong>Most new rendering features need the Forward+ renderer on Vulkan.</strong> New projects already default to Vulkan.</li>
+<li><strong>Ray traced features need a GPU with hardware ray tracing</strong> (NVIDIA RTX, and others that support Vulkan ray queries).</li>
+<li><strong>Everything is opt-in or safe by default.</strong> Existing scenes still load. When a feature cannot run on your hardware, the
+engine falls back instead of crashing.</li>
+</ol>
+<p><em>Diginaat Engine is an independent community fork. It is not affiliated with or endorsed by the Godot Foundation or NVIDIA. &quot;Godot&quot; is a trademark of the Godot Foundation; &quot;NVIDIA&quot;, &quot;DLSS&quot;, &quot;RTX&quot; and &quot;PhysX&quot; are trademarks of NVIDIA Corporation. They are used here only to describe what the fork is based on and works with. All credit for the base features goes to the Godot contributors, NVIDIA's RTX team, and Wild Ox Studios (uno1982).</em></p>
+</main></div><footer>Diginaat Engine is an independent community fork of Godot Engine. Not affiliated with or endorsed by the Godot Foundation or NVIDIA.
+"Godot" is a trademark of the Godot Foundation. "NVIDIA", "DLSS", "RTX" and "PhysX" are trademarks of NVIDIA Corporation, used only to describe compatibility.
+Code is MIT licensed; see <a href="https://github.com/Diginaat/godot/blob/godot-diginaat-main/THIRD_PARTY_LICENSES.md">third-party licenses</a>.</footer>
+<script>const ROOT="../";
+const idx=[];fetch(ROOT+'search.json').then(r=>r.json()).then(d=>{idx.push(...d)});
+const q=document.getElementById('q'),res=document.getElementById('res');
+q.addEventListener('input',()=>{const s=q.value.trim().toLowerCase();if(s.length<2){res.style.display='none';return}
+const hits=idx.map(p=>({p,i:p.text.toLowerCase().indexOf(s),t:p.title.toLowerCase().includes(s)})).filter(x=>x.i>=0||x.t)
+.sort((a,b)=>b.t-a.t).slice(0,8);
+res.innerHTML=hits.map(h=>`<a href="${ROOT}wiki/${h.p.url}"><b>${h.p.title}</b><small>${h.i>=0?'…'+h.p.text.slice(Math.max(0,h.i-40),h.i+90).replace(/</g,'&lt;')+'…':''}</small></a>`).join('')||'<a>No results</a>';
+res.style.display='block'});
+document.addEventListener('click',e=>{if(!res.contains(e.target)&&e.target!==q)res.style.display='none'});
+</script></body></html>

@@ -1,0 +1,198 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reflections · Diginaat Engine</title><meta name="description" content="Diginaat Engine: a community fork of Godot Engine with ray traced lighting, DLSS, PhysX 5, GPU-driven rendering and weather.">
+<link rel="icon" type="image/png" href="../images/logo/favicon.png"><link rel="stylesheet" href="../style.css"></head><body>
+<header class="top"><a class="brand" href="../index.html"><img src="../images/logo/diginaat-engine-logo-white-transparent.png" alt="Diginaat Engine"></a>
+<input id="q" placeholder="Search the docs…" autocomplete="off"><div id="res"></div>
+<nav><a href="../wiki/Home.html">Docs</a><a href="../wiki/Getting-Started.html">Get started</a><a href="https://github.com/Diginaat/godot/releases">Download</a><a href="https://github.com/Diginaat/godot">GitHub</a></nav></header>
+<div class="warn"><b>Back up your project first.</b> Opening a project with this engine can break it, and it may not work in official Godot afterwards. <a href="../wiki/Getting-Started.html">Read more</a></div><div class="layout"><aside><a class="home" href="Home.html">Home</a>
+<p>Start</p>
+<a href="Getting-Started.html">Getting Started</a>
+<a href="What-Is-Different.html">What Is Different</a>
+<p>Rendering</p>
+<a href="Path-Tracing-and-DLSS.html">Path Tracing and DLSS</a>
+<a href="DDGI-Global-Illumination.html">DDGI Global Illumination</a>
+<a href="OSC-GI.html">OSC-GI <span class="tag">exp</span></a>
+<a class="on" href="Reflections.html">Reflections</a>
+<a href="Lighting-and-Materials.html">Lighting and Materials</a>
+<a href="Color-and-Tonemapping.html">Color and Tonemapping</a>
+<a href="Atmosphere-and-Sky.html">Atmosphere and Sky</a>
+<p>World and speed</p>
+<a href="Large-Worlds-and-GPU-Rendering.html">Large Worlds and GPU Rendering</a>
+<a href="Performance-Tuning.html">Performance Tuning</a>
+<a href="Level-Streaming.html">Level Streaming <span class="tag">exp</span></a>
+<a href="Weather-and-Wind.html">Weather and Wind</a>
+<p>Physics</p>
+<a href="PhysX-Physics.html">PhysX Physics</a>
+<p>Editor</p>
+<a href="Editor-Features.html">Editor Features</a>
+<p>Help</p>
+<a href="Troubleshooting-and-FAQ.html">Troubleshooting and FAQ</a>
+<a href="Release-History.html">Release History</a>
+<a href="Maintainers-Guide.html">Maintainers Guide</a></aside><main><h1>Reflections</h1>
+<p>The fork improves reflections in three ways: better <strong>reflection probes</strong>, exact <strong>planar reflections</strong> for mirrors and
+floors, and <strong>automatic reflections</strong> when you use a <a href="DDGI-Global-Illumination.html">DDGIVolume</a>. All of it is Forward+ only.
+It does not need ray tracing hardware or a specific GPU vendor.</p>
+<h2>Reflection probes (improved)</h2>
+<p>Use <code>ReflectionProbe</code> nodes as usual. What changed:</p>
+<ul>
+<li><strong>Update budget.</strong> Probes are captured face by face, a few faces per frame in total
+(<code>probe_update_faces_per_frame</code>, default 2). A probe appears once all six faces are done. No more single-frame hitches
+when a probe is created.</li>
+<li><strong>Smart priority.</strong> New, moved and changed probes go first.</li>
+<li><strong>On-demand memory.</strong> The reflection atlas starts small and grows only when needed.</li>
+<li><strong>DDGI normalization.</strong> With DDGI, a probe's reflection is scaled by the current DDGI light at the pixel, so reflections
+follow light changes even when the probe was captured only once.</li>
+</ul>
+<h2>PlanarReflector3D: mirrors and glossy floors</h2>
+<p>A <code>PlanarReflector3D</code> gives an <strong>exact</strong> mirror image of the screen across a flat rectangle, by projecting pixels. It is
+the right tool for mirrors, polished floors and calm water.</p>
+<p><strong>How to use.</strong> Add the node on a flat reflective surface. Its X and Z axes span the rectangle. Its Y axis points to the
+reflected side (rotate 90 degrees around X for a wall mirror). The surface material decides how reflective it is.</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>size</code></td>
+<td>10 x 10 m</td>
+<td>The rectangle</td>
+</tr>
+<tr>
+<td><code>intensity</code></td>
+<td>1.0</td>
+<td>How strongly it replaces probes, SSR and sky</td>
+</tr>
+<tr>
+<td><code>roughness_cutoff</code></td>
+<td>0.4</td>
+<td>Rougher surfaces keep the probe or sky reflection</td>
+</tr>
+<tr>
+<td><code>normal_distortion</code></td>
+<td>0.0</td>
+<td>How much normal maps and waves bend the reflection (water: 0.2 to 0.5)</td>
+</tr>
+<tr>
+<td><code>thickness</code></td>
+<td>0.05 m</td>
+<td>How far from the plane still counts as the surface (for waves)</td>
+</tr>
+<tr>
+<td><code>layers</code></td>
+<td>1</td>
+<td>Render layers it applies to</td>
+</tr>
+</tbody>
+</table>
+<h3>The mirror pass</h3>
+<p>A mirror faces the camera, so it must show what is <strong>behind</strong> the camera, which is off screen. The <strong>mirror pass</strong>
+(<code>planar_mirror_render</code>, on by default) renders the scene again from the reflected camera for the mirror that covers most of
+the screen. A mirror seen up close shows the room behind you, live, with shadows.</p>
+<p>Other mirrors use probes. With a <code>DDGIVolume</code>, <code>auto_mirror_probes</code> can place a probe in front of each one.</p>
+<h2>Automatic reflections with DDGIVolume</h2>
+<p>With a <code>DDGIVolume</code>, reflections need no setup. <code>auto_reflections</code> (on by default) creates them for you. Nothing is added
+to the scene file.</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>auto_reflection_probe</code></td>
+<td>on</td>
+<td>One box-projected probe for the whole volume</td>
+</tr>
+<tr>
+<td><code>auto_reflection_probe_realtime</code></td>
+<td>off</td>
+<td>Recapture continuously (about 0.8 ms at 1080p), so moving objects show up</td>
+</tr>
+<tr>
+<td><code>auto_planar_reflections</code></td>
+<td>on</td>
+<td>Planar reflectors on large flat, glossy surfaces</td>
+</tr>
+<tr>
+<td><code>auto_planar_max_roughness</code></td>
+<td>0.3</td>
+<td>Floors and water up to this roughness get a reflector. Raise it for wet floors</td>
+</tr>
+<tr>
+<td><code>auto_planar_mirror_max_roughness</code></td>
+<td>0.02</td>
+<td>Only near-perfect upright mirrors get one</td>
+</tr>
+<tr>
+<td><code>auto_planar_min_area</code></td>
+<td>2 m2</td>
+<td>Ignore smaller surfaces</td>
+</tr>
+<tr>
+<td><code>auto_mirror_probes</code></td>
+<td>off</td>
+<td>A probe in front of each upright mirror</td>
+</tr>
+<tr>
+<td><code>auto_reflection_resolution</code></td>
+<td>project setting</td>
+<td>Probe resolution (128 to 2048)</td>
+</tr>
+</tbody>
+</table>
+<h2>Project settings</h2>
+<p>Under <code>rendering/global_illumination/reflections/</code>: <code>probes_enabled</code>, <code>probe_update_faces_per_frame</code>,
+<code>probe_ddgi_normalization</code>, <code>planar_enabled</code>, <code>planar_max_distance</code>, <code>planar_mirror_max_distance</code>, <code>planar_mirror_render</code>,
+<code>planar_resolution</code>, <code>planar_max_reflectors</code>.</p>
+<h2>Which one should I use?</h2>
+<table>
+<thead>
+<tr>
+<th>Situation</th>
+<th>Use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Mirror in a bathroom</td>
+<td><code>PlanarReflector3D</code> (mirror pass handles the room behind you)</td>
+</tr>
+<tr>
+<td>Polished floor</td>
+<td><code>PlanarReflector3D</code>, or automatic reflections with DDGI</td>
+</tr>
+<tr>
+<td>Pond or lake</td>
+<td><code>PlanarReflector3D</code> with <code>normal_distortion</code> 0.2 to 0.5 and a transparent material</td>
+</tr>
+<tr>
+<td>Shiny metal objects, general ambient reflections</td>
+<td><code>ReflectionProbe</code></td>
+</tr>
+<tr>
+<td>You already use DDGI</td>
+<td>Leave automatic reflections on</td>
+</tr>
+</tbody>
+</table>
+</main></div><footer>Diginaat Engine is an independent community fork of Godot Engine. Not affiliated with or endorsed by the Godot Foundation or NVIDIA.
+"Godot" is a trademark of the Godot Foundation. "NVIDIA", "DLSS", "RTX" and "PhysX" are trademarks of NVIDIA Corporation, used only to describe compatibility.
+Code is MIT licensed; see <a href="https://github.com/Diginaat/godot/blob/godot-diginaat-main/THIRD_PARTY_LICENSES.md">third-party licenses</a>.</footer>
+<script>const ROOT="../";
+const idx=[];fetch(ROOT+'search.json').then(r=>r.json()).then(d=>{idx.push(...d)});
+const q=document.getElementById('q'),res=document.getElementById('res');
+q.addEventListener('input',()=>{const s=q.value.trim().toLowerCase();if(s.length<2){res.style.display='none';return}
+const hits=idx.map(p=>({p,i:p.text.toLowerCase().indexOf(s),t:p.title.toLowerCase().includes(s)})).filter(x=>x.i>=0||x.t)
+.sort((a,b)=>b.t-a.t).slice(0,8);
+res.innerHTML=hits.map(h=>`<a href="${ROOT}wiki/${h.p.url}"><b>${h.p.title}</b><small>${h.i>=0?'…'+h.p.text.slice(Math.max(0,h.i-40),h.i+90).replace(/</g,'&lt;')+'…':''}</small></a>`).join('')||'<a>No results</a>';
+res.style.display='block'});
+document.addEventListener('click',e=>{if(!res.contains(e.target)&&e.target!==q)res.style.display='none'});
+</script></body></html>

@@ -1,0 +1,170 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Performance Tuning · Diginaat Engine</title><meta name="description" content="Diginaat Engine: a community fork of Godot Engine with ray traced lighting, DLSS, PhysX 5, GPU-driven rendering and weather.">
+<link rel="icon" type="image/png" href="../images/logo/favicon.png"><link rel="stylesheet" href="../style.css"></head><body>
+<header class="top"><a class="brand" href="../index.html"><img src="../images/logo/diginaat-engine-logo-white-transparent.png" alt="Diginaat Engine"></a>
+<input id="q" placeholder="Search the docs…" autocomplete="off"><div id="res"></div>
+<nav><a href="../wiki/Home.html">Docs</a><a href="../wiki/Getting-Started.html">Get started</a><a href="https://github.com/Diginaat/godot/releases">Download</a><a href="https://github.com/Diginaat/godot">GitHub</a></nav></header>
+<div class="warn"><b>Back up your project first.</b> Opening a project with this engine can break it, and it may not work in official Godot afterwards. <a href="../wiki/Getting-Started.html">Read more</a></div><div class="layout"><aside><a class="home" href="Home.html">Home</a>
+<p>Start</p>
+<a href="Getting-Started.html">Getting Started</a>
+<a href="What-Is-Different.html">What Is Different</a>
+<p>Rendering</p>
+<a href="Path-Tracing-and-DLSS.html">Path Tracing and DLSS</a>
+<a href="DDGI-Global-Illumination.html">DDGI Global Illumination</a>
+<a href="OSC-GI.html">OSC-GI <span class="tag">exp</span></a>
+<a href="Reflections.html">Reflections</a>
+<a href="Lighting-and-Materials.html">Lighting and Materials</a>
+<a href="Color-and-Tonemapping.html">Color and Tonemapping</a>
+<a href="Atmosphere-and-Sky.html">Atmosphere and Sky</a>
+<p>World and speed</p>
+<a href="Large-Worlds-and-GPU-Rendering.html">Large Worlds and GPU Rendering</a>
+<a class="on" href="Performance-Tuning.html">Performance Tuning</a>
+<a href="Level-Streaming.html">Level Streaming <span class="tag">exp</span></a>
+<a href="Weather-and-Wind.html">Weather and Wind</a>
+<p>Physics</p>
+<a href="PhysX-Physics.html">PhysX Physics</a>
+<p>Editor</p>
+<a href="Editor-Features.html">Editor Features</a>
+<p>Help</p>
+<a href="Troubleshooting-and-FAQ.html">Troubleshooting and FAQ</a>
+<a href="Release-History.html">Release History</a>
+<a href="Maintainers-Guide.html">Maintainers Guide</a></aside><main><h1>Performance Tuning</h1>
+<p>Besides <a href="Large-Worlds-and-GPU-Rendering.html">Large Worlds and GPU Rendering</a>, the fork speeds up other parts of the engine. Most of it is automatic. This page
+lists what changed, what to expect, and the few knobs worth knowing.</p>
+<h2>Stock Godot against this fork</h2>
+<p><img src="../images/benchmarks/stock-compare.png" alt="Stock Godot 4.7.2 against the fork: frame time, many instances and physics" /></p>
+<p>Measured on 2026-11-27 on an RTX 5070 at 1280x720, with each engine running its own copy of the same test scenes. The raw numbers
+are in <code>docs/benchmarks/</code> in the repository.</p>
+<h2>Faster scene tree and nodes</h2>
+<p>Groups, the children cache, Node3D transform propagation and the process loop were reworked <strong>inside the existing node
+structures</strong>. The API did not change, so your scripts keep working. At 100k nodes:</p>
+<table>
+<thead>
+<tr>
+<th>Operation</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Instancing a scene</td>
+<td>10.7x faster</td>
+</tr>
+<tr>
+<td>Freeing and adding nodes in groups</td>
+<td>11.4x faster</td>
+</tr>
+<tr>
+<td>Moving every node of a tree</td>
+<td>41 % faster</td>
+</tr>
+<tr>
+<td>100k processing nodes</td>
+<td>44 % faster</td>
+</tr>
+</tbody>
+</table>
+<p>Big moves also propagate on worker threads. Nothing to set. You just get headroom for bigger scenes.</p>
+<h2>Fewer shader and pipeline permutations</h2>
+<p>In Forward+, scene shaders compile <strong>per feature group</strong>, only when a feature is first used (motion vectors, lightmaps, VoxelGI,
+SDFGI, baking, multiview, and so on). Each material skips variants it can never draw, and unused transparent pipelines are no
+longer precompiled.</p>
+<p>With 120 new materials in one frame (RTX 3060):</p>
+<table>
+<thead>
+<tr>
+<th>Measure</th>
+<th>Before</th>
+<th>After</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Compiled variants</td>
+<td>3,556</td>
+<td>472</td>
+</tr>
+<tr>
+<td>First-load stall (Vulkan)</td>
+<td>146 s</td>
+<td>95 s</td>
+</tr>
+<tr>
+<td>Cached stall</td>
+<td>2.4 s</td>
+<td>0.65 s</td>
+</tr>
+<tr>
+<td>Memory</td>
+<td>353 MB</td>
+<td>84 MB</td>
+</tr>
+</tbody>
+</table>
+<p>Images do not change. The renderer also waits for missing pipelines together, and the setting
+<code>rendering/shader_compiler/low_priority_ubershaders</code> controls compile priority.</p>
+<h2>Threaded render lists</h2>
+<p>Forward+ fills its render lists and instance data on worker threads (<code>threaded_render_lists</code>). Automatic.
+<code>..._validate</code> checks it against the single-thread result if you suspect a bug.</p>
+<h2>Shadows</h2>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Default</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>directional_shadow/far_cascade_update_interval</code></td>
+<td>4</td>
+<td>Far sun cascades update every few frames, staggered. Valley scene 3.53 to 2.03 ms</td>
+</tr>
+<tr>
+<td><code>mesh_lod/lod_change/shadow_threshold_scale</code></td>
+<td>4</td>
+<td>Distant shadow casters use coarser LODs. 2.02 to 1.62 ms</td>
+</tr>
+<tr>
+<td><code>directional_shadow/receiver_culling</code></td>
+<td></td>
+<td>Skip casters that cannot reach a visible receiver</td>
+</tr>
+</tbody>
+</table>
+<p>If you see shadows lag behind fast-moving objects, lower the far cascade interval to 1.</p>
+<h2>Core containers</h2>
+<p>Under the hood: lock-free RID ownership checks, one allocation per <code>HashSet</code>, a faster <code>String</code> key hash, and SSE-accelerated
+<code>DynamicBVH</code>. Automatic.</p>
+<h2>Physics</h2>
+<p>PhysX on the GPU can run tens of thousands of bodies. See <a href="PhysX-Physics.html">PhysX Physics</a> and the benchmark table there.</p>
+<h2>Measure it yourself</h2>
+<ul>
+<li>The stock-compare runner: <code>devtools/test/stock_compare.ps1</code>, results in <code>docs/benchmarks/</code>.</li>
+<li>Scene benchmarks: <code>devtools/test/scene_bench.ps1</code>, <code>instance_bench.ps1</code>.</li>
+<li>Profiling without admin rights: <code>devtools/profile/profile.ps1</code>.</li>
+<li>In game: <code>RenderingServer.viewport_get_measured_render_time_gpu()</code> and the Debugger monitors.</li>
+</ul>
+<h2>Quick checklist</h2>
+<ol>
+<li>Use Forward+ and Vulkan.</li>
+<li>Keep GPU instances, instance table and MultiMesh culling on (default).</li>
+<li>Use <code>MultiMesh</code> or <code>GrassField3D</code> for thousands of identical objects.</li>
+<li>Share materials where you can; it still helps, even if less than before.</li>
+<li>Use <a href="Level-Streaming.html">Level Streaming</a> for levels that do not fit in memory.</li>
+<li>Drop DDGI or DLSS quality before dropping the whole feature.</li>
+</ol>
+</main></div><footer>Diginaat Engine is an independent community fork of Godot Engine. Not affiliated with or endorsed by the Godot Foundation or NVIDIA.
+"Godot" is a trademark of the Godot Foundation. "NVIDIA", "DLSS", "RTX" and "PhysX" are trademarks of NVIDIA Corporation, used only to describe compatibility.
+Code is MIT licensed; see <a href="https://github.com/Diginaat/godot/blob/godot-diginaat-main/THIRD_PARTY_LICENSES.md">third-party licenses</a>.</footer>
+<script>const ROOT="../";
+const idx=[];fetch(ROOT+'search.json').then(r=>r.json()).then(d=>{idx.push(...d)});
+const q=document.getElementById('q'),res=document.getElementById('res');
+q.addEventListener('input',()=>{const s=q.value.trim().toLowerCase();if(s.length<2){res.style.display='none';return}
+const hits=idx.map(p=>({p,i:p.text.toLowerCase().indexOf(s),t:p.title.toLowerCase().includes(s)})).filter(x=>x.i>=0||x.t)
+.sort((a,b)=>b.t-a.t).slice(0,8);
+res.innerHTML=hits.map(h=>`<a href="${ROOT}wiki/${h.p.url}"><b>${h.p.title}</b><small>${h.i>=0?'…'+h.p.text.slice(Math.max(0,h.i-40),h.i+90).replace(/</g,'&lt;')+'…':''}</small></a>`).join('')||'<a>No results</a>';
+res.style.display='block'});
+document.addEventListener('click',e=>{if(!res.contains(e.target)&&e.target!==q)res.style.display='none'});
+</script></body></html>

@@ -1,0 +1,179 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Weather and Wind · Diginaat Engine</title><meta name="description" content="Diginaat Engine: a community fork of Godot Engine with ray traced lighting, DLSS, PhysX 5, GPU-driven rendering and weather.">
+<link rel="icon" type="image/png" href="../images/logo/favicon.png"><link rel="stylesheet" href="../style.css"></head><body>
+<header class="top"><a class="brand" href="../index.html"><img src="../images/logo/diginaat-engine-logo-white-transparent.png" alt="Diginaat Engine"></a>
+<input id="q" placeholder="Search the docs…" autocomplete="off"><div id="res"></div>
+<nav><a href="../wiki/Home.html">Docs</a><a href="../wiki/Getting-Started.html">Get started</a><a href="https://github.com/Diginaat/godot/releases">Download</a><a href="https://github.com/Diginaat/godot">GitHub</a></nav></header>
+<div class="warn"><b>Back up your project first.</b> Opening a project with this engine can break it, and it may not work in official Godot afterwards. <a href="../wiki/Getting-Started.html">Read more</a></div><div class="layout"><aside><a class="home" href="Home.html">Home</a>
+<p>Start</p>
+<a href="Getting-Started.html">Getting Started</a>
+<a href="What-Is-Different.html">What Is Different</a>
+<p>Rendering</p>
+<a href="Path-Tracing-and-DLSS.html">Path Tracing and DLSS</a>
+<a href="DDGI-Global-Illumination.html">DDGI Global Illumination</a>
+<a href="OSC-GI.html">OSC-GI <span class="tag">exp</span></a>
+<a href="Reflections.html">Reflections</a>
+<a href="Lighting-and-Materials.html">Lighting and Materials</a>
+<a href="Color-and-Tonemapping.html">Color and Tonemapping</a>
+<a href="Atmosphere-and-Sky.html">Atmosphere and Sky</a>
+<p>World and speed</p>
+<a href="Large-Worlds-and-GPU-Rendering.html">Large Worlds and GPU Rendering</a>
+<a href="Performance-Tuning.html">Performance Tuning</a>
+<a href="Level-Streaming.html">Level Streaming <span class="tag">exp</span></a>
+<a class="on" href="Weather-and-Wind.html">Weather and Wind</a>
+<p>Physics</p>
+<a href="PhysX-Physics.html">PhysX Physics</a>
+<p>Editor</p>
+<a href="Editor-Features.html">Editor Features</a>
+<p>Help</p>
+<a href="Troubleshooting-and-FAQ.html">Troubleshooting and FAQ</a>
+<a href="Release-History.html">Release History</a>
+<a href="Maintainers-Guide.html">Maintainers Guide</a></aside><main><h1>Weather and Wind</h1>
+<p>A native C++ weather system (<code>modules/weather</code>). One <strong>world wind</strong> moves grass, trees, cloth and physics bodies. A <strong>Weather</strong>
+node blends between weather types and drives sky, rain, fog, lightning and sound. New weather types need no code.
+Turn the module off at build time with <code>module_weather_enabled=no</code>.</p>
+<h2>The building blocks</h2>
+<table>
+<thead>
+<tr>
+<th>Piece</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>WindServer</code></td>
+<td>The world's wind: speed, heading, gusts that travel with the wind, swing and turbulence. Same noise on CPU and in shaders</td>
+</tr>
+<tr>
+<td><code>WindZone3D</code></td>
+<td>Local wind in a sphere or box: fans, downdrafts, downwash, blasts, vortices, or a calm shelter</td>
+</tr>
+<tr>
+<td><code>WindReceiver3D</code></td>
+<td>Child of a <code>RigidBody3D</code>: drag from the wind, with torque when off-center</td>
+</tr>
+<tr>
+<td><code>Weather</code> (node)</td>
+<td>Picks and blends weather types, runs the effects</td>
+</tr>
+<tr>
+<td><code>WeatherProfile</code></td>
+<td>One weather state (13 parameters). Blends smoothly</td>
+</tr>
+<tr>
+<td><code>WeatherLibrary</code></td>
+<td>The list of weather types by name. 11 built in</td>
+</tr>
+<tr>
+<td><code>WeatherEffect</code> resources</td>
+<td>Sky, lighting, rain, haze, motes, lightning, sound. Scriptable</td>
+</tr>
+</tbody>
+</table>
+<p>Built-in types: <strong>Clear, Partly Cloudy, Windy, Overcast, Mist, Fog, Drizzle, Light Rain, Heavy Rain, Storm, Thunderstorm.</strong></p>
+<h2>Quick start</h2>
+<ol>
+<li>Add a <strong><code>Weather</code></strong> node to your level.</li>
+<li>Pick a type in the <code>weather</code> dropdown. Change it at runtime and it blends over <code>transition_time</code>.</li>
+<li>Run the game. Sky, light, fog, rain and wind all follow.</li>
+</ol>
+<pre><code class="language-gdscript">$Weather.weather = &quot;Storm&quot;      # blends over transition_time
+</code></pre>
+<h2>What the effects do</h2>
+<table>
+<thead>
+<tr>
+<th>Effect</th>
+<th>You get</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Lighting</td>
+<td>Sun, sky light, exposure, volumetric and distance fog follow the weather</td>
+</tr>
+<tr>
+<td>Sky</td>
+<td>Clouds drift with the wind aloft. Uses your sky if it has a <code>cloud_coverage</code> uniform, otherwise the built-in weather sky (<code>WeatherSkyMaterial</code>)</td>
+</tr>
+<tr>
+<td>Rain</td>
+<td>GPU raindrops and impacts around the camera, with collision and a top-down <strong>occlusion map</strong>, so it is dry under roofs</td>
+</tr>
+<tr>
+<td>Wet surfaces</td>
+<td>Darkening, puddles with ripples, water running down walls, dry under cover</td>
+</tr>
+<tr>
+<td>Haze and motes</td>
+<td>Ground mist that thins with height, rain shafts leaning with the wind, floating droplets</td>
+</tr>
+<tr>
+<td>Lightning</td>
+<td>Flashes with 1 to 4 return strokes and cloud-to-ground bolts. <code>Weather.lightning_struck</code> for thunder</td>
+</tr>
+<tr>
+<td>Sound</td>
+<td>Rain, wind and thunder synthesized once per run. Thunder arrives after <code>distance / 343</code> seconds. Your own recordings override</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Wet surfaces need a wet shader.</strong> Use <code>res://.builtin/wet_surface.gdshader</code>, or call <code>weather_apply_wetness()</code> from
+<code>res://.builtin/weather_wetness.gdshaderinc</code> in your own shader.</p>
+<h2>Rain quality</h2>
+<table>
+<thead>
+<tr>
+<th>Quality</th>
+<th>Drops</th>
+<th>Impacts</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Low</td>
+<td>8,000</td>
+<td>2,500</td>
+</tr>
+<tr>
+<td>Medium</td>
+<td>14,000</td>
+<td>5,000</td>
+</tr>
+<tr>
+<td>High</td>
+<td>24,000</td>
+<td>8,000</td>
+</tr>
+<tr>
+<td>Ultra</td>
+<td>40,000</td>
+<td>12,000</td>
+</tr>
+</tbody>
+</table>
+<h2>Make things follow the wind</h2>
+<ul>
+<li><strong>Grass:</strong> <code>GrassField3D</code>'s default material bends automatically.</li>
+<li><strong>Trees and your shaders:</strong> include <code>res://.builtin/wind.gdshaderinc</code> and call <code>wind_tree_offset()</code> or <code>wind_grass_offset()</code>.</li>
+<li><strong>Cloth:</strong> set <code>PhysXCloth3D.use_global_wind</code>.</li>
+<li><strong>Rigid bodies:</strong> add a <code>WindReceiver3D</code> child.</li>
+</ul>
+<h2>Add your own weather</h2>
+<p>Create a <code>WeatherProfile</code>, put it in a <code>WeatherLibrary</code>, and assign the library to the <code>Weather</code> node. No code. To add a brand-new
+effect (snow, hail), subclass <code>WeatherEffect</code> and implement <code>_start</code>, <code>_stop</code>, <code>_update</code>, <code>_apply_quality</code>.</p>
+<p>The weather never ends up in your scene file: the node restores your own values before every save.</p>
+</main></div><footer>Diginaat Engine is an independent community fork of Godot Engine. Not affiliated with or endorsed by the Godot Foundation or NVIDIA.
+"Godot" is a trademark of the Godot Foundation. "NVIDIA", "DLSS", "RTX" and "PhysX" are trademarks of NVIDIA Corporation, used only to describe compatibility.
+Code is MIT licensed; see <a href="https://github.com/Diginaat/godot/blob/godot-diginaat-main/THIRD_PARTY_LICENSES.md">third-party licenses</a>.</footer>
+<script>const ROOT="../";
+const idx=[];fetch(ROOT+'search.json').then(r=>r.json()).then(d=>{idx.push(...d)});
+const q=document.getElementById('q'),res=document.getElementById('res');
+q.addEventListener('input',()=>{const s=q.value.trim().toLowerCase();if(s.length<2){res.style.display='none';return}
+const hits=idx.map(p=>({p,i:p.text.toLowerCase().indexOf(s),t:p.title.toLowerCase().includes(s)})).filter(x=>x.i>=0||x.t)
+.sort((a,b)=>b.t-a.t).slice(0,8);
+res.innerHTML=hits.map(h=>`<a href="${ROOT}wiki/${h.p.url}"><b>${h.p.title}</b><small>${h.i>=0?'…'+h.p.text.slice(Math.max(0,h.i-40),h.i+90).replace(/</g,'&lt;')+'…':''}</small></a>`).join('')||'<a>No results</a>';
+res.style.display='block'});
+document.addEventListener('click',e=>{if(!res.contains(e.target)&&e.target!==q)res.style.display='none'});
+</script></body></html>

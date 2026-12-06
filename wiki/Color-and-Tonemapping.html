@@ -1,0 +1,175 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Color and Tonemapping · Diginaat Engine</title><meta name="description" content="Diginaat Engine: a community fork of Godot Engine with ray traced lighting, DLSS, PhysX 5, GPU-driven rendering and weather.">
+<link rel="icon" type="image/png" href="../images/logo/favicon.png"><link rel="stylesheet" href="../style.css"></head><body>
+<header class="top"><a class="brand" href="../index.html"><img src="../images/logo/diginaat-engine-logo-white-transparent.png" alt="Diginaat Engine"></a>
+<input id="q" placeholder="Search the docs…" autocomplete="off"><div id="res"></div>
+<nav><a href="../wiki/Home.html">Docs</a><a href="../wiki/Getting-Started.html">Get started</a><a href="https://github.com/Diginaat/godot/releases">Download</a><a href="https://github.com/Diginaat/godot">GitHub</a></nav></header>
+<div class="warn"><b>Back up your project first.</b> Opening a project with this engine can break it, and it may not work in official Godot afterwards. <a href="../wiki/Getting-Started.html">Read more</a></div><div class="layout"><aside><a class="home" href="Home.html">Home</a>
+<p>Start</p>
+<a href="Getting-Started.html">Getting Started</a>
+<a href="What-Is-Different.html">What Is Different</a>
+<p>Rendering</p>
+<a href="Path-Tracing-and-DLSS.html">Path Tracing and DLSS</a>
+<a href="DDGI-Global-Illumination.html">DDGI Global Illumination</a>
+<a href="OSC-GI.html">OSC-GI <span class="tag">exp</span></a>
+<a href="Reflections.html">Reflections</a>
+<a href="Lighting-and-Materials.html">Lighting and Materials</a>
+<a class="on" href="Color-and-Tonemapping.html">Color and Tonemapping</a>
+<a href="Atmosphere-and-Sky.html">Atmosphere and Sky</a>
+<p>World and speed</p>
+<a href="Large-Worlds-and-GPU-Rendering.html">Large Worlds and GPU Rendering</a>
+<a href="Performance-Tuning.html">Performance Tuning</a>
+<a href="Level-Streaming.html">Level Streaming <span class="tag">exp</span></a>
+<a href="Weather-and-Wind.html">Weather and Wind</a>
+<p>Physics</p>
+<a href="PhysX-Physics.html">PhysX Physics</a>
+<p>Editor</p>
+<a href="Editor-Features.html">Editor Features</a>
+<p>Help</p>
+<a href="Troubleshooting-and-FAQ.html">Troubleshooting and FAQ</a>
+<a href="Release-History.html">Release History</a>
+<a href="Maintainers-Guide.html">Maintainers Guide</a></aside><main><h1>Color and Tonemapping</h1>
+<p>Tonemapping turns the HDR light your scene computes into the picture on your screen. This fork adds two new tonemappers
+and a smarter auto exposure. The working color space stays linear Rec.709, so nothing in your project changes unless you choose it.</p>
+<h2>The tonemapper list</h2>
+<p>Set it on <code>Environment.tonemap_mode</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>Origin</th>
+<th>Character</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Linear, Reinhard, Filmic, ACES, AgX</td>
+<td>Stock Godot</td>
+<td>As before</td>
+</tr>
+<tr>
+<td><strong>ACES Reference</strong> (value 5)</td>
+<td>Fork</td>
+<td>The real ACES output transform: film-like, rich contrast</td>
+</tr>
+<tr>
+<td><strong>Piecewise</strong> (value 6)</td>
+<td>Fork</td>
+<td>Hable's 2017 curve with toe and shoulder controls</td>
+</tr>
+</tbody>
+</table>
+<p>The numbers 5 and 6 were appended after AgX, so projects keep their saved tonemapper.</p>
+<h3>ACES Reference</h3>
+<p>The full Academy transform (RRT and ODT for Rec.709, 100 nit, dim surround). Evaluated analytically per pixel, so it costs
+about 0.12 ms at 4K. It matches OpenColorIO's reference within 0.0007.</p>
+<ul>
+<li>Middle gray 0.18 shows at 0.104.</li>
+<li>Stock <code>ACES</code> multiplies its input by 1.8. Switching from it? Add about +0.85 EV (<code>tonemap_exposure</code> 1.8) to match brightness.</li>
+<li><code>tonemap_white</code> has no effect here and is hidden.</li>
+<li>SDR output only.</li>
+</ul>
+<p><strong>Use it for:</strong> a cinematic, game-industry-standard look.</p>
+<h3>Piecewise</h3>
+<p>A curve in three parts: toe (shadows), linear middle, shoulder (highlights). You control it:</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Default</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tonemap_toe_strength</code></td>
+<td>0.5</td>
+<td>How much the shadows are pulled down (0 none, 1 black)</td>
+</tr>
+<tr>
+<td><code>tonemap_toe_length</code></td>
+<td>0.5</td>
+<td>How far the toe reaches up</td>
+</tr>
+<tr>
+<td><code>tonemap_shoulder_strength</code></td>
+<td>2</td>
+<td>Extra stops of highlight range squeezed in</td>
+</tr>
+<tr>
+<td><code>tonemap_shoulder_length</code></td>
+<td>0.5</td>
+<td>Share of the range the shoulder takes</td>
+</tr>
+<tr>
+<td><code>tonemap_shoulder_angle</code></td>
+<td>0</td>
+<td>Softness of the approach to white</td>
+</tr>
+</tbody>
+</table>
+<p>Applied per channel, so very bright saturated colors drift toward the display primaries. ACES Reference and AgX handle hue
+differently. Choose by look.</p>
+<p><strong>Use it for:</strong> a custom filmic look with real control over contrast.</p>
+<p>Both work in Forward+, Mobile and Compatibility.</p>
+<h2>Histogram auto exposure</h2>
+<p>Stock auto exposure averages every pixel, so one bright lamp or the sun makes the whole image jump dark. The fork adds
+<strong>histogram metering</strong> and makes it the default.</p>
+<p>How it works: each pixel goes into a brightness bin. The exposure uses the average of the middle part (default 10 % to 90 %) and
+ignores the extremes. A small bright light or a deep shadow no longer moves the exposure.</p>
+<table>
+<thead>
+<tr>
+<th><code>CameraAttributes</code> property</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>auto_exposure_metering</code></td>
+<td><code>Histogram</code> (default) or <code>Average</code> (stock)</td>
+</tr>
+<tr>
+<td><code>auto_exposure_low_percent</code></td>
+<td>Ignore the darkest pixels below this (default 10)</td>
+</tr>
+<tr>
+<td><code>auto_exposure_high_percent</code></td>
+<td>Ignore the brightest above this (default 90)</td>
+</tr>
+<tr>
+<td><code>auto_exposure_speed</code></td>
+<td>Speed adapting to brighter scenes</td>
+</tr>
+<tr>
+<td><code>auto_exposure_darker_speed</code></td>
+<td>Speed adapting to darker scenes</td>
+</tr>
+</tbody>
+</table>
+<p>Adaptation runs in log space, depends on time and not frame rate, and never overshoots. It is faster than the old method
+(0.063 ms vs 0.155 ms at 1.95 MP). Forward+ only.</p>
+<blockquote>
+<p><strong>Behavior change:</strong> projects with auto exposure on now meter with the histogram, and may look brighter. Set
+<code>auto_exposure_metering</code> to <strong>Average</strong> for the old result.</p>
+</blockquote>
+<h2>Tips</h2>
+<ul>
+<li>Pick the tonemapper <strong>first</strong>, then set exposure, then tweak lights.</li>
+<li>Compare modes on a gray ball and a skin tone, not only on a sunset.</li>
+<li>If a scene is &quot;washed out&quot; after switching to ACES Reference, raise exposure about +0.85 EV.</li>
+</ul>
+<p>See also <a href="Atmosphere-and-Sky.html">Atmosphere and Sky</a> and <a href="Lighting-and-Materials.html">Lighting and Materials</a>.</p>
+</main></div><footer>Diginaat Engine is an independent community fork of Godot Engine. Not affiliated with or endorsed by the Godot Foundation or NVIDIA.
+"Godot" is a trademark of the Godot Foundation. "NVIDIA", "DLSS", "RTX" and "PhysX" are trademarks of NVIDIA Corporation, used only to describe compatibility.
+Code is MIT licensed; see <a href="https://github.com/Diginaat/godot/blob/godot-diginaat-main/THIRD_PARTY_LICENSES.md">third-party licenses</a>.</footer>
+<script>const ROOT="../";
+const idx=[];fetch(ROOT+'search.json').then(r=>r.json()).then(d=>{idx.push(...d)});
+const q=document.getElementById('q'),res=document.getElementById('res');
+q.addEventListener('input',()=>{const s=q.value.trim().toLowerCase();if(s.length<2){res.style.display='none';return}
+const hits=idx.map(p=>({p,i:p.text.toLowerCase().indexOf(s),t:p.title.toLowerCase().includes(s)})).filter(x=>x.i>=0||x.t)
+.sort((a,b)=>b.t-a.t).slice(0,8);
+res.innerHTML=hits.map(h=>`<a href="${ROOT}wiki/${h.p.url}"><b>${h.p.title}</b><small>${h.i>=0?'…'+h.p.text.slice(Math.max(0,h.i-40),h.i+90).replace(/</g,'&lt;')+'…':''}</small></a>`).join('')||'<a>No results</a>';
+res.style.display='block'});
+document.addEventListener('click',e=>{if(!res.contains(e.target)&&e.target!==q)res.style.display='none'});
+</script></body></html>

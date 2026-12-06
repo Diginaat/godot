@@ -1,0 +1,84 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Editor Features · Diginaat Engine</title><meta name="description" content="Diginaat Engine: a community fork of Godot Engine with ray traced lighting, DLSS, PhysX 5, GPU-driven rendering and weather.">
+<link rel="icon" type="image/png" href="../images/logo/favicon.png"><link rel="stylesheet" href="../style.css"></head><body>
+<header class="top"><a class="brand" href="../index.html"><img src="../images/logo/diginaat-engine-logo-white-transparent.png" alt="Diginaat Engine"></a>
+<input id="q" placeholder="Search the docs…" autocomplete="off"><div id="res"></div>
+<nav><a href="../wiki/Home.html">Docs</a><a href="../wiki/Getting-Started.html">Get started</a><a href="https://github.com/Diginaat/godot/releases">Download</a><a href="https://github.com/Diginaat/godot">GitHub</a></nav></header>
+<div class="warn"><b>Back up your project first.</b> Opening a project with this engine can break it, and it may not work in official Godot afterwards. <a href="../wiki/Getting-Started.html">Read more</a></div><div class="layout"><aside><a class="home" href="Home.html">Home</a>
+<p>Start</p>
+<a href="Getting-Started.html">Getting Started</a>
+<a href="What-Is-Different.html">What Is Different</a>
+<p>Rendering</p>
+<a href="Path-Tracing-and-DLSS.html">Path Tracing and DLSS</a>
+<a href="DDGI-Global-Illumination.html">DDGI Global Illumination</a>
+<a href="OSC-GI.html">OSC-GI <span class="tag">exp</span></a>
+<a href="Reflections.html">Reflections</a>
+<a href="Lighting-and-Materials.html">Lighting and Materials</a>
+<a href="Color-and-Tonemapping.html">Color and Tonemapping</a>
+<a href="Atmosphere-and-Sky.html">Atmosphere and Sky</a>
+<p>World and speed</p>
+<a href="Large-Worlds-and-GPU-Rendering.html">Large Worlds and GPU Rendering</a>
+<a href="Performance-Tuning.html">Performance Tuning</a>
+<a href="Level-Streaming.html">Level Streaming <span class="tag">exp</span></a>
+<a href="Weather-and-Wind.html">Weather and Wind</a>
+<p>Physics</p>
+<a href="PhysX-Physics.html">PhysX Physics</a>
+<p>Editor</p>
+<a class="on" href="Editor-Features.html">Editor Features</a>
+<p>Help</p>
+<a href="Troubleshooting-and-FAQ.html">Troubleshooting and FAQ</a>
+<a href="Release-History.html">Release History</a>
+<a href="Maintainers-Guide.html">Maintainers Guide</a></aside><main><h1>Editor Features</h1>
+<p><img src="../images/editor/split_live_subway.jpg" alt="The editor with the Modern Compact theme: the game runs in the split panel and the 3D editor follows it with the Live Runtime view" /></p>
+<p><em>Scene: the Godot 4 Overgrown Subway demo (ivy assets by Jaanus Jaggo, CC BY-NC).</em></p>
+<h2>Modern Compact theme</h2>
+<p>The default theme for new editor settings: neutral charcoal surfaces, blue for interactive states, one-pixel outlines, six-pixel
+corners and rounded popups. The UI font is <strong>Atkinson Hyperlegible Next</strong> (made for readability), with Inter as the fallback for
+other scripts. A gray variant, <strong>Modern Compact Gray</strong>, is under Editor Settings &gt; Interface &gt; Theme.</p>
+<h2>Split workspace</h2>
+<p>Show <strong>two main panels at once</strong>, for example the running Game and the 3D editor.</p>
+<p><strong>Open it</strong></p>
+<ul>
+<li>Right-click a main screen tab (say Game), open the <strong>Dock Position</strong> grid and click the <strong>right cell of the top centre</strong>.</li>
+<li>Or drag a main screen tab onto an edge of the main screen. Left or right gives side by side. Top or bottom gives stacked.</li>
+</ul>
+<p><strong>Use it</strong></p>
+<ul>
+<li>Each panel has its own tabs, so one can be Game and the other 3D, 2D or Script.</li>
+<li>Right-click a split dock for <strong>Vertical Split</strong> and <strong>Swap Panels</strong>. Drag the divider to resize.</li>
+<li>Each panel has a <strong>maximize</strong> button to focus on one view. Press it again to restore.</li>
+<li>To close the split, move the docks back to the main screen, or choose <strong>Close</strong> in the split dock's menu.</li>
+<li>The layout is saved with your editor layout.</li>
+</ul>
+<p>The Game keeps all its features in the split panel: play, pause, next frame, speed, input capture, camera override and sizing.
+The game stays a separate process, so a game crash does not take down the editor.</p>
+<h2>Live Runtime view</h2>
+<p>Press the <strong>Live</strong> toggle in the 2D or 3D toolbar. The editor viewport now shows the <strong>running game</strong>: moving, spawned and removed
+objects, while your editor camera stays free to fly around. Your edited scene is never changed.</p>
+<p>Best combined with the split workspace: game on one side, a free camera looking at the same live world on the other. Great for
+checking why something behaves oddly during play.</p>
+<p>Both features are also proposed upstream in <a href="https://github.com/godotengine/godot/pull/125218">godotengine/godot#125218</a>.</p>
+<h2>Get NVIDIA DLSS...</h2>
+<p>A menu bar button after Help. It explains each step, asks you to accept NVIDIA's license and confirm the download, checks the
+SHA-256, installs the DLLs and offers a restart. See <a href="Getting-Started.html">Getting Started</a>.</p>
+<h2>Fracture with Blast</h2>
+<p>Right-click a <code>MeshInstance3D</code> (or a mesh file) and choose <strong>Fracture with Blast...</strong> to break it into pieces for
+<code>PhysXDestructible3D</code>. See <a href="PhysX-Physics.html">PhysX Physics</a>.</p>
+<h2>Bake DDGI</h2>
+<p>Select a <code>DDGIVolume</code> and press <strong>Bake DDGI</strong> in the 3D toolbar. See <a href="DDGI-Global-Illumination.html">DDGI Global Illumination</a>.</p>
+<h2>Back up before the first open</h2>
+<p>The first time this build opens a project, the project manager warns that the project <strong>can break</strong> (it may no longer open in
+official Godot) and offers <strong>Open Anyway</strong> or <strong>Cancel</strong>. <strong>No backup is made for you.</strong> Copy the whole project folder first. Once the project has been opened and saved with this build, it may not open correctly in official Godot.</p>
+</main></div><footer>Diginaat Engine is an independent community fork of Godot Engine. Not affiliated with or endorsed by the Godot Foundation or NVIDIA.
+"Godot" is a trademark of the Godot Foundation. "NVIDIA", "DLSS", "RTX" and "PhysX" are trademarks of NVIDIA Corporation, used only to describe compatibility.
+Code is MIT licensed; see <a href="https://github.com/Diginaat/godot/blob/godot-diginaat-main/THIRD_PARTY_LICENSES.md">third-party licenses</a>.</footer>
+<script>const ROOT="../";
+const idx=[];fetch(ROOT+'search.json').then(r=>r.json()).then(d=>{idx.push(...d)});
+const q=document.getElementById('q'),res=document.getElementById('res');
+q.addEventListener('input',()=>{const s=q.value.trim().toLowerCase();if(s.length<2){res.style.display='none';return}
+const hits=idx.map(p=>({p,i:p.text.toLowerCase().indexOf(s),t:p.title.toLowerCase().includes(s)})).filter(x=>x.i>=0||x.t)
+.sort((a,b)=>b.t-a.t).slice(0,8);
+res.innerHTML=hits.map(h=>`<a href="${ROOT}wiki/${h.p.url}"><b>${h.p.title}</b><small>${h.i>=0?'…'+h.p.text.slice(Math.max(0,h.i-40),h.i+90).replace(/</g,'&lt;')+'…':''}</small></a>`).join('')||'<a>No results</a>';
+res.style.display='block'});
+document.addEventListener('click',e=>{if(!res.contains(e.target)&&e.target!==q)res.style.display='none'});
+</script></body></html>

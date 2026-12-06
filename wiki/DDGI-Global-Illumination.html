@@ -1,0 +1,307 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DDGI Global Illumination · Diginaat Engine</title><meta name="description" content="Diginaat Engine: a community fork of Godot Engine with ray traced lighting, DLSS, PhysX 5, GPU-driven rendering and weather.">
+<link rel="icon" type="image/png" href="../images/logo/favicon.png"><link rel="stylesheet" href="../style.css"></head><body>
+<header class="top"><a class="brand" href="../index.html"><img src="../images/logo/diginaat-engine-logo-white-transparent.png" alt="Diginaat Engine"></a>
+<input id="q" placeholder="Search the docs…" autocomplete="off"><div id="res"></div>
+<nav><a href="../wiki/Home.html">Docs</a><a href="../wiki/Getting-Started.html">Get started</a><a href="https://github.com/Diginaat/godot/releases">Download</a><a href="https://github.com/Diginaat/godot">GitHub</a></nav></header>
+<div class="warn"><b>Back up your project first.</b> Opening a project with this engine can break it, and it may not work in official Godot afterwards. <a href="../wiki/Getting-Started.html">Read more</a></div><div class="layout"><aside><a class="home" href="Home.html">Home</a>
+<p>Start</p>
+<a href="Getting-Started.html">Getting Started</a>
+<a href="What-Is-Different.html">What Is Different</a>
+<p>Rendering</p>
+<a href="Path-Tracing-and-DLSS.html">Path Tracing and DLSS</a>
+<a class="on" href="DDGI-Global-Illumination.html">DDGI Global Illumination</a>
+<a href="OSC-GI.html">OSC-GI <span class="tag">exp</span></a>
+<a href="Reflections.html">Reflections</a>
+<a href="Lighting-and-Materials.html">Lighting and Materials</a>
+<a href="Color-and-Tonemapping.html">Color and Tonemapping</a>
+<a href="Atmosphere-and-Sky.html">Atmosphere and Sky</a>
+<p>World and speed</p>
+<a href="Large-Worlds-and-GPU-Rendering.html">Large Worlds and GPU Rendering</a>
+<a href="Performance-Tuning.html">Performance Tuning</a>
+<a href="Level-Streaming.html">Level Streaming <span class="tag">exp</span></a>
+<a href="Weather-and-Wind.html">Weather and Wind</a>
+<p>Physics</p>
+<a href="PhysX-Physics.html">PhysX Physics</a>
+<p>Editor</p>
+<a href="Editor-Features.html">Editor Features</a>
+<p>Help</p>
+<a href="Troubleshooting-and-FAQ.html">Troubleshooting and FAQ</a>
+<a href="Release-History.html">Release History</a>
+<a href="Maintainers-Guide.html">Maintainers Guide</a></aside><main><h1>DDGI Global Illumination</h1>
+<p><strong>DDGI</strong> (dynamic diffuse global illumination) is ray traced <strong>bounce light</strong> for the normal Forward+ renderer.</p>
+<p>Without GI, the sky lights every surface the same, even inside a closed house. With DDGI, light comes in through the
+window, bounces off the sunlit floor, and a red wall tints the ceiling next to it.</p>
+<p>It is the fast, game-friendly cousin of the <a href="Path-Tracing-and-DLSS.html">path tracer</a>: you get ray traced indirect light at a
+fraction of the cost.</p>
+<h2>Before and after</h2>
+<p>Same frames, rendered with no GI, with DDGI, and with DDGI plus DLSS Quality (Forward+, Vulkan, 1280x720, RTX 3060). Each row
+shares one exposure.</p>
+<table>
+<thead>
+<tr>
+<th>No GI</th>
+<th>DDGI</th>
+<th>DDGI + screen-space effects + DLSS Quality</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><img src="../images/ddgi/outdoor_off.jpg" alt="Street, no GI" /></td>
+<td><img src="../images/ddgi/outdoor_ddgi.jpg" alt="Street, DDGI" /></td>
+<td><img src="../images/ddgi/outdoor_ddgi_fx_dlss.jpg" alt="Street, DDGI and DLSS" /></td>
+</tr>
+<tr>
+<td><img src="../images/ddgi/interior_off.jpg" alt="House lit by one window, no GI" /></td>
+<td><img src="../images/ddgi/interior_ddgi.jpg" alt="House lit by one window, DDGI" /></td>
+<td><img src="../images/ddgi/interior_ddgi_fx_dlss.jpg" alt="House, DDGI and DLSS" /></td>
+</tr>
+<tr>
+<td><img src="../images/ddgi/room_off.jpg" alt="Color bleeding room, no GI" /></td>
+<td><img src="../images/ddgi/room_ddgi.jpg" alt="Color bleeding room, DDGI" /></td>
+<td><img src="../images/ddgi/room_ddgi_fx_dlss.jpg" alt="Room, DDGI and DLSS" /></td>
+</tr>
+</tbody>
+</table>
+<p>Row 1 is a street in sun and sky. Row 2 is a closed house lit only through one window. Row 3 is the classic color bleeding test room:
+the red and green walls tint the floor and ceiling.</p>
+<p>An overgrown train station under an open roof: without GI the covered platforms are as bright as the sunlit tracks. With DDGI they
+fall into shade.</p>
+<table>
+<thead>
+<tr>
+<th>No GI</th>
+<th>DDGI</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><img src="../images/ddgi/station_off.jpg" alt="Station, no GI" /></td>
+<td><img src="../images/ddgi/station_ddgi.jpg" alt="Station, DDGI" /></td>
+</tr>
+</tbody>
+</table>
+<h2>How it works, in plain words</h2>
+<p>DDGI fills the scene with a grid of invisible <strong>probes</strong>. Each frame, a budget of probes shoots rays with hardware ray
+tracing and remembers the light that arrives from every direction, plus how far the nearest wall is (so light does not
+leak through walls). Surfaces then read the probes around them. Lights, emissive materials, sky and geometry can change
+at runtime, and the probes follow within a few frames.</p>
+<h2>When to use it</h2>
+<ul>
+<li>Interiors, caves and tunnels that look flat or wrongly bright.</li>
+<li>Scenes with moving lights, day and night, or weather.</li>
+<li>Any time you want indirect light without baking lightmaps.</li>
+</ul>
+<p><strong>Not needed</strong> for tiny scenes that are fully lit by the sun, or if your target hardware has no ray tracing (use a
+<strong>baked</strong> volume then, see below).</p>
+<h2>Quick start</h2>
+<ol>
+<li>Use <strong>Forward+</strong> and <strong>Vulkan</strong>.</li>
+<li>Add a <code>WorldEnvironment</code> with an <code>Environment</code>.</li>
+<li>Add a <strong><code>DDGIVolume</code></strong> node (Add Node &gt; DDGIVolume). Use one per scene.</li>
+<li>Resize it with the box gizmo so it covers your play area. Or turn on <code>infinite_world</code> to follow the camera.</li>
+<li>Pick a quality: Project Settings &gt; Rendering &gt; Global Illumination &gt; DDGI &gt; <strong>Quality</strong>
+(Low, Medium, High, Ultra, Custom).</li>
+</ol>
+<p>That is all. Reflections are set up automatically too, see <a href="Reflections.html">Reflections</a>.</p>
+<h2>The <code>DDGIVolume</code> node</h2>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Default</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>enabled</code></td>
+<td>on</td>
+<td>Turns DDGI on or off</td>
+</tr>
+<tr>
+<td><code>size</code></td>
+<td>24 x 12 x 24 m</td>
+<td>The box filled with probes</td>
+</tr>
+<tr>
+<td><code>probe_count</code></td>
+<td>25 x 13 x 25</td>
+<td>Probes per axis in each cascade (2 to 64). Linked to <code>size</code></td>
+</tr>
+<tr>
+<td><code>probe_spacing</code></td>
+<td>1 m</td>
+<td>Distance between probes in the finest grid</td>
+</tr>
+<tr>
+<td><code>cascades</code></td>
+<td>3</td>
+<td>Nested grids, each with twice the spacing of the one before</td>
+</tr>
+<tr>
+<td><code>infinite_world</code></td>
+<td>off</td>
+<td>The grids follow the camera, so any area works. Cannot be baked</td>
+</tr>
+<tr>
+<td><code>bounce_energy</code></td>
+<td>1.0</td>
+<td>How strongly light carries from bounce to bounce (0 to 2). Above 1 brightens dark rooms</td>
+</tr>
+<tr>
+<td><code>realtime_updates</code></td>
+<td>off</td>
+<td>Update every probe every frame. Smoother light changes, more GPU time</td>
+</tr>
+<tr>
+<td><code>bake_mode</code></td>
+<td>Dynamic</td>
+<td>Dynamic, Baked, or Baked + Dynamic (see below)</td>
+</tr>
+<tr>
+<td><code>energy</code>, <code>normal_bias</code>, <code>view_bias</code>, <code>hysteresis</code></td>
+<td></td>
+<td>Brightness, leak control, temporal smoothing</td>
+</tr>
+<tr>
+<td><code>probe_relocation</code>, <code>probe_classification</code></td>
+<td></td>
+<td>Move probes out of walls; skip probes inside geometry</td>
+</tr>
+<tr>
+<td><code>debug_mode</code></td>
+<td>Disabled</td>
+<td>Views for indirect light, probe data, update priority, cascades</td>
+</tr>
+</tbody>
+</table>
+<p>Rotation and scale are ignored (the grid always lines up with the world). A configuration warning tells you when the
+renderer, driver or GPU cannot run DDGI. A <code>WorldEnvironment</code> is still required.</p>
+<h2>Quality presets</h2>
+<table>
+<thead>
+<tr>
+<th>Preset</th>
+<th>Rays per probe</th>
+<th>Probes per frame</th>
+<th>Use for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Low</td>
+<td>128</td>
+<td>512</td>
+<td>Weak GPUs</td>
+</tr>
+<tr>
+<td>Medium</td>
+<td>128</td>
+<td>2048</td>
+<td>Default choice</td>
+</tr>
+<tr>
+<td>High</td>
+<td>192</td>
+<td>4096</td>
+<td>Good GPUs</td>
+</tr>
+<tr>
+<td>Ultra</td>
+<td>256</td>
+<td>8192</td>
+<td>Screenshots, strong GPUs</td>
+</tr>
+</tbody>
+</table>
+<p>You can change it at runtime with <code>ProjectSettings.set_setting()</code>. Set <code>gpu_time_budget_ms</code> to make DDGI lower its work
+automatically to stay inside a time budget.</p>
+<h2>Baking: finished light with no ray tracing</h2>
+<p>Select the volume and press <strong>Bake DDGI</strong> in the 3D toolbar, or call <code>DDGIVolume.bake()</code>. The bake runs on the GPU and
+usually takes a second or two. It produces a <code>DDGIProbeData</code> resource.</p>
+<table>
+<thead>
+<tr>
+<th>Bake mode</th>
+<th>At runtime</th>
+<th>Use it for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Dynamic</td>
+<td>Ignores the bake and traces live</td>
+<td>Changing lights</td>
+</tr>
+<tr>
+<td>Baked</td>
+<td>Samples only the baked probes. No rays, no noise, no cost</td>
+<td>Static scenes, D3D12, GPUs without ray tracing</td>
+</tr>
+<tr>
+<td>Baked + Dynamic</td>
+<td>Starts from the bake, then keeps updating</td>
+<td>No dark first seconds, plus live changes</td>
+</tr>
+</tbody>
+</table>
+<p>If you move or resize the volume, or change its spacing or cascades, the bake becomes invalid and you must bake again.
+Changing <code>bounce_energy</code> also needs a re-bake.</p>
+<h2>Good to know</h2>
+<ul>
+<li><strong>Moving objects</strong> are lit without smears or noise, for any shape.</li>
+<li><strong>Dark interiors</strong>: caves and tunnels get no sky light or sky reflections.</li>
+<li><strong>Smooth light changes</strong> (weather, day and night): <code>light_transition_time</code> (0.2 s) controls how fast surfaces fade to new
+light. <code>adaptive_budget</code> saves work once probes settle.</li>
+<li><strong>Emissive surfaces</strong> light pixels directly (<code>emissive_lights</code>), with a ray traced shadow.</li>
+<li><strong>Volumetric fog</strong> is lit by DDGI too.</li>
+<li>Works well together with SSAO, SSIL, SSR and DLSS.</li>
+<li><strong>Licensing:</strong> this is an independent implementation written from the published papers. No NVIDIA RTXGI SDK code is used,
+so the fork stays MIT.</li>
+</ul>
+<h2>Troubleshooting</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Try</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Nothing happens</td>
+<td>Check the <code>DDGIVolume</code> configuration warnings: renderer, driver, GPU</td>
+</tr>
+<tr>
+<td>Flicker or blotches</td>
+<td>Raise quality; set <code>realtime_updates</code>; use a baked volume for static scenes</td>
+</tr>
+<tr>
+<td>Light leaks through thin walls</td>
+<td>Lower <code>probe_spacing</code>; raise <code>normal_bias</code></td>
+</tr>
+<tr>
+<td>Too dark indoors</td>
+<td>Raise <code>bounce_energy</code>; check exposure (<a href="Color-and-Tonemapping.html">Color and Tonemapping</a>)</td>
+</tr>
+<tr>
+<td>Cost too high</td>
+<td>Lower quality; set <code>gpu_time_budget_ms</code>; use Baked</td>
+</tr>
+</tbody>
+</table>
+<p>More: <code>DDGI.md</code> in the repository has the full design notes, measurements and findings log.</p>
+</main></div><footer>Diginaat Engine is an independent community fork of Godot Engine. Not affiliated with or endorsed by the Godot Foundation or NVIDIA.
+"Godot" is a trademark of the Godot Foundation. "NVIDIA", "DLSS", "RTX" and "PhysX" are trademarks of NVIDIA Corporation, used only to describe compatibility.
+Code is MIT licensed; see <a href="https://github.com/Diginaat/godot/blob/godot-diginaat-main/THIRD_PARTY_LICENSES.md">third-party licenses</a>.</footer>
+<script>const ROOT="../";
+const idx=[];fetch(ROOT+'search.json').then(r=>r.json()).then(d=>{idx.push(...d)});
+const q=document.getElementById('q'),res=document.getElementById('res');
+q.addEventListener('input',()=>{const s=q.value.trim().toLowerCase();if(s.length<2){res.style.display='none';return}
+const hits=idx.map(p=>({p,i:p.text.toLowerCase().indexOf(s),t:p.title.toLowerCase().includes(s)})).filter(x=>x.i>=0||x.t)
+.sort((a,b)=>b.t-a.t).slice(0,8);
+res.innerHTML=hits.map(h=>`<a href="${ROOT}wiki/${h.p.url}"><b>${h.p.title}</b><small>${h.i>=0?'…'+h.p.text.slice(Math.max(0,h.i-40),h.i+90).replace(/</g,'&lt;')+'…':''}</small></a>`).join('')||'<a>No results</a>';
+res.style.display='block'});
+document.addEventListener('click',e=>{if(!res.contains(e.target)&&e.target!==q)res.style.display='none'});
+</script></body></html>

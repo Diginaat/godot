@@ -1,0 +1,121 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Release History · Diginaat Engine</title><meta name="description" content="Diginaat Engine: a community fork of Godot Engine with ray traced lighting, DLSS, PhysX 5, GPU-driven rendering and weather.">
+<link rel="icon" type="image/png" href="../images/logo/favicon.png"><link rel="stylesheet" href="../style.css"></head><body>
+<header class="top"><a class="brand" href="../index.html"><img src="../images/logo/diginaat-engine-logo-white-transparent.png" alt="Diginaat Engine"></a>
+<input id="q" placeholder="Search the docs…" autocomplete="off"><div id="res"></div>
+<nav><a href="../wiki/Home.html">Docs</a><a href="../wiki/Getting-Started.html">Get started</a><a href="https://github.com/Diginaat/godot/releases">Download</a><a href="https://github.com/Diginaat/godot">GitHub</a></nav></header>
+<div class="warn"><b>Back up your project first.</b> Opening a project with this engine can break it, and it may not work in official Godot afterwards. <a href="../wiki/Getting-Started.html">Read more</a></div><div class="layout"><aside><a class="home" href="Home.html">Home</a>
+<p>Start</p>
+<a href="Getting-Started.html">Getting Started</a>
+<a href="What-Is-Different.html">What Is Different</a>
+<p>Rendering</p>
+<a href="Path-Tracing-and-DLSS.html">Path Tracing and DLSS</a>
+<a href="DDGI-Global-Illumination.html">DDGI Global Illumination</a>
+<a href="OSC-GI.html">OSC-GI <span class="tag">exp</span></a>
+<a href="Reflections.html">Reflections</a>
+<a href="Lighting-and-Materials.html">Lighting and Materials</a>
+<a href="Color-and-Tonemapping.html">Color and Tonemapping</a>
+<a href="Atmosphere-and-Sky.html">Atmosphere and Sky</a>
+<p>World and speed</p>
+<a href="Large-Worlds-and-GPU-Rendering.html">Large Worlds and GPU Rendering</a>
+<a href="Performance-Tuning.html">Performance Tuning</a>
+<a href="Level-Streaming.html">Level Streaming <span class="tag">exp</span></a>
+<a href="Weather-and-Wind.html">Weather and Wind</a>
+<p>Physics</p>
+<a href="PhysX-Physics.html">PhysX Physics</a>
+<p>Editor</p>
+<a href="Editor-Features.html">Editor Features</a>
+<p>Help</p>
+<a href="Troubleshooting-and-FAQ.html">Troubleshooting and FAQ</a>
+<a class="on" href="Release-History.html">Release History</a>
+<a href="Maintainers-Guide.html">Maintainers Guide</a></aside><main><h1>Release History</h1>
+<p>The fork has its own version number, separate from Godot's. A release name looks like
+<code>godot4.8-beta-diginaat-physx-v0.10.3</code>: the Godot base, then this fork's own version. Releases before 0.9.0 were tagged
+<code>...-nvidia-rt-dlss-physx-v...</code>.</p>
+<blockquote>
+<p><strong>Back up your project first.</strong> Projects opened with any of these versions can break and may not work in official Godot afterwards.</p>
+</blockquote>
+<p>Downloads: <a href="https://github.com/Diginaat/godot/releases">Releases page</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Version</th>
+<th>Highlights</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>0.10.3</strong></td>
+<td>The project manager no longer forces a backup. It warns, with <strong>Open Anyway</strong> and <strong>Cancel</strong></td>
+</tr>
+<tr>
+<td><strong>0.10.2</strong></td>
+<td>Fewer shader and pipeline permutations: 3,556 to 472 variants, faster first load, 353 to 84 MB memory. SDFGI fix for GPU instances</td>
+</tr>
+<tr>
+<td><strong>0.10.1</strong></td>
+<td>GPU-driven instances on by default. Faster scene tree (instancing 10.7x). Faster core containers. PhysX hair, background fracture, XR lens effects. New export templates required</td>
+</tr>
+<tr>
+<td><strong>0.9.1</strong></td>
+<td>The engine calls itself &quot;Godot Diginaat&quot; (renamed to Diginaat Engine in the docs). Native weather and wind. Faster shadows (cached far cascades, coarser shadow LODs). Fewer GPU timestamps in <code>VoxelField3D</code> and <code>GrassField3D</code></td>
+</tr>
+<tr>
+<td><strong>0.9.0</strong></td>
+<td>New release names. Modern Compact theme. Split workspace and Live Runtime view. Large-world geometry (GPU culling, cluster LOD, far-field voxels, HZB).</td>
+</tr>
+<tr>
+<td>0.8.1</td>
+<td><code>PlanarReflector3D</code> with a mirror pass, automatic reflections from <code>DDGIVolume</code>, budgeted probes</td>
+</tr>
+<tr>
+<td>0.8.0</td>
+<td>Godot 4.8-beta base. DDGI near-field rays removed. DDGI rays through glass fixed</td>
+</tr>
+<tr>
+<td>0.7.x</td>
+<td>DDGI: moving objects of any shape, no flicker in dark places, tunnel test view</td>
+</tr>
+<tr>
+<td>0.6.0</td>
+<td>DDGI: dark caves and tunnels, DDGI-lit volumetric fog, guided probe rays</td>
+</tr>
+<tr>
+<td>0.5.x</td>
+<td>DDGI baking, realtime updates, smooth light changes. Export templates. Startup crash fixes</td>
+</tr>
+<tr>
+<td>0.4.0</td>
+<td>DDGI Forward+ global illumination and the <code>DDGIVolume</code> node</td>
+</tr>
+<tr>
+<td>0.3.0</td>
+<td>Blast and Flow in releases. Path tracer: volumetric fog, glass</td>
+</tr>
+<tr>
+<td>0.2.0</td>
+<td>In-editor DLSS installer</td>
+</tr>
+<tr>
+<td>0.1.0</td>
+<td>First release</td>
+</tr>
+</tbody>
+</table>
+<p>Since 0.10.3, main also includes: photometric lighting and color science (sized lights, energy-correct shading, ACES Reference and
+Piecewise tonemappers, histogram exposure, physical atmosphere, contact shadows from all lights), threaded Forward+ render lists,
+level streaming, OSC-GI (experimental), and a PhysX module update (sky with clouds, point emitters, sleep fixes).</p>
+<p>The full table with tags and notes lives in <code>CUSTOM_BUILD.md</code> in the repository.</p>
+</main></div><footer>Diginaat Engine is an independent community fork of Godot Engine. Not affiliated with or endorsed by the Godot Foundation or NVIDIA.
+"Godot" is a trademark of the Godot Foundation. "NVIDIA", "DLSS", "RTX" and "PhysX" are trademarks of NVIDIA Corporation, used only to describe compatibility.
+Code is MIT licensed; see <a href="https://github.com/Diginaat/godot/blob/godot-diginaat-main/THIRD_PARTY_LICENSES.md">third-party licenses</a>.</footer>
+<script>const ROOT="../";
+const idx=[];fetch(ROOT+'search.json').then(r=>r.json()).then(d=>{idx.push(...d)});
+const q=document.getElementById('q'),res=document.getElementById('res');
+q.addEventListener('input',()=>{const s=q.value.trim().toLowerCase();if(s.length<2){res.style.display='none';return}
+const hits=idx.map(p=>({p,i:p.text.toLowerCase().indexOf(s),t:p.title.toLowerCase().includes(s)})).filter(x=>x.i>=0||x.t)
+.sort((a,b)=>b.t-a.t).slice(0,8);
+res.innerHTML=hits.map(h=>`<a href="${ROOT}wiki/${h.p.url}"><b>${h.p.title}</b><small>${h.i>=0?'…'+h.p.text.slice(Math.max(0,h.i-40),h.i+90).replace(/</g,'&lt;')+'…':''}</small></a>`).join('')||'<a>No results</a>';
+res.style.display='block'});
+document.addEventListener('click',e=>{if(!res.contains(e.target)&&e.target!==q)res.style.display='none'});
+</script></body></html>

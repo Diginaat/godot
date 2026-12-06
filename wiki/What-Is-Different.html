@@ -1,0 +1,259 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What Is Different in Diginaat Engine · Diginaat Engine</title><meta name="description" content="Diginaat Engine: a community fork of Godot Engine with ray traced lighting, DLSS, PhysX 5, GPU-driven rendering and weather.">
+<link rel="icon" type="image/png" href="../images/logo/favicon.png"><link rel="stylesheet" href="../style.css"></head><body>
+<header class="top"><a class="brand" href="../index.html"><img src="../images/logo/diginaat-engine-logo-white-transparent.png" alt="Diginaat Engine"></a>
+<input id="q" placeholder="Search the docs…" autocomplete="off"><div id="res"></div>
+<nav><a href="../wiki/Home.html">Docs</a><a href="../wiki/Getting-Started.html">Get started</a><a href="https://github.com/Diginaat/godot/releases">Download</a><a href="https://github.com/Diginaat/godot">GitHub</a></nav></header>
+<div class="warn"><b>Back up your project first.</b> Opening a project with this engine can break it, and it may not work in official Godot afterwards. <a href="../wiki/Getting-Started.html">Read more</a></div><div class="layout"><aside><a class="home" href="Home.html">Home</a>
+<p>Start</p>
+<a href="Getting-Started.html">Getting Started</a>
+<a class="on" href="What-Is-Different.html">What Is Different</a>
+<p>Rendering</p>
+<a href="Path-Tracing-and-DLSS.html">Path Tracing and DLSS</a>
+<a href="DDGI-Global-Illumination.html">DDGI Global Illumination</a>
+<a href="OSC-GI.html">OSC-GI <span class="tag">exp</span></a>
+<a href="Reflections.html">Reflections</a>
+<a href="Lighting-and-Materials.html">Lighting and Materials</a>
+<a href="Color-and-Tonemapping.html">Color and Tonemapping</a>
+<a href="Atmosphere-and-Sky.html">Atmosphere and Sky</a>
+<p>World and speed</p>
+<a href="Large-Worlds-and-GPU-Rendering.html">Large Worlds and GPU Rendering</a>
+<a href="Performance-Tuning.html">Performance Tuning</a>
+<a href="Level-Streaming.html">Level Streaming <span class="tag">exp</span></a>
+<a href="Weather-and-Wind.html">Weather and Wind</a>
+<p>Physics</p>
+<a href="PhysX-Physics.html">PhysX Physics</a>
+<p>Editor</p>
+<a href="Editor-Features.html">Editor Features</a>
+<p>Help</p>
+<a href="Troubleshooting-and-FAQ.html">Troubleshooting and FAQ</a>
+<a href="Release-History.html">Release History</a>
+<a href="Maintainers-Guide.html">Maintainers Guide</a></aside><main><h1>What Is Different in Diginaat Engine</h1>
+<p>A one-page cheat sheet of everything this fork adds to stock Godot, with <strong>when to reach for it</strong>.
+Each row links to a full page.</p>
+<blockquote>
+<p><strong>Experimental</strong> means the feature works but is still being developed. Settings and results may change, and it may have
+rough edges. Try it, but do not build a shipping game on it yet.</p>
+</blockquote>
+<blockquote>
+<p><strong>Back up your project first.</strong> Opening a project with this fork can break it. Your project may no longer open or work in official
+Godot afterwards. Make a copy of the whole project folder before you open it for the first time.</p>
+</blockquote>
+<h2>Rendering and looks</h2>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>What it does</th>
+<th>Use it when</th>
+<th>Page</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Path tracer</td>
+<td>Real-time ray traced image, light computed per pixel</td>
+<td>You want reference-quality shots, glass, accurate bounces</td>
+<td><a href="Path-Tracing-and-DLSS.html">Path Tracing and DLSS</a></td>
+</tr>
+<tr>
+<td>DLSS and Ray Reconstruction</td>
+<td>Upscaling and denoising by NVIDIA</td>
+<td>You want more FPS or a cleaner path traced image</td>
+<td><a href="Path-Tracing-and-DLSS.html">Path Tracing and DLSS</a></td>
+</tr>
+<tr>
+<td><code>DDGIVolume</code></td>
+<td>Ray traced bounce light for the normal renderer</td>
+<td>Rooms, caves and interiors look flat or unlit</td>
+<td><a href="DDGI-Global-Illumination.html">DDGI Global Illumination</a></td>
+</tr>
+<tr>
+<td>OSC-GI (<strong>experimental</strong>)</td>
+<td>Another ray traced GI, stored on surfaces</td>
+<td>You want to test a probe-free GI</td>
+<td><a href="OSC-GI.html">OSC-GI</a></td>
+</tr>
+<tr>
+<td><code>PlanarReflector3D</code></td>
+<td>Exact mirror and floor reflections</td>
+<td>Mirrors, polished floors, water</td>
+<td><a href="Reflections.html">Reflections</a></td>
+</tr>
+<tr>
+<td>Sized lights and energy-correct shading</td>
+<td>Lights with a size shape the highlight; plastic no longer glows at grazing angles</td>
+<td>Always on. Set <code>light_size</code> for soft, realistic highlights</td>
+<td><a href="Lighting-and-Materials.html">Lighting and Materials</a></td>
+</tr>
+<tr>
+<td>Contact shadows for all lights</td>
+<td>Small shadows where objects touch the ground</td>
+<td>Small props look like they float</td>
+<td><a href="Lighting-and-Materials.html">Lighting and Materials</a></td>
+</tr>
+<tr>
+<td>ACES Reference and Piecewise tonemappers</td>
+<td>Film-like color curves</td>
+<td>You want a filmic look with control over toe and shoulder</td>
+<td><a href="Color-and-Tonemapping.html">Color and Tonemapping</a></td>
+</tr>
+<tr>
+<td>Histogram auto exposure</td>
+<td>Exposure that ignores small bright spots</td>
+<td>Auto exposure jumps around when a lamp or the sun enters view</td>
+<td><a href="Color-and-Tonemapping.html">Color and Tonemapping</a></td>
+</tr>
+<tr>
+<td>Physical atmosphere</td>
+<td>Planet-scale sky, sunsets, aerial haze</td>
+<td>Outdoor scenes with a real sun path</td>
+<td><a href="Atmosphere-and-Sky.html">Atmosphere and Sky</a></td>
+</tr>
+</tbody>
+</table>
+<h2>World size and speed</h2>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>What it does</th>
+<th>Use it when</th>
+<th>Page</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GPU-driven instances (on by default)</td>
+<td>Draws are culled and built on the GPU</td>
+<td>Many meshes, many materials</td>
+<td><a href="Large-Worlds-and-GPU-Rendering.html">Large Worlds and GPU Rendering</a></td>
+</tr>
+<tr>
+<td>MultiMesh GPU culling (on by default)</td>
+<td>Culls and thins MultiMesh instances on the GPU</td>
+<td>Foliage, rocks, debris</td>
+<td><a href="Large-Worlds-and-GPU-Rendering.html">Large Worlds and GPU Rendering</a></td>
+</tr>
+<tr>
+<td>Cluster LOD (<strong>experimental</strong>, off by default)</td>
+<td>Per-cluster detail chosen on the GPU</td>
+<td>Very dense meshes, if you are willing to test</td>
+<td><a href="Large-Worlds-and-GPU-Rendering.html">Large Worlds and GPU Rendering</a></td>
+</tr>
+<tr>
+<td><code>VoxelField3D</code> (<strong>experimental</strong>), <code>GrassField3D</code></td>
+<td>Far-field voxel levels and GPU grass</td>
+<td>Open worlds</td>
+<td><a href="Large-Worlds-and-GPU-Rendering.html">Large Worlds and GPU Rendering</a></td>
+</tr>
+<tr>
+<td>Faster scene tree</td>
+<td>Node, group and transform work reworked, same API</td>
+<td>10k to 100k+ nodes</td>
+<td><a href="Performance-Tuning.html">Performance Tuning</a></td>
+</tr>
+<tr>
+<td>Fewer shader variants</td>
+<td>Compile only the shader variants a material needs</td>
+<td>Long first-load stalls, high memory</td>
+<td><a href="Performance-Tuning.html">Performance Tuning</a></td>
+</tr>
+<tr>
+<td>Cached far shadow cascades</td>
+<td>Far sun shadows update every few frames</td>
+<td>Large outdoor scenes</td>
+<td><a href="Performance-Tuning.html">Performance Tuning</a></td>
+</tr>
+<tr>
+<td><code>LevelStreamer3D</code> (<strong>experimental</strong>)</td>
+<td>Loads and unloads parts of a level around the player</td>
+<td>Levels too big to hold in memory</td>
+<td><a href="Level-Streaming.html">Level Streaming</a></td>
+</tr>
+</tbody>
+</table>
+<h2>Gameplay systems</h2>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>What it does</th>
+<th>Use it when</th>
+<th>Page</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PhysX 5 (<code>PXTGI3D</code> is <strong>experimental</strong>)</td>
+<td>GPU physics, fluid, cloth, destruction, vehicles, water</td>
+<td>Heavy or special physics</td>
+<td><a href="PhysX-Physics.html">PhysX Physics</a></td>
+</tr>
+<tr>
+<td><code>Weather</code>, <code>WindServer</code>, <code>WindZone3D</code></td>
+<td>One world wind, plus weather that drives sky, rain, fog, sound</td>
+<td>Living outdoor scenes</td>
+<td><a href="Weather-and-Wind.html">Weather and Wind</a></td>
+</tr>
+</tbody>
+</table>
+<h2>Editor</h2>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>What it does</th>
+<th>Page</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Modern Compact theme</td>
+<td>New default look and font</td>
+<td><a href="Editor-Features.html">Editor Features</a></td>
+</tr>
+<tr>
+<td>Split workspace</td>
+<td>Two main panels side by side or stacked</td>
+<td><a href="Editor-Features.html">Editor Features</a></td>
+</tr>
+<tr>
+<td>Live Runtime view</td>
+<td>The editor viewport follows the running game</td>
+<td><a href="Editor-Features.html">Editor Features</a></td>
+</tr>
+<tr>
+<td>Get NVIDIA DLSS...</td>
+<td>One-click DLSS installer</td>
+<td><a href="Getting-Started.html">Getting Started</a></td>
+</tr>
+<tr>
+<td>Project open warning</td>
+<td>Warns that a project may stop working in stock Godot</td>
+<td><a href="Troubleshooting-and-FAQ.html">Troubleshooting and FAQ</a></td>
+</tr>
+</tbody>
+</table>
+<h2>Changes you will notice without doing anything</h2>
+<ul>
+<li>New projects use <strong>Vulkan</strong>.</li>
+<li>The engine calls itself <strong>Godot Diginaat</strong>.</li>
+<li>Shader caches from older builds are rejected and rebuilt (container version 6). This is normal.</li>
+<li>Auto exposure now meters with a <strong>histogram</strong> by default. Set metering to <em>Average</em> for the old look.</li>
+<li>GPU-driven instances and MultiMesh GPU culling are <strong>on by default</strong> (since 0.10.1).</li>
+<li>New export templates are needed after upgrading across 0.10.1.</li>
+</ul>
+</main></div><footer>Diginaat Engine is an independent community fork of Godot Engine. Not affiliated with or endorsed by the Godot Foundation or NVIDIA.
+"Godot" is a trademark of the Godot Foundation. "NVIDIA", "DLSS", "RTX" and "PhysX" are trademarks of NVIDIA Corporation, used only to describe compatibility.
+Code is MIT licensed; see <a href="https://github.com/Diginaat/godot/blob/godot-diginaat-main/THIRD_PARTY_LICENSES.md">third-party licenses</a>.</footer>
+<script>const ROOT="../";
+const idx=[];fetch(ROOT+'search.json').then(r=>r.json()).then(d=>{idx.push(...d)});
+const q=document.getElementById('q'),res=document.getElementById('res');
+q.addEventListener('input',()=>{const s=q.value.trim().toLowerCase();if(s.length<2){res.style.display='none';return}
+const hits=idx.map(p=>({p,i:p.text.toLowerCase().indexOf(s),t:p.title.toLowerCase().includes(s)})).filter(x=>x.i>=0||x.t)
+.sort((a,b)=>b.t-a.t).slice(0,8);
+res.innerHTML=hits.map(h=>`<a href="${ROOT}wiki/${h.p.url}"><b>${h.p.title}</b><small>${h.i>=0?'…'+h.p.text.slice(Math.max(0,h.i-40),h.i+90).replace(/</g,'&lt;')+'…':''}</small></a>`).join('')||'<a>No results</a>';
+res.style.display='block'});
+document.addEventListener('click',e=>{if(!res.contains(e.target)&&e.target!==q)res.style.display='none'});
+</script></body></html>

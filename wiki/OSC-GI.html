@@ -1,0 +1,124 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OSC-GI (experimental) · Diginaat Engine</title><meta name="description" content="Diginaat Engine: a community fork of Godot Engine with ray traced lighting, DLSS, PhysX 5, GPU-driven rendering and weather.">
+<link rel="icon" type="image/png" href="../images/logo/favicon.png"><link rel="stylesheet" href="../style.css"></head><body>
+<header class="top"><a class="brand" href="../index.html"><img src="../images/logo/diginaat-engine-logo-white-transparent.png" alt="Diginaat Engine"></a>
+<input id="q" placeholder="Search the docs…" autocomplete="off"><div id="res"></div>
+<nav><a href="../wiki/Home.html">Docs</a><a href="../wiki/Getting-Started.html">Get started</a><a href="https://github.com/Diginaat/godot/releases">Download</a><a href="https://github.com/Diginaat/godot">GitHub</a></nav></header>
+<div class="warn"><b>Back up your project first.</b> Opening a project with this engine can break it, and it may not work in official Godot afterwards. <a href="../wiki/Getting-Started.html">Read more</a></div><div class="layout"><aside><a class="home" href="Home.html">Home</a>
+<p>Start</p>
+<a href="Getting-Started.html">Getting Started</a>
+<a href="What-Is-Different.html">What Is Different</a>
+<p>Rendering</p>
+<a href="Path-Tracing-and-DLSS.html">Path Tracing and DLSS</a>
+<a href="DDGI-Global-Illumination.html">DDGI Global Illumination</a>
+<a class="on" href="OSC-GI.html">OSC-GI <span class="tag">exp</span></a>
+<a href="Reflections.html">Reflections</a>
+<a href="Lighting-and-Materials.html">Lighting and Materials</a>
+<a href="Color-and-Tonemapping.html">Color and Tonemapping</a>
+<a href="Atmosphere-and-Sky.html">Atmosphere and Sky</a>
+<p>World and speed</p>
+<a href="Large-Worlds-and-GPU-Rendering.html">Large Worlds and GPU Rendering</a>
+<a href="Performance-Tuning.html">Performance Tuning</a>
+<a href="Level-Streaming.html">Level Streaming <span class="tag">exp</span></a>
+<a href="Weather-and-Wind.html">Weather and Wind</a>
+<p>Physics</p>
+<a href="PhysX-Physics.html">PhysX Physics</a>
+<p>Editor</p>
+<a href="Editor-Features.html">Editor Features</a>
+<p>Help</p>
+<a href="Troubleshooting-and-FAQ.html">Troubleshooting and FAQ</a>
+<a href="Release-History.html">Release History</a>
+<a href="Maintainers-Guide.html">Maintainers Guide</a></aside><main><h1>OSC-GI (experimental)</h1>
+<blockquote>
+<p><strong>Experimental.</strong> OSC-GI is still in development. It renders and is measured against the path tracer, but its
+settings, quality and performance may change, and it has known limits. Do not rely on it for a shipping game yet.
+For production use, pick <a href="DDGI-Global-Illumination.html">DDGI Global Illumination</a>.</p>
+</blockquote>
+<p><strong>OSC-GI</strong> is &quot;on-surface radiance cache&quot; global illumination, based on the 2024 paper
+<em>Radiance Caching with On-Surface Caches for Real-Time Global Illumination</em> (Tatzgern et al.).</p>
+<h2>The idea</h2>
+<p>DDGI stores light in a grid of probes in the air. OSC-GI stores light <strong>on the surfaces of meshes</strong> instead. Two caches
+work together:</p>
+<ul>
+<li><strong>Primary entries</strong> store the light arriving at visible surfaces.</li>
+<li><strong>Secondary entries</strong> store the light leaving surfaces that rays hit, so rays can bounce again cheaply.</li>
+</ul>
+<p>The goal is multi-bounce diffuse light and glossy reflections <strong>without the light leaks of probe grids</strong> and without
+screen-space tricks.</p>
+<h2>What works today</h2>
+<ul>
+<li>Multi-bounce diffuse GI.</li>
+<li>Sharp, glossy and rough reflections.</li>
+<li>Emissive surfaces as lights.</li>
+<li>Moving objects.</li>
+<li>A world-space fallback for places without surface data.</li>
+<li>Textured and alpha-tested ray hits.</li>
+<li>Adaptive quality with a GPU time budget.</li>
+</ul>
+<p>Measured against the path tracer (128 samples per pixel): about 31 to 41 dB in the test views, at 0.9 to 1.5 ms at 1080p on
+an RTX 5070.</p>
+<h2>How to turn it on</h2>
+<p>Needs Forward+ on <strong>Vulkan</strong> with ray queries and buffer device addresses. Elsewhere it stays off and a
+<code>WorldEnvironment</code> warning explains why.</p>
+<ol>
+<li>Project Settings &gt; Rendering &gt; Global Illumination &gt; <strong>OSC GI</strong> &gt; <strong>Enabled</strong>.</li>
+<li>In your <code>Environment</code>, turn on <strong>OSC GI &gt; Enabled</strong> (<code>osc_gi_enabled</code>).</li>
+</ol>
+<p>Both are <strong>off by default</strong>.</p>
+<p>Main settings live under <code>rendering/global_illumination/osc_gi/</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>quality</code></td>
+<td>Preset (with <code>custom_*</code> values for Custom)</td>
+</tr>
+<tr>
+<td><code>diffuse</code>, <code>glossy_reflections</code>, <code>sharp_reflections</code></td>
+<td>Choose which parts run</td>
+</tr>
+<tr>
+<td><code>emissive_lighting</code></td>
+<td>Emissive surfaces act as lights</td>
+</tr>
+<tr>
+<td><code>world_space_fallback</code></td>
+<td>Use a world grid where surfaces have no cache</td>
+</tr>
+<tr>
+<td><code>adaptive_quality</code>, <code>gpu_time_budget_ms</code></td>
+<td>Keep GPU time under a limit</td>
+</tr>
+<tr>
+<td><code>debug_view</code></td>
+<td>Inspect islands, entries and triangles</td>
+</tr>
+</tbody>
+</table>
+<h2>Known limits (short list)</h2>
+<ul>
+<li>Specular bounces inside the cache are not done yet.</li>
+<li>MultiMesh instances have no surface islands yet (stress scenes score lower).</li>
+<li>Island data is not saved between sessions.</li>
+<li>No software tracing; it needs hardware ray queries.</li>
+</ul>
+<p>The module's own docs (<code>modules/osc_gi/docs/</code>) hold the full design, decisions, benchmarks and limits.
+You can switch the whole module off at build time with <code>module_osc_gi_enabled=no</code>.</p>
+</main></div><footer>Diginaat Engine is an independent community fork of Godot Engine. Not affiliated with or endorsed by the Godot Foundation or NVIDIA.
+"Godot" is a trademark of the Godot Foundation. "NVIDIA", "DLSS", "RTX" and "PhysX" are trademarks of NVIDIA Corporation, used only to describe compatibility.
+Code is MIT licensed; see <a href="https://github.com/Diginaat/godot/blob/godot-diginaat-main/THIRD_PARTY_LICENSES.md">third-party licenses</a>.</footer>
+<script>const ROOT="../";
+const idx=[];fetch(ROOT+'search.json').then(r=>r.json()).then(d=>{idx.push(...d)});
+const q=document.getElementById('q'),res=document.getElementById('res');
+q.addEventListener('input',()=>{const s=q.value.trim().toLowerCase();if(s.length<2){res.style.display='none';return}
+const hits=idx.map(p=>({p,i:p.text.toLowerCase().indexOf(s),t:p.title.toLowerCase().includes(s)})).filter(x=>x.i>=0||x.t)
+.sort((a,b)=>b.t-a.t).slice(0,8);
+res.innerHTML=hits.map(h=>`<a href="${ROOT}wiki/${h.p.url}"><b>${h.p.title}</b><small>${h.i>=0?'…'+h.p.text.slice(Math.max(0,h.i-40),h.i+90).replace(/</g,'&lt;')+'…':''}</small></a>`).join('')||'<a>No results</a>';
+res.style.display='block'});
+document.addEventListener('click',e=>{if(!res.contains(e.target)&&e.target!==q)res.style.display='none'});
+</script></body></html>
