@@ -46,6 +46,7 @@
 #ifdef GODOT_PHYSX_FLOW
 #include "flow/physx_flow_3d.h"
 #include "flow/physx_flow_emitter_3d.h"
+#include "flow/physx_flow_point_emitter_3d.h"
 #include "flow/physx_flow_render_effect.h"
 #endif
 #include "nodes/physx_chunk_emitter_3d.h"
@@ -65,6 +66,7 @@
 #include "nodes/physx_shader_optimizer.h"
 #include "nodes/pxtgi_3d.h"
 #include "nodes/pxtgi_emission_meter.h"
+#include "sky/physx_sky_atmosphere_3d.h"
 #include "vehicle/godot_physx_motorcycle_probe.h"
 #include "vehicle/godot_physx_tank_probe.h"
 #include "vehicle/godot_physx_vehicle_probe.h"
@@ -142,6 +144,7 @@ void initialize_godot_physx_module(ModuleInitializationLevel p_level) {
 		GDREGISTER_CLASS(PhysXGroom3D);
 		GDREGISTER_INTERNAL_CLASS(PhysXGroomRenderEffect);
 		GDREGISTER_CLASS(PhysXLightShafts3D);
+		GDREGISTER_CLASS(PhysXSkyAtmosphere3D);
 		GDREGISTER_INTERNAL_CLASS(PhysXLightShaftsEffect);
 		GDREGISTER_CLASS(PXTGI3D);
 		GDREGISTER_CLASS(PXTGIEmissionMeter);
@@ -181,6 +184,7 @@ void initialize_godot_physx_module(ModuleInitializationLevel p_level) {
 #ifdef GODOT_PHYSX_FLOW
 		GDREGISTER_CLASS(PhysXFlow3D);
 		GDREGISTER_CLASS(PhysXFlowEmitter3D);
+		GDREGISTER_CLASS(PhysXFlowPointEmitter3D);
 		GDREGISTER_CLASS(PhysXFlowRenderEffect);
 #endif
 	}

@@ -53,6 +53,9 @@ public:
 		RID dirt_texture; // a RenderingServer texture
 		Color color; // tint * intensity
 		float threshold = 0.0f;
+		// Of several instances, the one with the highest priority is drawn: the brightest light's, when a
+		// sun and a moon each carry a set and both are up (twilight).
+		float priority = 0.0f;
 	};
 
 private:
@@ -65,12 +68,12 @@ private:
 		PASS_DOWN,
 		PASS_UP,
 		PASS_COMPOSITE,
-		PASS_MAX,
+		PASS_COUNT,
 	};
 	// The bloom pyramid: LEVELS levels from a quarter of the frame down, halving each time.
 	static constexpr int LEVELS = 4;
-	RID shaders[PASS_MAX];
-	RID pipelines[PASS_MAX]; // the compute passes'
+	RID shaders[PASS_COUNT];
+	RID pipelines[PASS_COUNT]; // the compute passes'
 	HashMap<int64_t, RID> composite_pipelines; // per framebuffer format
 	RID linear_sampler;
 	bool failed = false;

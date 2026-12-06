@@ -68,6 +68,8 @@ Update this table after every sync.
 | 2026-11-07 | `b47a795aa5` | `135dff3887` (kept; NVIDIA force-pushed `49a825dc52`, not taken) | `92da57bda8` (cloth wind, ragdoll drives, vehicle engine drives, water and PXTGI fixes) | `09fbb8dbfa` (on `dev`) |
 | 2026-11-16 | `b47a795aa5` (no change) | `135dff3887` (kept; NVIDIA still `49a825dc52`, not taken) | `847b2ca459` (groom hair simulation, optional Alembic import with `alembic_sdk`, Blast fracture in the background, XR lens effects, PXTGI fixes, editor icons) | `ed6cd4a3e2` (on `dev`) |
 | 2026-11-24 | `94fc09c62d` | `135dff3887` (kept; NVIDIA `49a825dc52` half merged on `dev-nvidia`, not taken) | `aaafe7ed42` | `50e5f5c491` (on `dev`) |
+| 2026-12-05 | `5ba7e0ac41` | `135dff3887` (kept; NVIDIA still `49a825dc52`, not taken) | `aaafe7ed42` (no change) | `993242a8e1` (on `dev`) |
+| 2026-12-06 | `5ba7e0ac41` (no change) | `135dff3887` (kept; NVIDIA still `49a825dc52`, not taken) | `038f5948c6` (PhysXSkyAtmosphere3D sky with clouds, PXTGI full-float histories, Flow point emitters, Android arm64, area and sleep fixes); adapted to this fork: `PS3DE::BODY_MODE_KINEMATIC`, `Color::operator[]` instead of `components`, `node_3d_editor_viewport.h` include | on `dev`, see log |
 
 ### History layout
 

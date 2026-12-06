@@ -249,8 +249,51 @@ export warns and says what the game loses:
 | `nvflow.dll`, `nvflowext.dll` (`libnvflow*.so`) | the Flow nodes stay inert |
 
 On Linux the binary looks for the `.so` files next to itself (`SCsub` sets an
-`$ORIGIN` rpath). Other platforms (Android, macOS, web) aren't supported by
-the module yet.
+`$ORIGIN` rpath). macOS and web aren't supported by the module yet.
+
+### Android (arm64, CPU only)
+
+Android games use the CPU PhysX SDK, Blast and Flow, built for Android with
+the NDK Godot's Android build uses: install the Android SDK, the NDK version
+`platform/android/detect.py` names and CMake + Ninja (the Android SDK
+manager's `cmake` package has both), set `ANDROID_HOME`, then:
+
+```
+python modules/godot_physx/misc/build_physx.py --platform android --blast --flow --src <a separate PhysX checkout>
+(cd platform/android/java && ./gradlew clean)   # before scons: it empties the folder scons fills
+scons platform=android target=template_debug   arch=arm64 <the printed physx_sdk= blast_sdk= flow_sdk=>
+scons platform=android target=template_release arch=arm64 <the printed physx_sdk= blast_sdk= flow_sdk=>
+cd platform/android/java && ./gradlew generateGodotTemplates
+```
+
+Blast's and Flow's own builds have no Android target, so `--blast` and
+`--flow` build them with `misc/blast_android` and `misc/flow_android` instead:
+Blast as static libraries linked into the game, Flow's `libnvflow.so` and
+`libnvflowext.so` packed into the templates by `SCsub`. Flow's shaders come
+from its own build for the machine you build on, which `--flow` runs first
+(the module only uses their SPIR-V, which is the same everywhere). The last
+step packs the templates into `bin/android_debug.apk`, `bin/android_release.apk`
+and `bin/android_source.zip`. Point the Android export preset's **Custom
+Template → Debug / Release** at the two `.apk` files (or install them as this
+version's templates), and enable **Project Settings → Rendering → Textures →
+VRAM Compression → Import ETC2 ASTC**, which Android export needs. The module is
+linked into the game's library, so nothing else is shipped.
+
+Tested there (an Android 15 emulator and a Fire HD 8 tablet: Mali-G52, Fire OS 8
+/ Android 11): rigid bodies, sleeping, joints, areas, ray
+casts, `PhysXVehicle3D` and `PhysXTank3D` on the Compatibility and Mobile
+renderers, the MPM fluid on the Mobile renderer (Vulkan compute; it matched
+the desktop step for step), and Blast: `PhysXBlastAuthoring.fracture_mesh` and
+`fracture_mesh_async` in the game, and a `PhysXDestructible3D` breaking into
+pieces; and Flow on the Mobile renderer (simulated on Godot's RenderingDevice,
+read back, and ray marched the same as on the desktop). Flow takes at most one
+step per rendered frame, so on a slow device (8 fps on that tablet) the smoke
+runs behind game time; MPM fluid at desktop particle counts is far too heavy
+for a low-end mobile GPU. Other CPU-path
+features (character bodies, motorcycles, CPU cloth and soft bodies, the other
+compositor effects) are built in but untried there. Not available: GPU
+dynamics and the PBD fluid (CUDA) and the Alembic importer. Only `arm64` is
+built.
 
 ## Selecting the backend
 
@@ -477,6 +520,19 @@ multiple bounces.
   point weighs that many and traces one, so light beside a strip doesn't crawl
   in a scene with many of them. More is steadier and costs a little more of the
   trace pass; a scene with no emissives pays nothing.
+- The light is averaged over frames: about 20 with the camera still (a room
+  lit only through a small window stays steady), down to 6 while it moves
+  (walking into a dark tunnel, the light from where it was fades faster); the
+  frame's cost is the same either way. Light from off screen fades through
+  the radiance cache over a second or two. At a camera cut or a teleport,
+  `reset_history()` starts over from the new view (`reset_history(true)`
+  empties the cache too).
+- `debug_view` draws what PXTGI traces over the view: the rays of the
+  surface point at `debug_point`, colored by how each ended (on screen, a
+  collision shape, the sky, out of reach), or the radiance cache's cells;
+  Stats draws nothing and `get_debug_stats()` returns the frame's counters
+  (how many rays hit, the hit fraction this frame and accumulated). They
+  read the GPU's results back every frame: a debugging aid.
 - Demos: `demo/editor/rendering/gi_courtyard.tscn`, `gi_courtyard_night.tscn`,
   `gi_cornell_box.tscn`, `demo/cpu/physx_playground_gi.tscn` (key `G`),
   `gi_mirror_character.tscn` (a traced character in a mirror, first person).
@@ -764,6 +820,12 @@ the gas goes, with pressure projection, vorticity confinement and combustion
 Direct3D 12), not CUDA, so it works on any GPU the Forward+ or Mobile renderer
 does. Nothing goes through the CPU unless `cpu_readback` is on (for
 `sample_smoke()` and `sample_temperature()`, e.g. heat damage from a fire).
+What burning makes is per flow, in the Combustion subgroup: how fast fuel burns
+and how much of it each burn uses, and the heat, smoke and expansion each burn
+adds (`combustion_*`, the Flow SDK's defaults). A clean gas flame lowers
+`combustion_smoke_per_burn`, a flame whose hot cap shouldn't linger lowers
+`combustion_temperature_per_burn`, and a negative
+`combustion_buoyancy_per_smoke` makes heavy smoke sink.
 
 Gas comes from `PhysXFlowEmitter3D` nodes: a sphere or box with `velocity`,
 `temperature`, `fuel`, `burn`, `smoke`, `divergence` and `couple_rate`. An
@@ -772,6 +834,20 @@ only flow — so emitters can live inside other scenes (a vehicle's wheels, a
 weapon's nozzle). With `collision` on, an emitter is a solid instead. Physics
 bodies within `collision_range` of the emitters are solids already (box,
 sphere, capsule and cylinder shapes), and moving bodies push the gas.
+
+`PhysXFlowPointEmitter3D` feeds gas from a cloud of points instead of one
+shape (NVIDIA Flow's point emitter): hand it positions each step with
+`set_points()`, and optionally per-point velocities, temperatures, fuels and
+smokes. Each point writes only the cells nearest to it, so points about a cell
+apart (or moving, with `substeps`) make a continuous source. Or set its
+`source` to a `PhysXParticleFluid3D` (PBD or MPM): it then takes its points
+from the fluid's particles every step by itself, at most `source_max_points`,
+without a script and without waiting for the GPU (on MPM it reads the copy the
+solver already brings back for drawing). The demo's
+`demo/editor/flow/burning_stream.tscn` sets the MPM liquid flamethrower on fire
+this way: 3,000 particles of the stream become hot fuel points, so the fire
+follows the arc and keeps burning where the liquid lands (RTX 5070: ~0.6 ms of
+GPU frame for the fire).
 
 `PhysXFlowRenderEffect` draws every flow with Flow's own ray marcher after
 transparent geometry, self-shadowed by the scene's first `DirectionalLight3D`,
@@ -783,7 +859,8 @@ installs the same way (the two never displace each other) and writes its
 surface into the depth before transparent geometry, so the gas is marched only
 up to a liquid surface in front of the scene. The look is per flow:
 `smoke_density`, `smoke_color` / `smoke_ramp`, `heat_ramp`,
-`temperature_range`, `emission_strength`, `shadow_steps`.
+`temperature_range`, `emission_strength`, `shadow_steps`, and
+`ray_march_step_scale` (coarser steps are cheaper, for big or distant gas).
 
 **Point and spot lights in the gas.** Flow's renderer only lights gas with the
 directional light. Turn on `light_scattering` and nearby `OmniLight3D` /
@@ -876,6 +953,96 @@ around the sun outward along lines from it (the two stack).
 - Demos: `demo/editor/rendering/light_shafts.tscn` (keys to compare against
   Godot's volumetric fog), and `demo/editor/flow/light_shafts.tscn`, the same
   with a `PhysXFlow3D` fire in front of the sun.
+
+## Sky and day/night — `PhysXSkyAtmosphere3D`
+
+A physically based sky: add a `PhysXSkyAtmosphere3D`, set its `sun` to the
+scene's `DirectionalLight3D`, and the sky comes from the light scattered in an
+Earth-like atmosphere, by the method Unreal's SkyAtmosphere uses (Hillaire
+2020). Small lookup tables are computed on the GPU, and a sky shader samples
+them. Blue noon skies, white haze at the horizon, orange and red sunsets,
+twilight and night all follow from where the sun is. The sky goes into the
+scene's `WorldEnvironment` (its background mode on Sky), so Godot's ambient
+light and reflections come from it. The `Environment` resource saved with the
+scene isn't changed.
+
+- `drive_sun_color` (on) sets the sun light's color and energy from the air it
+  shines through, and hides the light below the horizon (no shadow cost at
+  night).
+- `drive_sun_direction` places the sun from `time_of_day`, `day_of_year`,
+  `latitude` and `north_heading`. `day_length` (real minutes per day) runs the
+  clock in game.
+- The sun's disk takes the sun light's `light_angular_distance` (the angle
+  that also softens its shadows) when it's above 0, else `sun_disk_size`; it
+  stays brighter than the sky down to the horizon. A halo around it is
+  painted into the sky (`sun_halo_size`, `sun_halo_intensity`,
+  `sun_halo_curve`, as `ProceduralSkyMaterial`'s `sun_angle_max` and
+  `sun_curve`), so the glow stays at the screen's edge once the disk has left
+  it, where the `Environment`'s glow, made from what's on screen, goes with
+  the disk. It takes the sunlight's color and fades as the sun sets.
+- An optional `moon` light, with a `moon_phase`, gives moonlight at night. The
+  moon's disk shows its phase. Stars come out at dusk and turn with the sky.
+  For a night with no day, set only `moon`: the sky follows that light, with
+  the sun as far below the horizon as the moon is above it.
+- `clouds_enabled` adds a cheap cloud layer in the sky shader:
+  - one layer of noise at `cloud_altitude`, drifting with `wind`;
+  - lit by the sun through the atmosphere (orange at sunset) and by the sky
+    above;
+  - also in the radiance map, so overcast skies dim the ambient light.
+
+  The layer is part of the sky: it doesn't shadow the ground or pass in front
+  of geometry.
+- `volumetric_clouds` ray marches real clouds instead (Unreal's VolumetricCloud
+  method): weather map, 3D noise, shadow rays toward the sun, multiple
+  scattering. They're traced at half resolution and blended over frames, then
+  drawn by the sky shader, so they sit behind all geometry. `cloud_depth_aware`
+  also draws them in front of geometry, for flying through them or mountains
+  reaching into them: a surface inside the cloud layer's reach is marched from
+  the camera to it, one beyond the layer takes the sky's clouds for its
+  direction, so the clouds match across silhouettes and the horizon. Only
+  surfaces inside the layer are marched, so it adds no measurable time (under
+  0.02 ms in `sky_flight.tscn`).
+  `cloud_shadows`
+  adds their shadows, from the sun by day and the moon by night: the cloud
+  over the camera dims that light itself (its shadows fade under a cloud),
+  and distant ground more shadowed than that is darkened from a shadow map.
+  `cloud_type` picks a kind of cloud (cumulus, stratocumulus, stratus,
+  altocumulus, altostratus, cumulonimbus) by filling in the cloud properties,
+  which stay editable. About 0.9 ms at 1080p on an RTX 5070 (0.45 ms at
+  `volumetric_resolution` 0.25); shadows add under 0.1 ms.
+- `cirrus_coverage` adds high cirrus as a cheap layer above everything, as
+  streaks, small puffs or a thin veil with a halo (`cirrus_type`): 0.05 to
+  0.09 ms.
+- Aerial perspective, as Unreal's sky atmosphere: geometry sinks into the same
+  air the sky is drawn from, by its distance, so distant mountains turn blue
+  and pale and the far ground meets the horizon in the sky's color. The
+  volumetric clouds use the same air, so a cloud and the ground behind it fade
+  alike. It's on by default, with or without clouds:
+  `aerial_perspective_distance_scale` thickens or thins it (0 turns it off),
+  `aerial_perspective_start_depth` (0.1 km) keeps nearby geometry exact. A
+  pass before the transparent pass applies it (too cheap to measure), so
+  transparent objects don't get it. Godot's fog and volumetric fog still work
+  on top for ground fog and local fog; turn the `Environment`'s distance fog
+  off to avoid hazing the distance twice.
+- The atmosphere's coefficients (Rayleigh, Mie, ozone, planet size) default to
+  Earth's, in kilometers, and can be changed for other skies. `sky_intensity`
+  sets the sky's brightness against the sunlight. Physically the sky is a few
+  percent of sunlit ground; the default of 4 matches Godot's usual look
+  without physical light units.
+- Cost on an RTX 5070 at 1080p, with the sun moving every frame: about 0.13 ms
+  over no sky, the same as `PhysicalSkyMaterial`. The cloud layer adds
+  about 0.05 ms. Forward+ and Mobile renderers; not Compatibility.
+- Limitations: with several 3D views open in the editor, the volumetric clouds
+  are traced for the last one used (the others show them misplaced); cloud
+  shadows fade out while the sun or moon is low; the volumetric clouds and
+  their shadows haven't been checked in XR; the passes over geometry (aerial
+  perspective, cloud shadows, `cloud_depth_aware`) run before the transparent
+  pass, so transparent objects get none of them; the Mobile renderer with MSAA
+  gives compositor effects no depth, so those passes draw nothing there.
+- Demos in `demo/editor/sky/`: `sky_cheap.tscn` (the cheap cloud layer),
+  `sky_courtyard_day.tscn`, `sky_courtyard_night.tscn` (moon only) and
+  `sky_courtyard_cycle.tscn` (a full day and night), `sky_flight.tscn` (fly
+  through the clouds past mountains reaching into them).
 
 ## Cloth — `PhysXCloth3D`
 
@@ -1528,11 +1695,12 @@ For deterministic lockstep multiplayer, use the Jolt backend.
 - **Area-to-area detection** (`Area3D` monitoring another `Area3D`) works, but
   unlike every other collision pair in this module it costs real per-step
   work: PhysX never reports trigger-trigger pairs (only trigger-vs-rigid), so
-  it's polled every step. Each monitoring area is checked against every
-  monitorable area whose collision layer and mask can meet it, and only pairs
-  whose world bounds overlap get an exact shape test, but the pair loop itself
-  grows with monitoring × monitorable areas: 930 monitoring areas among 9,300
-  cost about 52 ms a step ([#38](https://github.com/uno1982/godot/issues/38)).
+  it's polled every step. A bounds tree of the monitorable areas finds the
+  ones each monitoring area's bounds meet, and only those get an exact shape
+  test, so the cost grows with the monitoring areas and what is near them, not
+  with every pair ([#38](https://github.com/uno1982/godot/issues/38)): 930
+  monitoring areas among 9,300 take about 0.7 ms a step, all 9,300 monitoring
+  about 6 ms (CPU, dev machine; it was 52 ms and over 500 ms).
   `monitoring` defaults to `true`, so turn it off on areas that don't need
   `area_entered` / `body_entered`: a passive area (monitoring off, no override)
   costs the step nothing (see [Area3D overrides](#area3d-overrides)).
@@ -1587,14 +1755,33 @@ For deterministic lockstep multiplayer, use the Jolt backend.
   - NanoVDB (volume) emitters aren't supported;
   - creating a grid (a flow entering the scene) holds up the main thread for
     one frame, 65–91 ms measured ([#33](https://github.com/uno1982/godot/issues/33));
+  - it takes at most one step per rendered frame, so below 60 fps the gas
+    falls behind game time (at 8 fps on a low-end tablet, about a third as
+    fast);
   - Flow doesn't build on macOS.
 - **XR (stereo):** these are worked out once with the combined camera, not per
   eye, so they're wrong in a headset: `PXTGI3D`
-  ([#30](https://github.com/uno1982/godot/issues/30)), the screen-space fluid
-  surface ([#29](https://github.com/uno1982/godot/issues/29)), and Screen Space
-  hair ([#28](https://github.com/uno1982/godot/issues/28); use Mesh mode in
-  VR). The light shafts and lens effects are per eye.
-- Windows and Linux x86-64 are the only platforms built and tested.
+  ([#30](https://github.com/uno1982/godot/issues/30)) and Screen Space hair
+  ([#28](https://github.com/uno1982/godot/issues/28); use Mesh mode in VR).
+  The light shafts, lens effects, Flow gas and screen-space fluid surface are
+  per eye.
+- **Not yet implemented:** articulations (`PxArticulation`), per-actor solver
+  iteration counts and PhysX collision groups
+  ([#8](https://github.com/uno1982/godot/issues/8)).
+- **Concave (trimesh) collision is cooked on the main thread** when the shape
+  is created: a large mesh holds up that frame
+  ([#22](https://github.com/uno1982/godot/issues/22)).
+- **Re-adding bodies or areas to a space** (moving them between worlds,
+  toggling them in and out of the tree) puts them back one actor at a time,
+  which adds up with thousands of them
+  ([#35](https://github.com/uno1982/godot/issues/35)).
+- **`PhysXSkyAtmosphere3D`:** on the Mobile renderer with MSAA, compositor
+  effects get no depth, so the aerial perspective and the depth-aware clouds
+  (`cloud_depth_aware`) draw nothing there. In the editor, split 3D views share
+  one volumetric cloud trace (the last-used view's camera).
+- Windows and Linux x86-64 are the platforms built and tested. Android arm64
+  builds CPU-only (see [Android](#android-arm64-cpu-only)) and has been run on an
+  emulator and one low-end tablet so far.
 
 ## Layout
 

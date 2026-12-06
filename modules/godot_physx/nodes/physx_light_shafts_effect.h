@@ -57,6 +57,9 @@ public:
 	// What a PhysXLightShafts3D draws with, copied for the render thread.
 	struct Snapshot {
 		Vector3 light_direction; // the way the light travels (world)
+		// Of several instances, the one with the highest priority is drawn: the brightest light's, when a
+		// sun and a moon each carry a set and both are up (twilight).
+		float priority = 0.0f;
 		Color bloom_color; // tint * scale; black: no bloom
 		float bloom_threshold = 0.0f;
 		float bloom_max_brightness = 0.0f;
@@ -75,10 +78,10 @@ private:
 		PASS_PREPARE,
 		PASS_BLUR,
 		PASS_COMPOSITE,
-		PASS_MAX,
+		PASS_COUNT,
 	};
-	RID shaders[PASS_MAX];
-	RID pipelines[PASS_MAX]; // the compute passes'
+	RID shaders[PASS_COUNT];
+	RID pipelines[PASS_COUNT]; // the compute passes'
 	HashMap<int64_t, RID> composite_pipelines; // per framebuffer format
 	RID linear_sampler;
 	bool failed = false;

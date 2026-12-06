@@ -34,11 +34,19 @@ The last thing printed is the scons command for everything built.
 
 Run this script on the machine you're building the module for -- --platform
 defaults to the host OS (windows / linuxbsd).
+
+--platform android cross-builds the CPU SDK for Android arm64 with the NDK
+Godot uses (ANDROID_HOME, or ANDROID_NDK_ROOT for another NDK; needs cmake and
+ninja on PATH); with --blast, also Blast as static libraries, and with
+--flow, Flow's two libraries (after Flow's own build for this machine, which
+compiles its shaders). GPU and Alembic aren't available there. Use a separate
+checkout (--src) from the desktop SDK's.
 """
 
 import argparse
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -109,6 +117,171 @@ def build_alembic(base, jobs):
     return install
 
 
+def android_ndk():
+    """The NDK Godot's Android build uses (platform/android/detect.py), or ANDROID_NDK_ROOT if set."""
+    ndk = os.environ.get("ANDROID_NDK_ROOT", "")
+    if not ndk:
+        home = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT", "")
+        if not home:
+            sys.exit("--platform android needs ANDROID_HOME (the Android SDK) or ANDROID_NDK_ROOT")
+        # Read, not imported: detect.py needs SCons' build environment.
+        detect = os.path.join(HERE, "..", "..", "..", "platform", "android", "detect.py")
+        with open(detect, encoding="utf-8") as f:
+            m = re.search(r'def get_ndk_version\(\):\s*return "([^"]+)"', f.read())
+        if not m:
+            sys.exit("could not read the NDK version from " + detect)
+        ndk = os.path.join(home, "ndk", m.group(1))
+    toolchain = os.path.join(ndk, "build", "cmake", "android.toolchain.cmake")
+    if not os.path.isfile(toolchain):
+        sys.exit("no Android NDK at %s (install it with the Android SDK manager)" % ndk)
+    return ndk
+
+
+def build_android(physx, ndk, config, jobs):
+    """CPU PhysX for Android arm64, as PhysX's own Linux arm64 target built with the NDK toolchain. PhysX's
+    generate_projects needs NVIDIA's packman tools, so CMake is configured directly with what it would pass (the
+    switches match linux64-godot.xml). Returns the installed SDK path."""
+    if not shutil.which("ninja"):
+        sys.exit("--platform android needs ninja on PATH (the Android SDK's cmake/<version>/bin has one)")
+    root = physx.replace("\\", "/")
+    build = os.path.join(physx, "compiler", "android-arm64-godot-" + config)
+    install = os.path.join(physx, "install", "android-arm64-godot", "PhysX")
+    run(
+        [
+            "cmake",
+            "-S",
+            os.path.join(physx, "compiler", "public"),
+            "-B",
+            build,
+            "-G",
+            "Ninja",
+            "--no-warn-unused-cli",
+            "-DCMAKE_TOOLCHAIN_FILE=" + os.path.join(ndk, "build", "cmake", "android.toolchain.cmake"),
+            "-DANDROID_ABI=arm64-v8a",
+            "-DANDROID_PLATFORM=android-24",  # Godot's minimum (get_min_target_api)
+            "-DANDROID_STL=c++_static",  # as Godot links it
+            "-DTARGET_BUILD_PLATFORM=linux",
+            "-DPX_OUTPUT_ARCH=arm",
+            "-DCMAKE_BUILD_TYPE=" + config,
+            "-DPHYSX_ROOT_DIR=" + root,
+            "-DPX_OUTPUT_LIB_DIR=" + root,
+            "-DPX_OUTPUT_BIN_DIR=" + root,
+            "-DPX_BUILDSNIPPETS=FALSE",
+            "-DPX_BUILDPVDRUNTIME=FALSE",
+            "-DPX_GENERATE_STATIC_LIBRARIES=TRUE",
+            "-DPX_CMAKE_SUPPRESS_REGENERATION=TRUE",
+            "-DPX_GENERATE_GPU_PROJECTS=FALSE",
+            "-DPX_FLOAT_POINT_PRECISE_MATH=FALSE",
+            "-DCMAKE_INSTALL_PREFIX=" + install.replace("\\", "/"),
+        ],
+        cwd=physx,
+    )
+    run(["cmake", "--build", build, "--target", "install", "--parallel", str(jobs)], cwd=physx)
+    if not os.path.isdir(os.path.join(install, "bin", "linux.aarch64", config)):
+        sys.exit("build finished but no Android libraries under " + install)
+    return install
+
+
+def build_host_flow(src):
+    """Flow's own build for this machine (it lives in the checkout's flow/ subdirectory, with a premake5 build whose
+    scripts must run from there). Returns (flow dir, its platform folder name). MSVC 14.44 turns warning C4756
+    (overflow in constant arithmetic, in Flow's float-limit constants) into an error under Flow's
+    warnings-as-errors; CL=/wd4756 silences just that one."""
+    is_windows = os.name == "nt"
+    flow_dir = os.path.join(src, "flow")
+    if not os.path.isdir(flow_dir):
+        sys.exit("--flow needs a flow/ directory in the checkout at " + src)
+    if is_windows:
+        flow_script = os.path.join(flow_dir, "build.bat")
+    else:
+        # ARM Linux has its own script.
+        flow_script = os.path.join(flow_dir, "build_aarch64.sh" if platform.machine() == "aarch64" else "build.sh")
+    if not os.path.isfile(flow_script):
+        sys.exit("no Flow build script at " + flow_script)
+    flow_env = os.environ.copy()
+    if is_windows:
+        flow_env["CL"] = (flow_env.get("CL", "") + " /wd4756").strip()
+    print("+ %s  (in %s)" % (flow_script, flow_dir))
+    subprocess.check_call([flow_script] if is_windows else ["bash", flow_script], cwd=flow_dir, env=flow_env)
+    return flow_dir, "windows-x86_64" if is_windows else "linux-" + platform.machine()
+
+
+def build_android_flow(src, ndk, jobs):
+    """libnvflow.so and libnvflowext.so for Android arm64, with misc/flow_android/CMakeLists.txt (Flow's premake
+    build has no Android target). Their shaders come precompiled from Flow's own build for this machine, run first:
+    the module uses only the SPIR-V variants, which don't depend on the platform. Returns the flow/ directory
+    (scons' flow_sdk=); SCsub picks the libraries up from its _build/android-arm64/install/lib."""
+    flow_dir, host_platform = build_host_flow(src)
+    generated = os.path.join(flow_dir, "_generated", host_platform, "release")
+    if not os.path.isdir(os.path.join(generated, "nvflow", "shaders")):
+        sys.exit("Flow's build finished but no generated shaders at " + generated)
+    build = os.path.join(flow_dir, "_build", "android-arm64")
+    run(
+        [
+            "cmake",
+            "-S",
+            os.path.join(HERE, "flow_android"),
+            "-B",
+            build,
+            "-G",
+            "Ninja",
+            "-DCMAKE_TOOLCHAIN_FILE=" + os.path.join(ndk, "build", "cmake", "android.toolchain.cmake"),
+            "-DANDROID_ABI=arm64-v8a",
+            "-DANDROID_PLATFORM=android-24",
+            "-DANDROID_STL=c++_static",
+            "-DCMAKE_BUILD_TYPE=Release",
+            "-DFLOW_ROOT=" + flow_dir.replace("\\", "/"),
+            "-DFLOW_GENERATED=" + generated.replace("\\", "/"),
+            "-DCMAKE_INSTALL_PREFIX=" + os.path.join(build, "install").replace("\\", "/"),
+        ],
+        cwd=flow_dir,
+    )
+    run(["cmake", "--build", build, "--target", "install", "--parallel", str(jobs)], cwd=flow_dir)
+    for name in ("libnvflow.so", "libnvflowext.so"):
+        if not os.path.isfile(os.path.join(build, "install", "lib", name)):
+            sys.exit("Flow build for Android finished but no " + name)
+    return flow_dir
+
+
+def build_android_blast(src, ndk, jobs):
+    """Blast's NvBlast, NvBlastGlobals, NvBlastExtShaders and NvBlastExtAuthoring for Android arm64, as static
+    libraries, with misc/blast_android/CMakeLists.txt (Blast's premake build has no Android target). Its one
+    dependency, Boost.Multiprecision (header only), comes from Blast's own packman. Returns the installed SDK path."""
+    blast = os.path.join(src, "blast")
+    if not os.path.isdir(os.path.join(blast, "source", "sdk", "lowlevel")):
+        sys.exit("--blast needs a blast/ directory in the checkout at " + src)
+    boost = os.path.join(blast, "_build", "target-deps", "BoostMultiprecision")
+    if not os.path.isdir(os.path.join(boost, "boost")):
+        packman = os.path.join(blast, "tools", "packman", "packman.cmd" if os.name == "nt" else "packman")
+        run([packman, "install", "BoostMultiprecision", "1.64.0.1", "-l", boost], cwd=blast)
+    build = os.path.join(blast, "_build", "android-arm64")
+    install = os.path.join(build, "blast-sdk")
+    run(
+        [
+            "cmake",
+            "-S",
+            os.path.join(HERE, "blast_android"),
+            "-B",
+            build,
+            "-G",
+            "Ninja",
+            "-DCMAKE_TOOLCHAIN_FILE=" + os.path.join(ndk, "build", "cmake", "android.toolchain.cmake"),
+            "-DANDROID_ABI=arm64-v8a",
+            "-DANDROID_PLATFORM=android-24",
+            "-DANDROID_STL=c++_static",
+            "-DCMAKE_BUILD_TYPE=Release",
+            "-DBLAST_ROOT=" + blast.replace("\\", "/"),
+            "-DBOOST_MULTIPRECISION=" + boost.replace("\\", "/"),
+            "-DCMAKE_INSTALL_PREFIX=" + install.replace("\\", "/"),
+        ],
+        cwd=blast,
+    )
+    run(["cmake", "--build", build, "--target", "install", "--parallel", str(jobs)], cwd=blast)
+    if not os.path.isfile(os.path.join(install, "bin", "libNvBlast.a")):
+        sys.exit("Blast build finished but no libraries under " + install)
+    return install
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--gpu", action="store_true", help="also build the CUDA GPU projects (needs the CUDA Toolkit)")
@@ -129,7 +302,7 @@ def main():
     )
     ap.add_argument(
         "--platform",
-        choices=["windows", "linuxbsd"],
+        choices=["windows", "linuxbsd", "android"],
         default="windows" if os.name == "nt" else "linuxbsd",
         help="target platform / scons platform= value (default: autodetected from the host)",
     )
@@ -143,11 +316,17 @@ def main():
     ap.add_argument("--config", default="release", choices=["release", "checked", "profile", "debug"])
     args = ap.parse_args()
 
-    preset_base = "vc17win64-godot" if args.platform == "windows" else "linux64-godot"
-    preset = preset_base + "-gpu" if args.gpu else preset_base
-    preset_file = os.path.join(PRESET_DIR, preset + ".xml")
-    if not os.path.isfile(preset_file):
-        sys.exit("missing preset: " + preset_file)
+    android = args.platform == "android"
+    if android:
+        if args.gpu or args.alembic:
+            sys.exit("--platform android builds the CPU PhysX SDK, Blast and Flow (no --gpu / --alembic)")
+        ndk = android_ndk()
+    else:
+        preset_base = "vc17win64-godot" if args.platform == "windows" else "linux64-godot"
+        preset = preset_base + "-gpu" if args.gpu else preset_base
+        preset_file = os.path.join(PRESET_DIR, preset + ".xml")
+        if not os.path.isfile(preset_file):
+            sys.exit("missing preset: " + preset_file)
     if args.gpu and not (os.environ.get("CUDA_PATH") or shutil.which("nvcc")):
         sys.exit("--gpu needs the CUDA Toolkit (set CUDA_PATH or put nvcc on PATH)")
 
@@ -159,7 +338,7 @@ def main():
         src = os.path.join(os.path.dirname(repo_root), "physx-sdk")
     src = os.path.abspath(src)
 
-    if not os.path.isdir(os.path.join(src, ".git")):
+    if not os.path.exists(os.path.join(src, ".git")):  # (a file in a git worktree)
         os.makedirs(os.path.dirname(src), exist_ok=True)
         run(["git", "clone", "--depth", "1", "--branch", args.ref, PHYSX_REPO, src], cwd=os.path.dirname(src) or ".")
     else:
@@ -184,6 +363,29 @@ def main():
                 sys.exit("bundled patch does not apply (wrong PhysX ref?): " + name)
             run(["git", "apply", patch], cwd=src)
             print("applied patch: " + name)
+
+    if android:
+        sdk = build_android(physx, ndk, args.config, args.jobs)
+        scons_args = ["physx_sdk=" + sdk.replace("\\", "/")]
+        print()
+        print("PhysX SDK ready:")
+        print("    " + sdk)
+        if args.blast:
+            blast_sdk = build_android_blast(src, ndk, args.jobs)
+            scons_args.append("blast_sdk=" + blast_sdk.replace("\\", "/"))
+            print()
+            print("Blast SDK ready (static, linked into the game's library):")
+            print("    " + blast_sdk)
+        if args.flow:
+            flow_dir = build_android_flow(src, ndk, args.jobs)
+            scons_args.append("flow_sdk=" + flow_dir.replace("\\", "/"))
+            print()
+            print("Flow ready (SCsub packs its libraries into the Android template):")
+            print("    " + flow_dir)
+        print()
+        print("Build the Android export templates with:")
+        print("    scons platform=android target=template_release arch=arm64 " + " ".join(scons_args))
+        return
 
     # Install the Godot-tuned preset.
     shutil.copy2(preset_file, os.path.join(physx, "buildtools", "presets", "public", preset + ".xml"))
@@ -259,28 +461,7 @@ def main():
         print("SCsub copies Blast's libraries next to the Godot binary.")
 
     if args.flow:
-        # Flow lives in the same checkout too (its flow/ subdirectory), with its
-        # own premake5-based build. Its scripts must run from the flow/
-        # directory. MSVC 14.44 turns warning C4756 (overflow in constant
-        # arithmetic, in Flow's float-limit constants) into an error under
-        # Flow's warnings-as-errors; CL=/wd4756 silences just that one.
-        flow_dir = os.path.join(src, "flow")
-        if not os.path.isdir(flow_dir):
-            sys.exit("--flow needs a flow/ directory in the checkout at " + src)
-        if is_windows:
-            flow_script = os.path.join(flow_dir, "build.bat")
-        else:
-            # ARM Linux has its own script.
-            flow_script = os.path.join(flow_dir, "build_aarch64.sh" if platform.machine() == "aarch64" else "build.sh")
-        if not os.path.isfile(flow_script):
-            sys.exit("no Flow build script at " + flow_script)
-        flow_env = os.environ.copy()
-        if is_windows:
-            flow_env["CL"] = (flow_env.get("CL", "") + " /wd4756").strip()
-        print("+ %s  (in %s)" % (flow_script, flow_dir))
-        subprocess.check_call([flow_script] if is_windows else ["bash", flow_script], cwd=flow_dir, env=flow_env)
-
-        flow_platform = "windows-x86_64" if is_windows else "linux-" + platform.machine()
+        flow_dir, flow_platform = build_host_flow(src)
         flow_bin = os.path.join(flow_dir, "_build", flow_platform, "release")
         flow_libs = ("nvflow.dll", "nvflowext.dll") if is_windows else ("libnvflow.so", "libnvflowext.so")
         missing = [name for name in flow_libs if not os.path.isfile(os.path.join(flow_bin, name))]

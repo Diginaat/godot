@@ -52,6 +52,15 @@ elif env["platform"] == "linuxbsd":
     physx_lib = os.path.join(physx_sdk, "bin", "linux.x86_64", "release")
     # No GPU lib to link on Linux, PhysX loads it itself at runtime.
     physx_libs = list(physx_static_libs)
+elif env["platform"] == "android":
+    # CPU only, arm64: PhysX builds Android as its Linux target (misc/build_physx.py --platform android), so the
+    # libraries land in its linux.aarch64 folder.
+    if physx_gpu:
+        raise SystemExit("godot_physx: physx_gpu=yes is not supported on Android (no CUDA).")
+    if env["arch"] != "arm64":
+        raise SystemExit("godot_physx: Android builds are arm64 only (arch=arm64).")
+    physx_lib = os.path.join(physx_sdk, "bin", "linux.aarch64", "release")
+    physx_libs = list(physx_static_libs)
 else:
     physx_lib = ""
     physx_libs = []
@@ -83,7 +92,7 @@ else:
 env.Append(LIBPATH=[physx_lib])
 if env["platform"] == "windows":
     env.Append(LINKFLAGS=[x + ".lib" for x in physx_libs])
-elif env["platform"] == "linuxbsd":
+elif env["platform"] in ("linuxbsd", "android"):
     # SCons' own LIBS mechanism resolves libFoo.a and adds -lFoo, so no
     # per-platform name formatting is needed here the way MSVC's LINKFLAGS
     # above needs the literal ".lib" suffix.
@@ -167,6 +176,10 @@ if blast_sdk:
         for _blast_lib_name in blast_libs:
             _blast_so = "lib" + _blast_lib_name + ".so"
             _godot_physx_copy_runtime_dll(os.path.join(blast_lib_dir, _blast_so), _blast_so)
+    elif env["platform"] == "android":
+        # Static libraries there (misc/blast_android), linked into the game's library: extensions before the core
+        # they use, for the single-pass static link. Nothing ships beside the game.
+        env.Append(LIBS=["NvBlastExtAuthoring", "NvBlastExtShaders", "NvBlastGlobals", "NvBlast"])
 
 # --- Alembic location (optional, editor only) --------------------------------------
 # Hair grooms (PhysXGroom) are imported from Alembic (.abc) files, as Unreal does. Point the
@@ -240,6 +253,22 @@ if flow_sdk:
         flow_bin = os.path.join(flow_sdk, "_build", "linux-" + _flow_arch, "release")
         for _flow_so in ("libnvflow.so", "libnvflowext.so"):
             _godot_physx_copy_runtime_dll(os.path.join(flow_bin, _flow_so), _flow_so)
+    elif env["platform"] == "android":
+        # Built by misc/flow_android (build_physx.py --platform android --flow). Into the folder Godot's Android
+        # build moves libgodot_android.so to (platform/android/SCsub), so Gradle packs them into the template's
+        # lib/arm64-v8a, where the loader's dlopen finds them by name.
+        flow_bin = os.path.join(flow_sdk, "_build", "android-arm64", "install", "lib")
+        _flow_type = (
+            ("release" if env.editor_build and env["store_release"] else "debug") if env.debug_features else "release"
+        )
+        _flow_jni = (
+            "#platform/android/java/lib/libs/" + ("tools/" if env.editor_build else "") + _flow_type + "/arm64-v8a/"
+        )
+        for _flow_so in ("libnvflow.so", "libnvflowext.so"):
+            if os.path.isfile(os.path.join(flow_bin, _flow_so)):
+                env.Command(
+                    env.File(_flow_jni + _flow_so), os.path.join(flow_bin, _flow_so), Copy("$TARGET", "$SOURCE")
+                )
 
 # Linux doesn't look next to the binary for libs by default, so tell it to.
 if env["platform"] == "linuxbsd" and (physx_gpu or blast_sdk or flow_sdk):
@@ -340,6 +369,7 @@ env_physx.add_source_files(module_obj, "joints/*.cpp")
 env_physx.add_source_files(module_obj, "nodes/*.cpp")
 env_physx.add_source_files(module_obj, "objects/*.cpp")
 env_physx.add_source_files(module_obj, "particles/*.cpp")
+env_physx.add_source_files(module_obj, "sky/*.cpp")
 env_physx.add_source_files(module_obj, "shapes/*.cpp")
 env_physx.add_source_files(module_obj, "spaces/*.cpp")
 env_physx.add_source_files(module_obj, "vehicle/*.cpp")

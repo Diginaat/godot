@@ -145,6 +145,10 @@ struct Grid {
 	std::vector<NvFlowEmitterBoxParams> boxes;
 	std::vector<NvFlowUint8 *> sphere_ptrs;
 	std::vector<NvFlowUint8 *> box_ptrs;
+	// Point clouds: their arrays (the params point into them) and params.
+	std::vector<PointEmitter> point_src;
+	std::vector<NvFlowEmitterPointParams> points;
+	std::vector<NvFlowUint8 *> point_ptrs;
 	NvFlowGridRenderData render_data = {};
 	const NvFlowGridRenderDataNanoVdbReadback *readback = nullptr;
 	double last_time = 0.0; // params snapshot the renderer maps
@@ -153,7 +157,7 @@ struct Grid {
 	NvFlowUint8 *sim_ptr = nullptr;
 	NvFlowUint8 *offscreen_ptr = nullptr;
 	NvFlowUint8 *render_ptr = nullptr;
-	NvFlowDatabaseTypeSnapshot types[5] = {};
+	NvFlowDatabaseTypeSnapshot types[6] = {};
 	NvFlowGridParamsDescSnapshot snapshot = {};
 	// The colormap the offscreen params point at.
 	float colormap_x[Settings::COLORMAP_POINTS] = {};
@@ -310,7 +314,7 @@ bool grid_rd_stats(Grid *p_grid, int &r_pipelines, int &r_pipeline_failures, int
 	return true;
 }
 
-bool grid_step(Grid *p_grid, double p_time, float p_delta, const Settings &p_settings, const Emitter *p_emitters, int p_emitter_count) {
+bool grid_step(Grid *p_grid, double p_time, float p_delta, const Settings &p_settings, const Emitter *p_emitters, int p_emitter_count, std::vector<PointEmitter> &p_points) {
 	// Busy (another grid still being created): skip this step rather than
 	// stall the frame.
 	std::unique_lock<std::mutex> lock(device_mutex, std::try_to_lock);
@@ -332,6 +336,13 @@ bool grid_step(Grid *p_grid, double p_time, float p_delta, const Settings &p_set
 	sim.advection.coolingRate = p_settings.cooling_rate;
 	sim.advection.smoke.fade = p_settings.smoke_fade;
 	sim.advection.ignitionTemp = p_settings.ignition_temperature;
+	// Like buoyancyPerTemp, these scale quantities, not lengths (buoyancy multiplies the already-scaled gravity).
+	sim.advection.burnPerTemp = p_settings.burn_per_temperature;
+	sim.advection.fuelPerBurn = p_settings.fuel_per_burn;
+	sim.advection.tempPerBurn = p_settings.temperature_per_burn;
+	sim.advection.smokePerBurn = p_settings.smoke_per_burn;
+	sim.advection.divergencePerBurn = p_settings.divergence_per_burn;
+	sim.advection.buoyancyPerSmoke = p_settings.buoyancy_per_smoke;
 	sim.vorticity.forceScale = p_settings.vorticity;
 	sim.nanoVdbExport.enabled = NV_FLOW_TRUE;
 	sim.nanoVdbExport.readbackEnabled = p_settings.readback ? NV_FLOW_TRUE : NV_FLOW_FALSE;
@@ -340,6 +351,7 @@ bool grid_step(Grid *p_grid, double p_time, float p_delta, const Settings &p_set
 
 	p_grid->render = NvFlowGridRenderLayerParams_default;
 	p_grid->render.rayMarch.attenuation = p_settings.attenuation / s;
+	p_grid->render.rayMarch.stepSizeScale = p_settings.ray_march_step_scale;
 	p_grid->render.rayMarch.colormapXMin = 0.0f;
 	p_grid->render.rayMarch.colormapXMax = p_settings.temperature_range;
 
@@ -395,6 +407,61 @@ bool grid_step(Grid *p_grid, double p_time, float p_delta, const Settings &p_set
 		p_grid->box_ptrs[i] = (NvFlowUint8 *)&p_grid->boxes[i];
 	}
 
+	// Point clouds. The arrays stay in point_src until the next step (the committed params point into them); the
+	// SDK uploads them every step, so the array versions don't matter.
+	p_grid->point_src.swap(p_points);
+	p_grid->points.clear();
+	for (PointEmitter &pe : p_grid->point_src) {
+		const size_t n = pe.positions.size() / 3;
+		if (n == 0) {
+			continue;
+		}
+		NvFlowEmitterPointParams pp = NvFlowEmitterPointParams_default;
+		pp.luid = pe.luid;
+		pp.localToWorld = to_flow_matrix(pe.basis, pe.origin, true);
+		const float no_origin[3] = { 0, 0, 0 };
+		pp.localToWorldVelocity = to_flow_matrix(pe.basis, no_origin, false);
+		pp.velocityIsWorldSpace = NV_FLOW_FALSE;
+		pp.numSubSteps = pe.substeps;
+		pp.allocateMask = pe.allocate ? NV_FLOW_TRUE : NV_FLOW_FALSE;
+		pp.velocity = { pe.velocity[0], pe.velocity[1], pe.velocity[2] };
+		pp.temperature = pe.temperature;
+		pp.fuel = pe.fuel;
+		pp.burn = pe.burn;
+		pp.smoke = pe.smoke;
+		pp.divergence = pe.divergence;
+		const float c = pe.couple_rate;
+		// No velocity at all (no per-point ones, a zero default): leave the gas's motion alone instead of holding it
+		// still at every point (a burning stream's fire has to rise).
+		const bool has_velocity = !pe.velocities.empty() || pe.velocity[0] != 0.0f || pe.velocity[1] != 0.0f || pe.velocity[2] != 0.0f;
+		pp.coupleRateVelocity = has_velocity ? c : 0.0f;
+		pp.coupleRateTemperature = c;
+		pp.coupleRateFuel = (pe.fuel > 0.0f || !pe.fuels.empty()) ? c : 0.0f;
+		pp.coupleRateSmoke = (pe.smoke > 0.0f || !pe.smokes.empty()) ? c : 0.0f;
+		pp.coupleRateBurn = pe.burn > 0.0f ? c : 0.0f;
+		pp.coupleRateDivergence = pe.divergence != 0.0f ? c : 0.0f;
+		pp.pointPositions = (NvFlowFloat3 *)pe.positions.data();
+		pp.pointPositionCount = n;
+		pp.pointPositionVersion = p_grid->version + 1;
+		pp.pointVelocities = (NvFlowFloat3 *)pe.velocities.data();
+		pp.pointVelocityCount = std::min(pe.velocities.size() / 3, n);
+		pp.pointVelocityVersion = p_grid->version + 1;
+		pp.pointTemperatures = pe.temperatures.data();
+		pp.pointTemperatureCount = std::min(pe.temperatures.size(), n);
+		pp.pointTemperatureVersion = p_grid->version + 1;
+		pp.pointFuels = pe.fuels.data();
+		pp.pointFuelCount = std::min(pe.fuels.size(), n);
+		pp.pointFuelVersion = p_grid->version + 1;
+		pp.pointSmokes = pe.smokes.data();
+		pp.pointSmokeCount = std::min(pe.smokes.size(), n);
+		pp.pointSmokeVersion = p_grid->version + 1;
+		p_grid->points.push_back(pp);
+	}
+	p_grid->point_ptrs.resize(p_grid->points.size());
+	for (size_t i = 0; i < p_grid->points.size(); i++) {
+		p_grid->point_ptrs[i] = (NvFlowUint8 *)&p_grid->points[i];
+	}
+
 	p_grid->sim_ptr = (NvFlowUint8 *)&p_grid->simulate;
 	p_grid->offscreen_ptr = (NvFlowUint8 *)&p_grid->offscreen;
 	p_grid->render_ptr = (NvFlowUint8 *)&p_grid->render;
@@ -404,7 +471,8 @@ bool grid_step(Grid *p_grid, double p_time, float p_delta, const Settings &p_set
 	p_grid->types[2] = { v, &NvFlowGridEmitterBoxParams_NvFlowReflectDataType, p_grid->box_ptrs.data(), p_grid->box_ptrs.size() };
 	p_grid->types[3] = { v, &NvFlowGridOffscreenLayerParams_NvFlowReflectDataType, &p_grid->offscreen_ptr, 1u };
 	p_grid->types[4] = { v, &NvFlowGridRenderLayerParams_NvFlowReflectDataType, &p_grid->render_ptr, 1u };
-	p_grid->snapshot = { { v, p_grid->types, 5u }, p_time, p_delta, NV_FLOW_FALSE, nullptr, 0u };
+	p_grid->types[5] = { v, &NvFlowGridEmitterPointParams_NvFlowReflectDataType, p_grid->point_ptrs.data(), p_grid->point_ptrs.size() };
+	p_grid->snapshot = { { v, p_grid->types, 6u }, p_time, p_delta, NV_FLOW_FALSE, nullptr, 0u };
 	NvFlowGridParamsInterface &params_if = p_grid->loader->gridParamsInterface;
 	params_if.commitParams(p_grid->params, &p_grid->snapshot);
 

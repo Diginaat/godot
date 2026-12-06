@@ -56,6 +56,9 @@ public:
 		Color color; // tint * intensity
 		float threshold = 0.0f;
 		float threshold_range = 1.0f;
+		// Of several instances, the one with the highest priority is drawn: the brightest light's, when a
+		// sun and a moon each carry a set and both are up (twilight).
+		float priority = 0.0f;
 		float ghost_intensity = 0.0f;
 		float ghost_chroma_shift = 0.0f;
 		int ghost_count = 0;
@@ -79,10 +82,10 @@ private:
 		PASS_UP,
 		PASS_GHOSTS,
 		PASS_COMPOSITE,
-		PASS_MAX,
+		PASS_COUNT,
 	};
-	RID shaders[PASS_MAX];
-	RID pipelines[PASS_MAX]; // the compute passes'
+	RID shaders[PASS_COUNT];
+	RID pipelines[PASS_COUNT]; // the compute passes'
 	HashMap<int64_t, RID> composite_pipelines; // per framebuffer format
 	RID linear_sampler;
 	RID border_sampler; // black outside the image: a ghost reaching past the frame adds nothing

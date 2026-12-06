@@ -1,5 +1,12 @@
 # Update log
 
+## 2026-12-06 (sync: PhysX module 038f5948c6)
+
+* **Synced**: PhysX module `aaafe7ed42` -> `038f5948c6` (30 commits) on `dev`; upstream Godot and NVIDIA unchanged.
+  Three adaptations to this fork's API (PhysicsServer3D enums in `PS3DE`, `Color` without `components`,
+  `Node3DEditorViewport` in its own header). Smoke: PhysX GPU (game and editor), path tracer, DDGI, contact shadows unchanged.
+* **Merged into dev**: the lighting work (`dev-lighting`). OSC-GI, XeGTAO, the native denoiser and `dev-pt` stay out by decision.
+
 ## 2026-12-06 (lighting: contact shadows from all lights)
 
 * **Implemented**: [contact shadows for omni, spot and area lights](/project/contact-shadows-all-lights.md),
