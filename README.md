@@ -123,8 +123,8 @@ version: `godot4.8-beta-diginaat-physx-v0.10.3` is build 0.10.3, on Godot
 The setup script checks your tools, builds the PhysX SDK once, writes your `custom.py` and builds the editor. Run it from PowerShell or cmd:
 
 ```
-git clone -b godot-diginaat-main https://github.com/Diginaat/godot.git godot-diginaat
-cd godot-diginaat
+git clone -b godot-diginaat-main https://github.com/Diginaat/godot.git godot-dn-main
+cd godot-dn-main
 powershell -ExecutionPolicy Bypass -File devtools\setup\setup_dev_windows.ps1 -Build
 ```
 
