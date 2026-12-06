@@ -12,6 +12,7 @@
 		The camera is the viewport's current camera. In the editor the glass is a plain mirror-like surface, as the capture follows the game's camera. Works with the Forward+ and Mobile renderers. One camera, not one per eye: in XR the mirror shows the same view to both eyes.
 	</description>
 	<tutorials>
+		<link title="Diginaat Engine docs: PhysX: Camera, Sky and Lighting Effects">https://diginaat.github.io/godot/wiki/PhysX-Visual-Effects.html</link>
 	</tutorials>
 	<methods>
 		<method name="get_mirror_texture" qualifiers="const">

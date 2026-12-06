@@ -8,6 +8,7 @@
 		The data is only used while it fits the volume: moving or resizing the volume, or changing its probe spacing or cascades, needs a new bake. The atlas resolution comes from the DDGI quality setting at bake time.
 	</description>
 	<tutorials>
+		<link title="Diginaat Engine docs: DDGI Global Illumination">https://diginaat.github.io/godot/wiki/DDGI-Global-Illumination.html</link>
 	</tutorials>
 	<methods>
 		<method name="get_cascades" qualifiers="const">

@@ -10,6 +10,7 @@
 		The nodes are internal children of the [Weather] node and are never saved.
 	</description>
 	<tutorials>
+		<link title="Diginaat Engine docs: Weather and Wind">https://diginaat.github.io/godot/wiki/Weather-and-Wind.html</link>
 	</tutorials>
 	<methods>
 		<method name="get_max_drops" qualifiers="const">

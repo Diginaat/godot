@@ -8,6 +8,7 @@
 		The importer shuffles the strands into a random order, the same every import, so that [PhysXGroom3D] can draw fewer of them at a distance by drawing the first ones. It also bakes the groom's self-shadowing (see [member self_shadow]); the import options [code]self_shadow/rays[/code] (0 leaves it out) and [code]self_shadow/reach[/code] control it. [code]scale[/code] converts the file's units (Blender writes meters), and [code]default_width[/code] is the width of strands the file gives none.
 	</description>
 	<tutorials>
+		<link title="Diginaat Engine docs: PhysX: Cloth, Soft Bodies and Hair">https://diginaat.github.io/godot/wiki/PhysX-Cloth-and-Hair.html</link>
 	</tutorials>
 	<methods>
 		<method name="bake_self_shadow">

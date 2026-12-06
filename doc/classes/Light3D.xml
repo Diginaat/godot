@@ -10,6 +10,7 @@
 		<link title="3D lights and shadows">$DOCS_URL/tutorials/3d/lights_and_shadows.html</link>
 		<link title="Faking global illumination">$DOCS_URL/tutorials/3d/global_illumination/faking_global_illumination.html</link>
 		<link title="Third Person Shooter (TPS) Demo">https://store.godotengine.org/asset/godot-foundation/third-person-shooter-demo/</link>
+		<link title="Diginaat Engine docs: Lighting and Materials">https://diginaat.github.io/godot/wiki/Lighting-and-Materials.html</link>
 	</tutorials>
 	<methods>
 		<method name="get_correlated_color" qualifiers="const">

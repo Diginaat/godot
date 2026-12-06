@@ -50,6 +50,7 @@
 	</description>
 	<tutorials>
 		<link title="Procedural geometry using the ArrayMesh">$DOCS_URL/tutorials/3d/procedural_geometry/arraymesh.html</link>
+		<link title="Diginaat Engine docs: Large Worlds and GPU Rendering">https://diginaat.github.io/godot/wiki/Large-Worlds-and-GPU-Rendering.html</link>
 	</tutorials>
 	<methods>
 		<method name="add_blend_shape">

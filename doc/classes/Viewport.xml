@@ -19,6 +19,8 @@
 		<link title="Screen Capture Demo">https://store.godotengine.org/asset/godot-foundation/screen-capture-demo/</link>
 		<link title="Dynamic Split Screen Demo">https://store.godotengine.org/asset/godot-foundation/dynamic-split-screen-demo/</link>
 		<link title="3D Resolution Scaling Demo">https://store.godotengine.org/asset/godot-foundation/viewport-3d-resolution-scaling-demo/</link>
+		<link title="Diginaat Engine docs: Path Tracing and DLSS">https://diginaat.github.io/godot/wiki/Path-Tracing-and-DLSS.html</link>
+		<link title="Diginaat Engine docs: Debugging and Profiling">https://diginaat.github.io/godot/wiki/Debugging-and-Profiling.html</link>
 	</tutorials>
 	<methods>
 		<method name="find_world_2d" qualifiers="const">

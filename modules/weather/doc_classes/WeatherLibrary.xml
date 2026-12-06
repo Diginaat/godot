@@ -7,6 +7,7 @@
 		A list of [WeatherProfile]s, chosen by their [member WeatherProfile.display_name]. A new weather type is a new profile in the list; no code. Save a library as a resource to share it between levels.
 	</description>
 	<tutorials>
+		<link title="Diginaat Engine docs: Weather and Wind">https://diginaat.github.io/godot/wiki/Weather-and-Wind.html</link>
 	</tutorials>
 	<methods>
 		<method name="create_default" qualifiers="static">

@@ -11,6 +11,7 @@
 		[b]Note:[/b] Custom monitors do not support negative values. Negative values are clamped to 0.
 	</description>
 	<tutorials>
+		<link title="Diginaat Engine docs: Debugging and Profiling">https://diginaat.github.io/godot/wiki/Debugging-and-Profiling.html</link>
 	</tutorials>
 	<methods>
 		<method name="add_custom_monitor">

@@ -9,6 +9,7 @@
 		The [b]MPM[/b] compute solver is the one that holds a real angle of repose -- PhysX's PBD particle friction cannot pile -- so [member PhysXParticleFluid3D.solver] set to [code]Auto[/code] always resolves to MPM here (which also runs on any GPU, no CUDA needed). Choose [code]PBD (CUDA)[/code] explicitly only for a pure pour or cascade where the grains stay in motion and never need to hold a shape.
 	</description>
 	<tutorials>
+		<link title="Diginaat Engine docs: PhysX: Fluids and Granular Materials">https://diginaat.github.io/godot/wiki/PhysX-Fluids-and-Granular.html</link>
 	</tutorials>
 	<members>
 		<member name="density" type="float" setter="set_density" getter="get_density" default="900.0">

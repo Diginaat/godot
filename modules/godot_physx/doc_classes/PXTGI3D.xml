@@ -16,6 +16,7 @@
 		[b]Reflection probes override PXTGI inside their box[/b], as they do Godot's SDFGI and VoxelGI: a [ReflectionProbe] with an [member ReflectionProbe.intensity] above 0 replaces PXTGI's traced reflections with its cubemap, and one whose [member ReflectionProbe.ambient_mode] isn't [constant ReflectionProbe.AMBIENT_DISABLED] replaces its bounce light with the probe's ambient. PXTGI doesn't trace what such a probe replaces (inside its box, less its [member ReflectionProbe.blend_distance], for probes whose [member ReflectionProbe.reflection_mask] covers every layer), so a probe-lit area costs little. A probe with its ambient mode Disabled keeps PXTGI's bounce light and only supplies the reflections; one with an intensity of 0 keeps PXTGI's traced reflections.
 	</description>
 	<tutorials>
+		<link title="Diginaat Engine docs: PhysX: Camera, Sky and Lighting Effects">https://diginaat.github.io/godot/wiki/PhysX-Visual-Effects.html</link>
 	</tutorials>
 	<methods>
 		<method name="get_debug_rays" qualifiers="const">

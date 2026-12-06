@@ -8,6 +8,7 @@
 		[PhysXFlow3D] installs it by itself, so there's normally nothing to set up (see [PhysXFlow3D]). Adding one to your own [Compositor] is also fine, for example to control its order among your effects: it is then used as is and not added a second time.
 	</description>
 	<tutorials>
+		<link title="Diginaat Engine docs: PhysX: Smoke, Fire and Dust (Flow)">https://diginaat.github.io/godot/wiki/PhysX-Smoke-and-Fire.html</link>
 	</tutorials>
 	<methods>
 		<method name="get_world_compositor" qualifiers="static">

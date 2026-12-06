@@ -12,6 +12,7 @@
 		It also carries the joint drives Godot's joint API has no room for, the ones an active ragdoll needs: a SLERP drive, acceleration drives, spring force limits and a drive target set in one call. They take a joint's [RID] ([method Joint3D.get_rid], or [method physical_bone_get_joint] for a [PhysicalBone3D]) and work on pin, hinge, cone twist and Generic6DOF joints. Like other physics server calls they may be made at any time, also with [member ProjectSettings.physics/3d/run_on_separate_thread] on; a getter then waits for the physics thread.
 	</description>
 	<tutorials>
+		<link title="Diginaat Engine docs: PhysX: Setup and Settings">https://diginaat.github.io/godot/wiki/PhysX-Setup-and-Settings.html</link>
 	</tutorials>
 	<methods>
 		<method name="get_gpu_device_name" qualifiers="static">

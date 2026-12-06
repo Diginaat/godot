@@ -10,6 +10,7 @@
 		This is a pure virtual class that is inherited by [CameraAttributesPhysical] and [CameraAttributesPractical].
 	</description>
 	<tutorials>
+		<link title="Diginaat Engine docs: Color and Tonemapping">https://diginaat.github.io/godot/wiki/Color-and-Tonemapping.html</link>
 	</tutorials>
 	<members>
 		<member name="auto_exposure_darker_speed" type="float" setter="set_auto_exposure_darker_speed" getter="get_auto_exposure_darker_speed" default="0.5">

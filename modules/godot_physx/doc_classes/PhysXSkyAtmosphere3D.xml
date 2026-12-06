@@ -11,6 +11,7 @@
 		Cost on an RTX 5070 at 1080p, with the sun moving every frame (the sky view table and Godot's radiance map redone each frame): about 0.12 ms over no sky, a little less than [PhysicalSkyMaterial]; the cloud layer adds about 0.05 ms. Needs a RenderingDevice renderer (Forward+ or Mobile).
 	</description>
 	<tutorials>
+		<link title="Diginaat Engine docs: PhysX: Camera, Sky and Lighting Effects">https://diginaat.github.io/godot/wiki/PhysX-Visual-Effects.html</link>
 	</tutorials>
 	<methods>
 		<method name="get_sky" qualifiers="const">

@@ -29,6 +29,7 @@
 		[b]Note:[/b] This class shouldn't be instantiated directly. Instead, access the singleton using [method EditorInterface.get_editor_settings].
 	</description>
 	<tutorials>
+		<link title="Diginaat Engine docs: Editor Features">https://diginaat.github.io/godot/wiki/Editor-Features.html</link>
 	</tutorials>
 	<methods>
 		<method name="add_property_info">

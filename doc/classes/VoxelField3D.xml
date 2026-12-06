@@ -10,6 +10,7 @@
 		[b]Note:[/b] Experimental. Needs a RenderingDevice renderer (Forward+ or Mobile); draws nothing with Compatibility.
 	</description>
 	<tutorials>
+		<link title="Diginaat Engine docs: Large Worlds and GPU Rendering">https://diginaat.github.io/godot/wiki/Large-Worlds-and-GPU-Rendering.html</link>
 	</tutorials>
 	<methods>
 		<method name="get_gpu_memory_usage" qualifiers="const">

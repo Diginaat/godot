@@ -32,6 +32,7 @@
 	</description>
 	<tutorials>
 		<link title="Making plugins">$DOCS_URL/tutorials/plugins/editor/making_plugins.html</link>
+		<link title="Diginaat Engine docs: Editor Features">https://diginaat.github.io/godot/wiki/Editor-Features.html</link>
 	</tutorials>
 	<methods>
 		<method name="_load_layout_from_config" qualifiers="virtual">

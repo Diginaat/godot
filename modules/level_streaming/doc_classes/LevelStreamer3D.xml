@@ -11,6 +11,7 @@
 		In the editor every cell's scene is shown (see [member preview_in_editor]); the preview is never saved into the level. On export, the cells' scenes are added to presets that export only selected scenes and their dependencies. A project without a streamer pays nothing per frame.
 	</description>
 	<tutorials>
+		<link title="Diginaat Engine docs: Level Streaming">https://diginaat.github.io/godot/wiki/Level-Streaming.html</link>
 	</tutorials>
 	<methods>
 		<method name="clear_prefetch">

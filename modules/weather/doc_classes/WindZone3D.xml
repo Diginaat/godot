@@ -20,6 +20,7 @@
 		[/codeblock]
 	</description>
 	<tutorials>
+		<link title="Diginaat Engine docs: Weather and Wind">https://diginaat.github.io/godot/wiki/Weather-and-Wind.html</link>
 	</tutorials>
 	<methods>
 		<method name="get_wind_at" qualifiers="const">

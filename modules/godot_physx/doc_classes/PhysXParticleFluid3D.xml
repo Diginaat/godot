@@ -11,6 +11,7 @@
 		The [b]PBD[/b] solver only does anything when [member ProjectSettings.physics/3d/physics_engine] is set to [code skip-lint]PhysX[/code] (it runs through the Godot PhysX physics server). If it resolves to the PBD solver without a CUDA device it is inert and emits a warning. The [b]MPM solver is the exception[/b]: it runs on any GPU through its own compute shaders and works regardless of the physics engine setting -- only the PBD path requires the PhysX engine.
 	</description>
 	<tutorials>
+		<link title="Diginaat Engine docs: PhysX: Fluids and Granular Materials">https://diginaat.github.io/godot/wiki/PhysX-Fluids-and-Granular.html</link>
 	</tutorials>
 	<methods>
 		<method name="clear">

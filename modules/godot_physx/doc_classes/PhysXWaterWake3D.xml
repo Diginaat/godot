@@ -13,6 +13,7 @@
 		Water with an interactive shore ripple grid can carry a body's ripples there instead (see [member PhysXBuoyancy3D.disturb_water]); [member shore_grid_fade] fades the wake out over that grid.
 	</description>
 	<tutorials>
+		<link title="Diginaat Engine docs: PhysX: Water and Boats">https://diginaat.github.io/godot/wiki/PhysX-Water-and-Boats.html</link>
 	</tutorials>
 	<methods>
 		<method name="add_foam">

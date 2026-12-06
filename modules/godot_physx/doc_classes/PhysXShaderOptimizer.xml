@@ -18,6 +18,7 @@
 		Needs a rendering device: with [code]--headless[/code] shaders report no parameters, and the default values can't be compared.
 	</description>
 	<tutorials>
+		<link title="Diginaat Engine docs: PhysX: Setup and Settings">https://diginaat.github.io/godot/wiki/PhysX-Setup-and-Settings.html</link>
 	</tutorials>
 	<methods>
 		<method name="code_without_defaults" qualifiers="static">

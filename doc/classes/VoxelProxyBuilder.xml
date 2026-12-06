@@ -9,6 +9,7 @@
 		[b]Note:[/b] Experimental. The proxy is an ordinary [ArrayMesh] with a [ShaderMaterial]; it does not change how the source meshes render.
 	</description>
 	<tutorials>
+		<link title="Diginaat Engine docs: Large Worlds and GPU Rendering">https://diginaat.github.io/godot/wiki/Large-Worlds-and-GPU-Rendering.html</link>
 	</tutorials>
 	<methods>
 		<method name="add_mesh">

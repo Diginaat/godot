@@ -8,6 +8,7 @@
 		Blast can't stop partway through a stage, so how far along a stage is can't be known, and [method cancel] takes effect when the running stage ends. For a detailed mesh, cleaning it up (stage 2) takes most of the time.
 	</description>
 	<tutorials>
+		<link title="Diginaat Engine docs: PhysX: Destruction and Debris">https://diginaat.github.io/godot/wiki/PhysX-Destruction-and-Debris.html</link>
 	</tutorials>
 	<methods>
 		<method name="cancel">

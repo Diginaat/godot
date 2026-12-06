@@ -9,6 +9,7 @@
 		[b]Note:[/b] Experimental.
 	</description>
 	<tutorials>
+		<link title="Diginaat Engine docs: Large Worlds and GPU Rendering">https://diginaat.github.io/godot/wiki/Large-Worlds-and-GPU-Rendering.html</link>
 	</tutorials>
 	<methods>
 		<method name="count_splats" qualifiers="const">

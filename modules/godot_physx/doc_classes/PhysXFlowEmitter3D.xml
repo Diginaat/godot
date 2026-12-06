@@ -8,6 +8,7 @@
 		With [member collision] on, it's a solid instead: the gas inside it takes on its motion and holds nothing. Physics bodies near the gas are solids already (see [member PhysXFlow3D.collide_with_bodies]); this is for shapes that aren't physics bodies.
 	</description>
 	<tutorials>
+		<link title="Diginaat Engine docs: PhysX: Smoke, Fire and Dust (Flow)">https://diginaat.github.io/godot/wiki/PhysX-Smoke-and-Fire.html</link>
 	</tutorials>
 	<methods>
 		<method name="get_flow" qualifiers="const">

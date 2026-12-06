@@ -11,6 +11,7 @@
 		[b]Mass:[/b] [member auto_mass] computes a default from the intact mesh's real volume × a fixed internal density (~2200 kg/m³, roughly concrete) -- read-only in the Inspector while it's on, so it shows what the object would actually weigh. Uncheck it for a true, freely-editable override. Either way, [member mass] is the [i]whole intact object's[/i] mass; once fractured, each piece gets a share of it proportional to its own volume, not a flat split.
 	</description>
 	<tutorials>
+		<link title="Diginaat Engine docs: PhysX: Destruction and Debris">https://diginaat.github.io/godot/wiki/PhysX-Destruction-and-Debris.html</link>
 	</tutorials>
 	<methods>
 		<method name="apply_radial_damage">
