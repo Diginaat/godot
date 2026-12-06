@@ -50,9 +50,10 @@ The code is MIT licensed. PhysX, Blast and Flow are BSD-3-Clause, and NVIDIA's D
 
 ## Credits
 
-The PhysX 5 module is made by **[Wild Ox Studios](https://www.youtube.com/@WildOxStudios)**
-([uno1982](https://github.com/uno1982)). See [[PhysX Physics]] for their links. Thanks also to the Godot contributors, NVIDIA's RTX team,
-and [Snesmocha](https://github.com/Snesmocha) (mocha) for all the help with the core optimization of this fork, including the GPU and core engine improvements.
+- **[Godot Engine](https://godotengine.org)** ([source](https://github.com/godotengine/godot), [documentation](https://docs.godotengine.org)): the engine this fork is built on, made by the Godot Foundation and its contributors.
+- **NVIDIA RTX branch** ([NVIDIA-RTX/godot](https://github.com/NVIDIA-RTX/godot), branch [`nvidia-pt-dlss`](https://github.com/NVIDIA-RTX/godot/tree/nvidia-pt-dlss)): the path tracer, DLSS Super Resolution, DLSS Ray Reconstruction, NVIDIA Reflex and Nsight Aftermath, built on the [NVIDIA Streamline SDK](https://github.com/NVIDIA-RTX/Streamline) ([product page](https://developer.nvidia.com/rtx/streamline)).
+- **PhysX module:** made by **[Wild Ox Studios](https://www.youtube.com/@WildOxStudios)** ([uno1982](https://github.com/uno1982)). See [[PhysX Physics]] for their links.
+- **[Snesmocha](https://github.com/Snesmocha)** (mocha): for all the help with the core optimization of this fork, including the GPU and core engine improvements.
 
 ## Experimental features
 
