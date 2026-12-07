@@ -1,14 +1,7 @@
-<p align="center">
-  <img src="docs/images/logo/diginaat-engine-logo-black.png" width="560" alt="Diginaat Engine logo">
-</p>
-
-# Diginaat Engine
-
 A community fork of **[Godot Engine](https://github.com/godotengine/godot)** with DDGI, a path tracer, NVIDIA DLSS, PhysX 5, a GPU-driven renderer for big worlds, native weather and a sharper editor.
 
 <sub>*Disclaimer: made in Vibe Code Paradise. I cannot support everyone, so I want developers to fork this, use it as a base to start from, and fix bugs and keep developing it themselves.*</sub>
-
-**[Documentation](https://diginaat.github.io/godot/)** · **[Wiki](https://github.com/Diginaat/godot/wiki)** · **[Download](https://github.com/Diginaat/godot/releases)** · **[Third-party licenses](THIRD_PARTY_LICENSES.md)**
+**[Download](https://github.com/Diginaat/godot/releases)** · **[Third-party licenses](THIRD_PARTY_LICENSES.md)**
 
 > [!WARNING]
 > **Back up your project first.** Opening a project with this engine can break it, and it may no longer open or work in official Godot afterwards. The project manager warns you, but it does not make a backup. Copy your whole project folder before you open it for the first time.
