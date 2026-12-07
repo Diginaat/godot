@@ -1,5 +1,10 @@
 # Update log
 
+## 2026-12-07 (documentation branding)
+
+* **Updated**: the [repository, GitHub Pages, and GitHub Wiki](/project/overview.md)
+  use text branding for the Godot fork and no longer carry custom fork logos.
+
 ## 2026-12-07 (engine display name)
 
 * **Restored**: the [editor's upstream display name](/project/overview.md),
@@ -1201,7 +1206,7 @@
 * **Updated**: release 0.9.1 (weather and wind, shadow speed-ups) in
   CUSTOM_BUILD.md; README.md lists the weather, the performance work and a
   Credits section.
-* **Updated**: the engine calls itself "Godot Diginaat" (window titles,
+* **Updated**: introduced fork branding (window titles,
   startup header, version button), set in `methods.get_version_info()`.
 
 ## 2026-11-08 (render speed: shadow LODs, grass)

@@ -153,7 +153,7 @@ Read with: [AGENTS.md](AGENTS.md) (entry point), [CUSTOM_BUILD.md](CUSTOM_BUILD.
   The packaging script's default is the public package.
 - Naming (details in CUSTOM_BUILD.md, "Versioning"): own version in
   `CUSTOM_VERSION`; tag `godot<base>-diginaat-physx-v<own>` (before 0.9.0:
-  `-nvidia-rt-dlss-physx-`); title `Godot Diginaat + PhysX (Godot <base>) v<own>`;
+  `-nvidia-rt-dlss-physx-`); title `Godot fork Diginaat + PhysX (Godot <base>) v<own>`;
   zip `godot_<major>.<minor>-diginaat-physx_v<own>-editor_windows_amd64[_mono].zip`.
   Git tags can't contain spaces, `+` or brackets.
 - Editor zips keep the files at the zip root, with no wrapping folder. Never

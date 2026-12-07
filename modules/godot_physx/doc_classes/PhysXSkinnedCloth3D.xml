@@ -11,7 +11,7 @@
 		Runs only in a running game, not in the editor. The node should process after whatever poses the skeleton (an [AnimationPlayer] or [AnimationTree]); its default [member Node.process_priority] of [code]100[/code] does that.
 	</description>
 	<tutorials>
-		<link title="Diginaat Engine docs: PhysX: Cloth, Soft Bodies and Hair">https://diginaat.github.io/godot/wiki/PhysX-Cloth-and-Hair.html</link>
+		<link title="Godot fork docs: PhysX: Cloth, Soft Bodies and Hair">https://diginaat.github.io/godot/wiki/PhysX-Cloth-and-Hair.html</link>
 	</tutorials>
 	<methods>
 		<method name="compute_height_ramp" qualifiers="const">

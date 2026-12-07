@@ -10,7 +10,7 @@
 		Only runs in an actual running game, never in the editor -- placing or moving the node in the Inspector does not simulate or fall under gravity.
 	</description>
 	<tutorials>
-		<link title="Diginaat Engine docs: PhysX: Vehicles">https://diginaat.github.io/godot/wiki/PhysX-Vehicles.html</link>
+		<link title="Godot fork docs: PhysX: Vehicles">https://diginaat.github.io/godot/wiki/PhysX-Vehicles.html</link>
 	</tutorials>
 	<methods>
 		<method name="add_collision_exception_with">

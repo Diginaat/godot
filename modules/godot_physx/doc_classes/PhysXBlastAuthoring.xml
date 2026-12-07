@@ -8,7 +8,7 @@
 		The result carries the cooked NvBlast asset plus the per-chunk render geometry; feed it to a [PhysXDestructible3D] via its [member PhysXDestructible3D.blast_asset] property.
 	</description>
 	<tutorials>
-		<link title="Diginaat Engine docs: PhysX: Destruction and Debris">https://diginaat.github.io/godot/wiki/PhysX-Destruction-and-Debris.html</link>
+		<link title="Godot fork docs: PhysX: Destruction and Debris">https://diginaat.github.io/godot/wiki/PhysX-Destruction-and-Debris.html</link>
 	</tutorials>
 	<methods>
 		<method name="fracture_mesh">

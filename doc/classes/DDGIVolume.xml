@@ -14,8 +14,8 @@
 			[b]Note:[/b] The probe grid is always aligned with the world axes; the node's rotation and scale are ignored.
 	</description>
 	<tutorials>
-		<link title="Diginaat Engine docs: DDGI Global Illumination">https://diginaat.github.io/godot/wiki/DDGI-Global-Illumination.html</link>
-		<link title="Diginaat Engine docs: Reflections">https://diginaat.github.io/godot/wiki/Reflections.html</link>
+		<link title="Godot fork docs: DDGI Global Illumination">https://diginaat.github.io/godot/wiki/DDGI-Global-Illumination.html</link>
+		<link title="Godot fork docs: Reflections">https://diginaat.github.io/godot/wiki/Reflections.html</link>
 	</tutorials>
 	<methods>
 		<method name="bake">

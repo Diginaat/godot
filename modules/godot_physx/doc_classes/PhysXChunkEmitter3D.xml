@@ -10,7 +10,7 @@
 		[member max_active] is a hard budget shared by every chunk this emitter has spawned, burst or continuous: once it is reached, the oldest chunks are freed to make room. [member lifetime] additionally recycles a chunk after it has been alive that long, even under budget, so chunks do not linger forever.
 	</description>
 	<tutorials>
-		<link title="Diginaat Engine docs: PhysX: Destruction and Debris">https://diginaat.github.io/godot/wiki/PhysX-Destruction-and-Debris.html</link>
+		<link title="Godot fork docs: PhysX: Destruction and Debris">https://diginaat.github.io/godot/wiki/PhysX-Destruction-and-Debris.html</link>
 	</tutorials>
 	<methods>
 		<method name="clear">

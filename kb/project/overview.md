@@ -21,6 +21,9 @@ denoiser (in progress), and XeGTAO ambient occlusion (in progress). The
 procedures are in [CUSTOM_BUILD.md](../../CUSTOM_BUILD.md).[^custom-build]
 
 The editor uses the upstream display name, `Godot Engine`, from `version.py`.
+The [documentation site](https://diginaat.github.io/godot/) and
+[GitHub Wiki](https://github.com/Diginaat/godot/wiki) identify the project as
+`Godot fork Diginaat` and use text for the site branding.
 
 # Branches
 

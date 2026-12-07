@@ -1,4 +1,4 @@
-"""Adds links to the Diginaat Engine documentation site to the class reference.
+"""Adds links to the fork's documentation site to the class reference.
 
 The editor's help shows each class's <tutorials> links. The fork's own classes, and the stock classes the
 fork extended, get a link to the page of the documentation site that explains them. Running it twice
@@ -19,7 +19,7 @@ ROOT = subprocess.check_output(["git", "rev-parse", "--show-toplevel"], text=Tru
 os.chdir(ROOT)
 
 SITE = "https://diginaat.github.io/godot/wiki/"
-PREFIX = "Diginaat Engine docs: "
+PREFIX = "Godot fork docs: "
 
 # Page file name (without .html) and the title shown in the editor.
 P = {

@@ -10,7 +10,7 @@
 		Needs volumetric fog, so [constant Weather.QUALITY_LOW] turns the haze off; the uniform fog of the [WeatherLightingEffect] remains. Medium quality uses a coarser noise texture.
 	</description>
 	<tutorials>
-		<link title="Diginaat Engine docs: Weather and Wind">https://diginaat.github.io/godot/wiki/Weather-and-Wind.html</link>
+		<link title="Godot fork docs: Weather and Wind">https://diginaat.github.io/godot/wiki/Weather-and-Wind.html</link>
 	</tutorials>
 	<methods>
 		<method name="get_ground_height" qualifiers="const">

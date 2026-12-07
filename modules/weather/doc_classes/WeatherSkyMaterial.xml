@@ -9,7 +9,7 @@
 		Saved materials refer to the shader by its path, so they use the current version of the built-in shader.
 	</description>
 	<tutorials>
-		<link title="Diginaat Engine docs: Weather and Wind">https://diginaat.github.io/godot/wiki/Weather-and-Wind.html</link>
+		<link title="Godot fork docs: Weather and Wind">https://diginaat.github.io/godot/wiki/Weather-and-Wind.html</link>
 	</tutorials>
 	<members>
 		<member name="shader" type="Shader" setter="set_shader" getter="get_shader" overrides="ShaderMaterial" default="null" />

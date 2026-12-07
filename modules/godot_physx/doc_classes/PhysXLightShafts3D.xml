@@ -12,7 +12,7 @@
 		The rays only show while the sun is on screen or near it: they fade out over [member edge_fade] as the sun leaves the screen, and nothing is drawn while it is behind the camera, with an orthogonal [Camera3D], or while this node or its light is hidden. Only one [PhysXLightShafts3D] is drawn per frame; with several, which one is unspecified.
 	</description>
 	<tutorials>
-		<link title="Diginaat Engine docs: PhysX: Camera, Sky and Lighting Effects">https://diginaat.github.io/godot/wiki/PhysX-Visual-Effects.html</link>
+		<link title="Godot fork docs: PhysX: Camera, Sky and Lighting Effects">https://diginaat.github.io/godot/wiki/PhysX-Visual-Effects.html</link>
 	</tutorials>
 	<members>
 		<member name="edge_fade" type="float" setter="set_edge_fade" getter="get_edge_fade" default="0.3">

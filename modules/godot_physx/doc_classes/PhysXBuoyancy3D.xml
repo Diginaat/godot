@@ -9,7 +9,7 @@
 		It only applies [RigidBody3D] forces, so it works with whichever physics engine is selected, not just PhysX. For a powered boat, add a [PhysXBoat3D] next to it, and a [PhysXWaterWake3D] for its wake: the body floats on the water without its own wake (other bodies ride it).
 	</description>
 	<tutorials>
-		<link title="Diginaat Engine docs: PhysX: Water and Boats">https://diginaat.github.io/godot/wiki/PhysX-Water-and-Boats.html</link>
+		<link title="Godot fork docs: PhysX: Water and Boats">https://diginaat.github.io/godot/wiki/PhysX-Water-and-Boats.html</link>
 	</tutorials>
 	<methods>
 		<method name="get_effective_sample_points" qualifiers="const">

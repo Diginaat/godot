@@ -10,7 +10,7 @@
 		Feeds the [PhysXFlow3D] its [member flow] path points at; with [member flow] empty it feeds the scene's only [PhysXFlow3D]. The points are copied to the GPU every step: a few thousand cost little.
 	</description>
 	<tutorials>
-		<link title="Diginaat Engine docs: PhysX: Smoke, Fire and Dust (Flow)">https://diginaat.github.io/godot/wiki/PhysX-Smoke-and-Fire.html</link>
+		<link title="Godot fork docs: PhysX: Smoke, Fire and Dust (Flow)">https://diginaat.github.io/godot/wiki/PhysX-Smoke-and-Fire.html</link>
 	</tutorials>
 	<methods>
 		<method name="clear_points">

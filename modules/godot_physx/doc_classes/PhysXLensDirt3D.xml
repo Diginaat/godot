@@ -10,7 +10,7 @@
 		Works with the Forward+ and Mobile renderers, not Compatibility (which has no compositor effects). Only one [PhysXLensDirt3D] is drawn per frame; with several, which one is unspecified.
 	</description>
 	<tutorials>
-		<link title="Diginaat Engine docs: PhysX: Camera, Sky and Lighting Effects">https://diginaat.github.io/godot/wiki/PhysX-Visual-Effects.html</link>
+		<link title="Godot fork docs: PhysX: Camera, Sky and Lighting Effects">https://diginaat.github.io/godot/wiki/PhysX-Visual-Effects.html</link>
 	</tutorials>
 	<members>
 		<member name="dirt_texture" type="Texture2D" setter="set_dirt_texture" getter="get_dirt_texture">

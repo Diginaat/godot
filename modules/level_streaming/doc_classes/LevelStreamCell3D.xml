@@ -8,7 +8,7 @@
 		Each cell has a [member cell_id] that saved state and neighbors refer to. A new cell gets one from its node name; keep it when renaming the node. The editor warns about a missing streamer, a missing or duplicate ID, a missing scene, an unload distance below the preload distance, an empty size and unknown neighbors.
 	</description>
 	<tutorials>
-		<link title="Diginaat Engine docs: Level Streaming">https://diginaat.github.io/godot/wiki/Level-Streaming.html</link>
+		<link title="Godot fork docs: Level Streaming">https://diginaat.github.io/godot/wiki/Level-Streaming.html</link>
 	</tutorials>
 	<methods>
 		<method name="contains" qualifiers="const">

@@ -9,7 +9,7 @@
 		Under a parent that is not a [RigidBody3D], it only computes the force; read it with [method get_wind_force], for example to push a [CharacterBody3D] from a script.
 	</description>
 	<tutorials>
-		<link title="Diginaat Engine docs: Weather and Wind">https://diginaat.github.io/godot/wiki/Weather-and-Wind.html</link>
+		<link title="Godot fork docs: Weather and Wind">https://diginaat.github.io/godot/wiki/Weather-and-Wind.html</link>
 	</tutorials>
 	<methods>
 		<method name="get_effective_area" qualifiers="const">

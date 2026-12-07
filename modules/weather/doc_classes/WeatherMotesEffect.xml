@@ -8,7 +8,7 @@
 		Their number follows the weather's fog density and the rain. The motes wrap around inside the box, so they follow any wind at once and the box stays full. [constant Weather.QUALITY_LOW] has none; higher quality levels have more ([method get_max_motes]).
 	</description>
 	<tutorials>
-		<link title="Diginaat Engine docs: Weather and Wind">https://diginaat.github.io/godot/wiki/Weather-and-Wind.html</link>
+		<link title="Godot fork docs: Weather and Wind">https://diginaat.github.io/godot/wiki/Weather-and-Wind.html</link>
 	</tutorials>
 	<methods>
 		<method name="get_intensity" qualifiers="const">

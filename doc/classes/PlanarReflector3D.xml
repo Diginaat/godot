@@ -11,7 +11,7 @@
 		[b]Note:[/b] Only supported by the Forward+ renderer, in single view (not in XR). The reflection uses the last frame's image, reprojected; fast moving objects can lag slightly in it.
 	</description>
 	<tutorials>
-		<link title="Diginaat Engine docs: Reflections">https://diginaat.github.io/godot/wiki/Reflections.html</link>
+		<link title="Godot fork docs: Reflections">https://diginaat.github.io/godot/wiki/Reflections.html</link>
 	</tutorials>
 	<members>
 		<member name="intensity" type="float" setter="set_intensity" getter="get_intensity" default="1.0">

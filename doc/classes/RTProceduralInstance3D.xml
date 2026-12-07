@@ -10,7 +10,7 @@
 		[b]Note:[/b] Requires a GPU with hardware ray tracing support and path tracing enabled in the [Environment].
 	</description>
 	<tutorials>
-		<link title="Diginaat Engine docs: Path Tracing and DLSS">https://diginaat.github.io/godot/wiki/Path-Tracing-and-DLSS.html</link>
+		<link title="Godot fork docs: Path Tracing and DLSS">https://diginaat.github.io/godot/wiki/Path-Tracing-and-DLSS.html</link>
 	</tutorials>
 	<methods>
 		<method name="is_multi_aabb" qualifiers="const">

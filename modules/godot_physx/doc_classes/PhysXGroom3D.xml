@@ -11,7 +11,7 @@
 		[b]Note:[/b] [member GeometryInstance3D.material_override], [member GeometryInstance3D.material_overlay] and [member GeometryInstance3D.transparency] aren't used (they're hidden): the hair's own shader is what draws each strand, and its look is this node's ([member root_color], [member tip_color], [member roughness], [member shading_model]). Set from a script, an override hides the hair, and transparency fades only Mesh hair, drawing it without depth (it sorts wrongly against other transparent things).
 	</description>
 	<tutorials>
-		<link title="Diginaat Engine docs: PhysX: Cloth, Soft Bodies and Hair">https://diginaat.github.io/godot/wiki/PhysX-Cloth-and-Hair.html</link>
+		<link title="Godot fork docs: PhysX: Cloth, Soft Bodies and Hair">https://diginaat.github.io/godot/wiki/PhysX-Cloth-and-Hair.html</link>
 	</tutorials>
 	<methods>
 		<method name="get_drawn_strand_count" qualifiers="const">

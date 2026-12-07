@@ -16,10 +16,10 @@
 		<link title="High dynamic range lighting">$DOCS_URL/tutorials/3d/high_dynamic_range.html</link>
 		<link title="3D Material Testers Demo">https://store.godotengine.org/asset/godot-foundation/material-testers-demo/</link>
 		<link title="Third Person Shooter (TPS) Demo">https://store.godotengine.org/asset/godot-foundation/third-person-shooter-demo/</link>
-		<link title="Diginaat Engine docs: Path Tracing and DLSS">https://diginaat.github.io/godot/wiki/Path-Tracing-and-DLSS.html</link>
-		<link title="Diginaat Engine docs: DDGI Global Illumination">https://diginaat.github.io/godot/wiki/DDGI-Global-Illumination.html</link>
-		<link title="Diginaat Engine docs: Color and Tonemapping">https://diginaat.github.io/godot/wiki/Color-and-Tonemapping.html</link>
-		<link title="Diginaat Engine docs: Atmosphere and Sky">https://diginaat.github.io/godot/wiki/Atmosphere-and-Sky.html</link>
+		<link title="Godot fork docs: Path Tracing and DLSS">https://diginaat.github.io/godot/wiki/Path-Tracing-and-DLSS.html</link>
+		<link title="Godot fork docs: DDGI Global Illumination">https://diginaat.github.io/godot/wiki/DDGI-Global-Illumination.html</link>
+		<link title="Godot fork docs: Color and Tonemapping">https://diginaat.github.io/godot/wiki/Color-and-Tonemapping.html</link>
+		<link title="Godot fork docs: Atmosphere and Sky">https://diginaat.github.io/godot/wiki/Atmosphere-and-Sky.html</link>
 	</tutorials>
 	<methods>
 		<method name="get_glow_level" qualifiers="const">

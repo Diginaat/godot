@@ -7,7 +7,7 @@
 		Clouds dim the sun and soften its shadows (clouds act like a softbox), an overcast removes the sun's highlights, storm clouds darken the sky light (and with it ambient light, reflections and GI), thick clouds lower the exposure, weather fog adds to the volumetric fog, and distance fog takes the horizon's color so far hills fade into the sky.
 	</description>
 	<tutorials>
-		<link title="Diginaat Engine docs: Weather and Wind">https://diginaat.github.io/godot/wiki/Weather-and-Wind.html</link>
+		<link title="Godot fork docs: Weather and Wind">https://diginaat.github.io/godot/wiki/Weather-and-Wind.html</link>
 	</tutorials>
 	<members>
 		<member name="overcast_shadow_blur" type="float" setter="set_overcast_shadow_blur" getter="get_overcast_shadow_blur" default="6.0">

@@ -8,7 +8,7 @@
 		Light and heavy rain crossfade as the rain gets heavier. The wind sound follows the wind speed at the camera, gusts included, up to full loudness at [member wind_full_speed]. Thunder answers every [signal Weather.lightning_struck] after the time sound takes to travel the distance (343 m/s): near strikes crack, far ones only rumble, through a low-pass filter and a reverb on the [code]WeatherThunder[/code] audio bus, which the effect creates while it runs and sends to [member audio_bus].
 	</description>
 	<tutorials>
-		<link title="Diginaat Engine docs: Weather and Wind">https://diginaat.github.io/godot/wiki/Weather-and-Wind.html</link>
+		<link title="Godot fork docs: Weather and Wind">https://diginaat.github.io/godot/wiki/Weather-and-Wind.html</link>
 	</tutorials>
 	<methods>
 		<method name="get_pending_thunder_count" qualifiers="const">

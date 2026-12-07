@@ -10,7 +10,7 @@
 		The uniforms set every frame are [code]cloud_coverage[/code], [code]cloud_density[/code], [code]cloud_darkness[/code], [code]overcast[/code] and [code]cloud_offset[/code]; the sky's [code]sky_horizon_color[/code], [code]overcast_color[/code] and [code]sky_energy[/code] are passed on with [method Weather.set_sky_colors]. Keep this effect before [WeatherLightingEffect] in [member Weather.effects], so the lighting matches the sky.
 	</description>
 	<tutorials>
-		<link title="Diginaat Engine docs: Weather and Wind">https://diginaat.github.io/godot/wiki/Weather-and-Wind.html</link>
+		<link title="Godot fork docs: Weather and Wind">https://diginaat.github.io/godot/wiki/Weather-and-Wind.html</link>
 	</tutorials>
 	<methods>
 		<method name="create_default_material" qualifiers="static">

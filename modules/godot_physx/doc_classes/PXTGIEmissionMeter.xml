@@ -16,7 +16,7 @@
 		[/codeblock]
 	</description>
 	<tutorials>
-		<link title="Diginaat Engine docs: PhysX: Camera, Sky and Lighting Effects">https://diginaat.github.io/godot/wiki/PhysX-Visual-Effects.html</link>
+		<link title="Godot fork docs: PhysX: Camera, Sky and Lighting Effects">https://diginaat.github.io/godot/wiki/PhysX-Visual-Effects.html</link>
 	</tutorials>
 	<methods>
 		<method name="albedo_tag" qualifiers="static">

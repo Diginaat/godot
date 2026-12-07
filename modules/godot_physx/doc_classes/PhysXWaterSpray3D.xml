@@ -15,7 +15,7 @@
 		[b]Note:[/b] save the emitters with [member GPUParticles3D.emitting] off -- this node starts them when the game runs. Particles left emitting in the edited scene keep the editor redrawing every frame, which also slows a game run from the editor.
 	</description>
 	<tutorials>
-		<link title="Diginaat Engine docs: PhysX: Water and Boats">https://diginaat.github.io/godot/wiki/PhysX-Water-and-Boats.html</link>
+		<link title="Godot fork docs: PhysX: Water and Boats">https://diginaat.github.io/godot/wiki/PhysX-Water-and-Boats.html</link>
 	</tutorials>
 	<members>
 		<member name="bow_emitters" type="NodePath[]" setter="set_bow_emitters" getter="get_bow_emitters" default="[]">

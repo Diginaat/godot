@@ -91,7 +91,7 @@ def main():
 
     plt.rcParams["font.family"] = ["Segoe UI", "DejaVu Sans"]
     fig = plt.figure(figsize=(24, 21.5), dpi=100, facecolor=SURFACE)
-    fig.text(0.04, 0.972, f"Godot Diginaat ({fork_label}) vs stock Godot 4.7.2", fontsize=34, fontweight="bold", color=TEXT)
+    fig.text(0.04, 0.972, f"Godot fork ({fork_label}) vs stock Godot 4.7.2", fontsize=34, fontweight="bold", color=TEXT)
     fig.text(0.04, 0.951, f"Only what the fork changed: GPU-driven geometry, scene runtime, PhysX.  RTX 5070, Vulkan, 1280×720, vsync off, medians of 2-3 alternating rounds, fork defaults.  {date}", fontsize=14, color=TEXT_2)
     fig.patches.append(plt.Rectangle((0.04, 0.929), 0.008, 0.009, color=FORK, transform=fig.transFigure))
     fig.text(0.052, 0.929, f"Fork ({fork_label})", fontsize=14, color=TEXT)

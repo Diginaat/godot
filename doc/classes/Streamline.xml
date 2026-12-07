@@ -7,7 +7,7 @@
 		Global streamline interface, facilitates advanced graphics features.
 	</description>
 	<tutorials>
-		<link title="Diginaat Engine docs: Path Tracing and DLSS">https://diginaat.github.io/godot/wiki/Path-Tracing-and-DLSS.html</link>
+		<link title="Godot fork docs: Path Tracing and DLSS">https://diginaat.github.io/godot/wiki/Path-Tracing-and-DLSS.html</link>
 	</tutorials>
 	<methods>
 		<method name="get_capability">

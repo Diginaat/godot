@@ -135,4 +135,4 @@ Remove-Item -Recurse -Force $stage
 Get-Item $zip | Select-Object Name, @{n = "MB"; e = { [math]::Round($_.Length / 1MB, 1) } }
 Write-Host "Engine version: $version"
 Write-Host "Release tag:    $tag"
-Write-Host "Release title:  Godot Diginaat + PhysX (Godot $godotMajor.$godotMinor-$godotStatus) v$custom"
+Write-Host "Release title:  Godot fork Diginaat + PhysX (Godot $godotMajor.$godotMinor-$godotStatus) v$custom"

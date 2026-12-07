@@ -11,7 +11,7 @@
 		[b]Units:[/b] meters and m/s, like the rest of the scene; Flow's own tuned defaults are converted at the boundary.
 	</description>
 	<tutorials>
-		<link title="Diginaat Engine docs: PhysX: Smoke, Fire and Dust (Flow)">https://diginaat.github.io/godot/wiki/PhysX-Smoke-and-Fire.html</link>
+		<link title="Godot fork docs: PhysX: Smoke, Fire and Dust (Flow)">https://diginaat.github.io/godot/wiki/PhysX-Smoke-and-Fire.html</link>
 	</tutorials>
 	<methods>
 		<method name="get_stats" qualifiers="const">

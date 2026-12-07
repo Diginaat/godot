@@ -10,8 +10,8 @@
 		[b]Note:[/b] Experimental. Requires a renderer based on [RenderingDevice] (Forward+ or Mobile); nothing is drawn with the Compatibility renderer. Blades are generated for the viewport's current camera only, so other viewports and shadow cameras see the same blades. Editor 3D viewport previews are not supported yet: blades follow only the current camera of the node's own viewport.
 	</description>
 	<tutorials>
-		<link title="Diginaat Engine docs: Large Worlds and GPU Rendering">https://diginaat.github.io/godot/wiki/Large-Worlds-and-GPU-Rendering.html</link>
-		<link title="Diginaat Engine docs: Weather and Wind">https://diginaat.github.io/godot/wiki/Weather-and-Wind.html</link>
+		<link title="Godot fork docs: Large Worlds and GPU Rendering">https://diginaat.github.io/godot/wiki/Large-Worlds-and-GPU-Rendering.html</link>
+		<link title="Godot fork docs: Weather and Wind">https://diginaat.github.io/godot/wiki/Weather-and-Wind.html</link>
 	</tutorials>
 	<methods>
 		<method name="get_generated_blade_count" qualifiers="const">

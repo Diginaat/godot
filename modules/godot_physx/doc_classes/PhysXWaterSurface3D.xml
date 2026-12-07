@@ -14,7 +14,7 @@
 		Only runs in an actual running game, never in the editor -- placing or moving the node in the Inspector does not simulate.
 	</description>
 	<tutorials>
-		<link title="Diginaat Engine docs: PhysX: Water and Boats">https://diginaat.github.io/godot/wiki/PhysX-Water-and-Boats.html</link>
+		<link title="Godot fork docs: PhysX: Water and Boats">https://diginaat.github.io/godot/wiki/PhysX-Water-and-Boats.html</link>
 	</tutorials>
 	<methods>
 		<method name="clear_sphere">

@@ -8,7 +8,7 @@
 		Exactly 2 of a [PhysXVehicle3D]'s 4 wheels (the front axle), or 1 of a [PhysXMotorcycle3D]'s 2 (the front wheel), must have [member use_as_steering] enabled -- the vehicle shows a configuration warning if that is not the case.
 	</description>
 	<tutorials>
-		<link title="Diginaat Engine docs: PhysX: Vehicles">https://diginaat.github.io/godot/wiki/PhysX-Vehicles.html</link>
+		<link title="Godot fork docs: PhysX: Vehicles">https://diginaat.github.io/godot/wiki/PhysX-Vehicles.html</link>
 	</tutorials>
 	<members>
 		<member name="damping_rate" type="float" setter="set_damping_rate" getter="get_damping_rate" default="0.25">

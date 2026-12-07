@@ -8,7 +8,7 @@
 		[b]Note:[/b] Creating this resource alone does not enable a renderer, streaming or voxel representation. It is derived data, not a replacement scene or material system.
 	</description>
 	<tutorials>
-		<link title="Diginaat Engine docs: Large Worlds and GPU Rendering">https://diginaat.github.io/godot/wiki/Large-Worlds-and-GPU-Rendering.html</link>
+		<link title="Godot fork docs: Large Worlds and GPU Rendering">https://diginaat.github.io/godot/wiki/Large-Worlds-and-GPU-Rendering.html</link>
 	</tutorials>
 	<methods>
 		<method name="generate">

@@ -8,7 +8,7 @@
 		The cloth collides with the rest of the physics world through [PhysicsDirectSpaceState3D] queries (independent of which 3D physics engine is active) and reacts to the wind of an [Area3D] assigned to [member wind_area]. Fix parts of the cloth in place with [member pin_mode], [member pinned_vertices] or a moving [member anchor_path].
 	</description>
 	<tutorials>
-		<link title="Diginaat Engine docs: PhysX: Cloth, Soft Bodies and Hair">https://diginaat.github.io/godot/wiki/PhysX-Cloth-and-Hair.html</link>
+		<link title="Godot fork docs: PhysX: Cloth, Soft Bodies and Hair">https://diginaat.github.io/godot/wiki/PhysX-Cloth-and-Hair.html</link>
 	</tutorials>
 	<methods>
 		<method name="get_pinned_positions" qualifiers="const">
