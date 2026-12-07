@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the Diginaat Engine site from the Markdown in source/.
+"""Build the Godot fork Diginaat site from the Markdown in source/.
 
 Usage: pip install markdown-it-py; python3 build.py
 Edit the pages in source/, run this, then commit. Only the generated files listed in GENERATED are replaced.
@@ -13,7 +13,7 @@ SRC = HERE / "source"   # Markdown pages, _Sidebar.md and images/
 OUT = HERE            # the site is written next to the sources, ready to serve
 IMG = SRC / "images"
 GENERATED = ["wiki", "images", "index.html", "style.css", "search.json", ".nojekyll"]
-NAME = "Diginaat Engine"
+NAME = "Godot fork Diginaat"
 REPO = "https://github.com/Diginaat/godot"
 
 md = MarkdownIt("commonmark").enable("table")
@@ -52,14 +52,10 @@ code{background:var(--panel);padding:2px 6px;border-radius:5px;font-size:.9em}
 pre{background:var(--panel);border:1px solid var(--line);padding:14px;border-radius:10px;overflow:auto}pre code{background:none;padding:0}
 footer{border-top:1px solid var(--line);padding:22px;text-align:center;color:var(--dim);font-size:13px}
 @media(max-width:800px){aside{display:none}main{padding:20px}#res{left:10px;width:calc(100% - 20px)}}
+@media(max-width:600px){header.top{flex-wrap:wrap;gap:8px 12px}header.top nav{width:100%;margin-left:0;flex-wrap:wrap;gap:8px 12px}#q{width:10rem;max-width:100%}}
 /* landing */
 .hero{max-width:980px;margin:0 auto;padding:90px 24px 50px;text-align:center}
-.hero .logo{width:min(560px,100%);height:auto;border-radius:18px;box-shadow:0 14px 44px #0008;margin-bottom:22px}
-.brand img{height:34px;width:auto}
-@media(prefers-color-scheme:light){.brand img{filter:invert(1)}}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .hero h1{font-size:clamp(2.4rem,6vw,4rem);margin:0;letter-spacing:-.02em}
-.hero h1 span{background:linear-gradient(90deg,var(--acc),var(--acc2));-webkit-background-clip:text;background-clip:text;color:transparent}
 .hero p{font-size:1.2rem;color:var(--dim);max-width:680px;margin:18px auto}
 .hero .made{font-size:.82rem;color:var(--dim);margin:-6px auto 22px;max-width:640px;line-height:1.5}
 .btn{display:inline-block;margin:6px;padding:11px 22px;border-radius:10px;font-weight:600;border:1px solid var(--line);color:var(--text)}
@@ -93,8 +89,8 @@ document.addEventListener('click',e=>{if(!res.contains(e.target)&&e.target!==q)r
 def head(title, root):
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{html.escape(title)}</title><meta name="description" content="{NAME}: a community fork of Godot Engine with DDGI, a path tracer, DLSS, PhysX 5, GPU-driven rendering and weather.">
-<link rel="icon" type="image/png" href="{root}images/logo/favicon.png"><link rel="stylesheet" href="{root}style.css"></head><body>
-<header class="top"><a class="brand" href="{root}index.html"><img src="{root}images/logo/diginaat-engine-logo-white-transparent.png" alt="Diginaat Engine"></a>
+<link rel="stylesheet" href="{root}style.css"></head><body>
+<header class="top"><a class="brand" href="{root}index.html">{NAME}</a>
 <input id="q" placeholder="Search the docs…" autocomplete="off"><div id="res"></div>
 <nav><a href="{root}wiki/Home.html">Docs</a><a href="{root}wiki/Getting-Started.html">Get started</a><a href="{REPO}/releases">Download</a><a href="{REPO}/blob/godot-diginaat-main/THIRD_PARTY_LICENSES.md">Licenses</a><a href="{REPO}">GitHub</a></nav></header>
 <div class="warn"><b>Back up your project first.</b> Opening a project with this engine can break it, and it may not work in official Godot afterwards. <a href="{root}wiki/Getting-Started.html">Read more</a></div>"""
@@ -162,19 +158,19 @@ CARDS = [
 def landing():
     cards = "".join(f'<div class="card"><h3>{t}{f"<span class=tag>{tag}</span>" if tag else ""}</h3><p>{d}</p><a class="more" href="wiki/{p}.html">{l} →</a></div>' for t,d,p,l,tag in CARDS)
     return head(f"{NAME}: ray traced, GPU-driven, physics-rich", "") + f"""
-<section class="hero"><img class="logo" src="images/logo/diginaat-engine-logo-black.png" alt="Diginaat Engine logo"><h1 class="sr">Diginaat Engine</h1>
+<section class="hero"><h1>{NAME}</h1>
 <p>A community fork of Godot Engine with DDGI, a path tracer, NVIDIA DLSS, PhysX 5, a GPU-driven renderer for big worlds, native weather and a sharper editor.</p>
 <p class="made">Disclaimer: made in Vibe Code Paradise. I cannot support everyone, so I want developers to fork this, use it as a base to start from, and fix bugs and keep developing it themselves.</p>
 <a class="btn p" href="{REPO}/releases">Download</a><a class="btn" href="wiki/Getting-Started.html">Get started</a><a class="btn" href="wiki/What-Is-Different.html">What is different?</a></section>
-<figure class="shot"><img src="images/editor/split_live_subway.jpg" alt="The Diginaat Engine editor: the game runs in the split panel while the 3D editor follows it with the Live Runtime view"><figcaption>The editor: the Modern Compact theme, the game in the split workspace, and the 3D editor following it with the Live Runtime view. Scene: the Godot 4 Overgrown Subway demo (ivy assets by Jaanus Jaggo, CC BY-NC).</figcaption></figure>
+<figure class="shot"><img src="images/editor/split_live_subway.jpg" alt="The Godot editor: the game runs in the split panel while the 3D editor follows it with the Live Runtime view"><figcaption>The editor: the Modern Compact theme, the game in the split workspace, and the 3D editor following it with the Live Runtime view. Scene: the Godot 4 Overgrown Subway demo (ivy assets by Jaanus Jaggo, CC BY-NC).</figcaption></figure>
 <div class="stats"><div><b>6x</b><span>faster frames in a 200k-node city</span></div><div><b>10.7x</b><span>faster scene instancing</span></div><div><b>86%</b><span>fewer shader variants (120-material test)</span></div><div><b>MIT</b><span>licensed code</span></div></div>
 <h2 class="c">See the difference</h2>
 <div class="pair"><figure><img src="images/ddgi/station_off.jpg" alt="Train station without global illumination"><b>No GI</b></figure><figure><img src="images/ddgi/station_ddgi.jpg" alt="Train station with DDGI"><b>DDGI</b></figure></div>
 <div class="pair"><figure><img src="images/ddgi/interior_off.jpg" alt="House lit through one window, no GI"><b>No GI</b></figure><figure><img src="images/ddgi/interior_ddgi.jpg" alt="House lit through one window, DDGI"><b>DDGI</b></figure></div>
-<figure class="shot"><img src="images/benchmarks/stock-compare.png" alt="Stock Godot against Diginaat Engine benchmark chart"><figcaption>Stock Godot 4.7.2 against this fork, same scenes, RTX 5070, 1280x720.</figcaption></figure>
+<figure class="shot"><img src="images/benchmarks/stock-compare.png" alt="Stock Godot against this fork, benchmark chart"><figcaption>Stock Godot 4.7.2 against this fork, same scenes, RTX 5070, 1280x720.</figcaption></figure>
 <h2 class="c">What you get</h2><div class="grid">{cards}</div>
 <h2 class="c">Built on great work</h2>
-<div class="credit"><div class="card"><img src="images/credits/godot-icon.svg" alt="Godot Engine logo"><div><h3>Godot Engine</h3><p>Diginaat Engine is a fork of Godot Engine, the free and open source game engine made by the Godot Foundation and hundreds of contributors. The engine itself, its renderer, editor and tools are theirs, and this fork keeps merging their latest work.</p>
+<div class="credit"><div class="card"><img src="images/credits/godot-icon.svg" alt="Godot Engine logo"><div><h3>Godot Engine</h3><p>This project builds on Godot Engine, the free and open source game engine made by the Godot Foundation and its contributors. The engine itself, its renderer, editor and tools are theirs, and this fork keeps merging their latest work.</p>
 <div class="links"><a href="https://godotengine.org">godotengine.org</a><a href="https://github.com/godotengine/godot">Source on GitHub</a><a href="https://docs.godotengine.org">Documentation</a></div>
 <p class="attr">Godot logo &copy; 2017 Andrea Calabr&oacute;, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. "Godot" is a trademark of the Godot Foundation.</p><div></div></div></div>
 <div class="card" style="margin-top:16px"><img src="images/credits/wild-ox-studios.jpg" alt="Wild Ox Studios logo"><div><h3>PhysX module by Wild Ox Studios</h3><p>The PhysX 5 module is made by Wild Ox Studios (uno1982 on GitHub). This fork only vendors and adapts it. All the PhysX work is theirs.</p>

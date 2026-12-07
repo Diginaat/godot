@@ -1,4 +1,4 @@
-# Diginaat Engine site
+# Godot fork Diginaat documentation site
 
 This branch (`gh-pages`) is the published site at https://diginaat.github.io/godot/.
 

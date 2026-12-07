@@ -1,8 +1,6 @@
-![Diginaat Engine](images/logo/diginaat-engine-logo-black.png)
+# Welcome to Godot fork Diginaat
 
-# Welcome to Diginaat Engine
-
-**Diginaat Engine** is a community fork of [Godot Engine](https://github.com/godotengine/godot) (based on 4.8-beta) that adds
+This community fork of [Godot Engine](https://github.com/godotengine/godot) adds
 DDGI, a path tracer, NVIDIA DLSS, PhysX 5 physics, a much faster renderer for big worlds, a native weather
 system, and a more comfortable editor.
 
@@ -81,4 +79,4 @@ not build a shipping game on them yet.
 3. **Everything is opt-in or safe by default.** Existing scenes still load. When a feature cannot run on your hardware, the
    engine falls back instead of crashing.
 
-*Diginaat Engine is an independent community fork. It is not affiliated with or endorsed by the Godot Foundation or NVIDIA. "Godot" is a trademark of the Godot Foundation; "NVIDIA", "DLSS", "RTX" and "PhysX" are trademarks of NVIDIA Corporation. They are used here only to describe what the fork is based on and works with. All credit for the base features goes to the Godot contributors, NVIDIA's RTX team, and Wild Ox Studios (uno1982).*
+*This independent community fork is not affiliated with or endorsed by the Godot Foundation or NVIDIA. "Godot" is a trademark of the Godot Foundation; "NVIDIA", "DLSS", "RTX" and "PhysX" are trademarks of NVIDIA Corporation. They are used here only to describe what the fork is based on and works with. All credit for the base features goes to the Godot contributors, NVIDIA's RTX team, and Wild Ox Studios (uno1982).*

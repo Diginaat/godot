@@ -1,4 +1,4 @@
-# What Is Different in Diginaat Engine
+# What Is Different in This Godot Fork
 
 A one-page cheat sheet of everything this fork adds to stock Godot, with **when to reach for it**.
 Each row links to a full page.
@@ -57,7 +57,6 @@ Each row links to a full page.
 ## Changes you will notice without doing anything
 
 - New projects use **Vulkan**.
-- The engine calls itself **Godot Diginaat**.
 - Shader caches from older builds are rejected and rebuilt (container version 6). This is normal.
 - Auto exposure now meters with a **histogram** by default. Set metering to *Average* for the old look.
 - GPU-driven instances and MultiMesh GPU culling are **on by default** (since 0.10.1).

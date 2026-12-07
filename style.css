@@ -24,14 +24,10 @@ code{background:var(--panel);padding:2px 6px;border-radius:5px;font-size:.9em}
 pre{background:var(--panel);border:1px solid var(--line);padding:14px;border-radius:10px;overflow:auto}pre code{background:none;padding:0}
 footer{border-top:1px solid var(--line);padding:22px;text-align:center;color:var(--dim);font-size:13px}
 @media(max-width:800px){aside{display:none}main{padding:20px}#res{left:10px;width:calc(100% - 20px)}}
+@media(max-width:600px){header.top{flex-wrap:wrap;gap:8px 12px}header.top nav{width:100%;margin-left:0;flex-wrap:wrap;gap:8px 12px}#q{width:10rem;max-width:100%}}
 /* landing */
 .hero{max-width:980px;margin:0 auto;padding:90px 24px 50px;text-align:center}
-.hero .logo{width:min(560px,100%);height:auto;border-radius:18px;box-shadow:0 14px 44px #0008;margin-bottom:22px}
-.brand img{height:34px;width:auto}
-@media(prefers-color-scheme:light){.brand img{filter:invert(1)}}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .hero h1{font-size:clamp(2.4rem,6vw,4rem);margin:0;letter-spacing:-.02em}
-.hero h1 span{background:linear-gradient(90deg,var(--acc),var(--acc2));-webkit-background-clip:text;background-clip:text;color:transparent}
 .hero p{font-size:1.2rem;color:var(--dim);max-width:680px;margin:18px auto}
 .hero .made{font-size:.82rem;color:var(--dim);margin:-6px auto 22px;max-width:640px;line-height:1.5}
 .btn{display:inline-block;margin:6px;padding:11px 22px;border-radius:10px;font-weight:600;border:1px solid var(--line);color:var(--text)}

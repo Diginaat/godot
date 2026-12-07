@@ -13,7 +13,7 @@ Downloads: [Releases page](https://github.com/Diginaat/godot/releases).
 | **0.10.3** | The project manager no longer forces a backup. It warns, with **Open Anyway** and **Cancel** |
 | **0.10.2** | Fewer shader and pipeline permutations: 3,556 to 472 variants, faster first load, 353 to 84 MB memory. SDFGI fix for GPU instances |
 | **0.10.1** | GPU-driven instances on by default. Faster scene tree (instancing 10.7x). Faster core containers. PhysX hair, background fracture, XR lens effects. New export templates required |
-| **0.9.1** | The engine calls itself "Godot Diginaat" (renamed to Diginaat Engine in the docs). Native weather and wind. Faster shadows (cached far cascades, coarser shadow LODs). Fewer GPU timestamps in `VoxelField3D` and `GrassField3D` |
+| **0.9.1** | Native weather and wind. Faster shadows (cached far cascades, coarser shadow LODs). Fewer GPU timestamps in `VoxelField3D` and `GrassField3D` |
 | **0.9.0** | New release names. Modern Compact theme. Split workspace and Live Runtime view. Large-world geometry (GPU culling, cluster LOD, far-field voxels, HZB). |
 | 0.8.1 | `PlanarReflector3D` with a mirror pass, automatic reflections from `DDGIVolume`, budgeted probes |
 | 0.8.0 | Godot 4.8-beta base. DDGI near-field rays removed. DDGI rays through glass fixed |
