@@ -155,8 +155,6 @@ builds.
   - `ShaderPreprocessor::add_define()` custom defines are applied in `_prepare_state()`.
   - Streamline/Aftermath setup, markers and cleanup in `main/main.cpp`, plus the
     `--gpu-markers`, `--debug-shaders` and `--raytracing-validation` flags.
-  - The engine name "Godot Diginaat" (`GODOT_VERSION_NAME`), set in
-    `methods.get_version_info()` so `version.py` stays as upstream has it.
   - New projects default to the Vulkan driver (`EditorNode::get_initial_settings()`),
     because path tracing needs Vulkan.
   - The project manager warns that a project can break the first time this
@@ -526,6 +524,9 @@ pin, patches or presets change.
   (`module_mono_enabled=yes` + `modules/mono/build_scripts/build_assemblies.py`).
 
 ## Versioning
+
+The editor and project manager display the upstream engine name, `Godot Engine`,
+from `version.py`.
 
 This build has its own version, separate from Godot's. It lives in
 `CUSTOM_VERSION` at the repository root (`MAJOR.MINOR.PATCH`). Godot's own

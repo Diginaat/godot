@@ -20,6 +20,8 @@ own features on top: DDGI probe global illumination, a native path tracer
 denoiser (in progress), and XeGTAO ambient occlusion (in progress). The
 procedures are in [CUSTOM_BUILD.md](../../CUSTOM_BUILD.md).[^custom-build]
 
+The editor uses the upstream display name, `Godot Engine`, from `version.py`.
+
 # Branches
 
 | Branch | Purpose |

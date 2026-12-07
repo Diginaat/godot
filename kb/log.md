@@ -1,5 +1,12 @@
 # Update log
 
+## 2026-12-07 (engine display name)
+
+* **Restored**: the [editor's upstream display name](/project/overview.md),
+  `Godot Engine`, by removing the fork-name override from generated version metadata.
+* **Prepared**: v0.11.0 for the Godot 4.8 RC base, with standard and .NET Windows release packages.
+* **Mistake**: [An incremental build kept the old engine name](/mistakes/stale-engine-name-incremental-build.md).
+
 ## 2026-12-06 (main branch renamed)
 
 * **Renamed**: the fork's default branch `nvidia-dlss-physx` -> `godot-diginaat-main` (GitHub rename, old name redirects); docs, clone commands and the packaging script updated.

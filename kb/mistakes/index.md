@@ -1,5 +1,7 @@
 # Mistakes
 
+* [An incremental build kept the old engine name](/mistakes/stale-engine-name-incremental-build.md) - check the runtime banner as well as Windows file metadata
+
 * [Analyzing whole frames with GDScript pixel loops](/mistakes/gdscript-pixel-loops-for-frame-analysis.md) - runs hit the timeout; dump raw float frames and analyze in numpy
 * [Sky-view horizon placed with acos instead of asin](/mistakes/horizon-acos-for-asin.md) - plausible pictures, 20-140 % errors near the horizon; check angle formulas at a limiting case and compare against a reference
 
