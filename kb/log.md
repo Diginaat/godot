@@ -1,5 +1,11 @@
 # Update log
 
+## 2026-12-07 (fork README)
+
+* **Updated**: the [project overview](/project/overview.md) and repository README
+  point to the published docs and distinguish Windows and Linux builds with CPU
+  or CUDA PhysX, Blast fracture, and Flow compute.
+
 ## 2026-12-07 (documentation branding)
 
 * **Updated**: the [repository, GitHub Pages, and GitHub Wiki](/project/overview.md)

@@ -24,6 +24,8 @@ The editor uses the upstream display name, `Godot Engine`, from `version.py`.
 The [documentation site](https://diginaat.github.io/godot/) and
 [GitHub Wiki](https://github.com/Diginaat/godot/wiki) identify the project as
 `Godot fork Diginaat` and use text for the site branding.
+The [repository README](../../README.md#building) covers the standard and .NET
+builds, matching export templates, and the two PhysX SDK profiles.
 
 # Branches
 
