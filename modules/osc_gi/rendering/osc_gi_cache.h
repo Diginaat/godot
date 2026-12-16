@@ -33,6 +33,7 @@
 #ifdef RD_ENABLED
 
 #include "../core/osc_gi_settings.h"
+#include "../core/osc_gi_types.h"
 #include "modules/osc_gi/shaders/osc_gi_cache.glsl.gen.h"
 #include "osc_gi_gpu_scene.h"
 
@@ -98,7 +99,8 @@ public:
 	static constexpr uint32_t ENTRY_BYTES = 2 * 16 + 64 * 8 + 2 * 9 * 16 + 2 * 16; // Surface, radiance, SH and filtered SH, material.
 	static constexpr uint32_t BLOCK_BYTES = 4 * ENTRY_BYTES + 16 + 4 + 2 * 4; // Entries, meta, free list, table.
 	static constexpr uint32_t SCRATCH_ENTRY_BYTES = 64 * 8;
-	static constexpr uint32_t GRID_CELL_BYTES = 4 + 3 * 16; // Key, irradiance, point, normal.
+	static constexpr uint32_t GRID_DATA_STRIDE = OSCGI::GRID_DATA_STRIDE;
+	static constexpr uint32_t GRID_CELL_BYTES = 4 + GRID_DATA_STRIDE * 16;
 
 	struct Statistics {
 		uint32_t block_capacity = 0;

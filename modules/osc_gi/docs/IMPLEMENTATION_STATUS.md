@@ -1,7 +1,12 @@
 # OSC-GI implementation status
 
-Last updated 2026-11-30. Branch `dev-scgi`, started from `dev` at
-`04212e1898`.
+Last updated 2026-12-17 on `module/osc-gi`.
+
+Shader/layout repair: all ten cache variants compile on Vulkan (RTX 3060).
+`devtools/test/osc_gi_shaders.ps1` passes seven 180-frame runtime cases with API
+validation: surface, grid-only, distance blend, fallback off, reflections off,
+direct debug and single-bounce debug. Grid-only remains visibly cell-quantized;
+this is not a temporal-stability or path-tracer quality acceptance result.
 
 OSC-GI renders multi-bounce diffuse light (first version, 2026-11-30):
 noisy, nearest-entry resolve, no spatial filter yet. See the table.

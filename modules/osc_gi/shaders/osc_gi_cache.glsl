@@ -313,10 +313,11 @@ layout(set = 0, binding = 1) uniform sampler nearest_sampler;
 #endif
 
 #if defined(MODE_VISIBILITY) || defined(MODE_RESOLVE) || defined(MODE_REFLECT)
-// The four entries around the pixel (index + 1, 0 none) and the pixel's
-// position between them (bilinear weights).
+// The four entries around the pixel (index + 1, 0 none). Pixel weight holds
+// bilinear xy, world cell + 1 (0 none), and distance-based surface coverage.
+// Float32 preserves every cell index exactly (at most 2^20 cells).
 layout(rgba32ui, set = 0, binding = 23) uniform restrict uimage2D pixel_entry;
-layout(rg16f, set = 0, binding = 28) uniform restrict image2D pixel_weight;
+layout(rgba32f, set = 0, binding = 28) uniform restrict image2D pixel_weight;
 layout(rgba16f, set = 0, binding = 25) uniform restrict writeonly image2D ambient_image;
 layout(rgba16f, set = 0, binding = 26) uniform restrict writeonly image2D reflection_image;
 
@@ -847,37 +848,45 @@ void main() {
 
 // --- World-space fallback (DESIGN_DECISIONS.md D5) ------------------------
 //
-// A hash grid of irradiance. A cell is a position quantized at a size that
-// grows with the distance from the camera, plus the dominant axis of the
+// A hash grid of irradiance. A cell is a position quantized at a fixed
+// world-space size, plus the dominant axis of the
 // normal (6 faces), so the two sides of a wall never share a cell.
 // Secondary entries feed the cell they lie in after each update; cells on
 // surfaces without entries (no islands: MultiMesh, procedural geometry; or
 // beyond the GI distance) are updated by MODE_GRID. The grid is read only
-// where no entry answers (ray hits and pixels), so it never blends over the
-// on-surface caches. Irradiance, not outgoing light: a reader applies its
-// own surface's albedo and emission.
+// where no entry answers, with a distance fade for visible surface entries.
+// Irradiance, not outgoing light: a reader applies its own albedo and emission.
 #if defined(MODE_VISIBILITY) || defined(MODE_SECONDARY) || defined(MODE_PRIMARY) || defined(MODE_REFLECT) || defined(MODE_GRID) || defined(MODE_RESOLVE)
 layout(set = 0, binding = 32, std430) restrict coherent buffer GridKeys {
 	uint grid_keys[]; // 0 empty, else the cell's check value.
 };
-// Per cell 3 vec4: [0] irradiance rgb, sample count; [1] sample point xyz,
+// Per cell OSC_GRID_STRIDE vec4: [0] total irradiance rgb, sample count; [1] sample point xyz,
 // last used frame (bits); [2] normal xyz, last frame a secondary entry fed
-// it (bits, 0 never).
+// it (bits, 0 never); [3] indirect-only irradiance rgb, sample count.
 layout(set = 0, binding = 33, std430) restrict coherent buffer GridData {
 	vec4 grid_data[];
 };
-// A pixel whose surface has no entries points at its grid cell:
-// pixel_entry.x = cell | OSC_GRID_PIXEL.
-#define OSC_GRID_PIXEL 0x80000000u
 #endif
 
+float osc_surface_coverage(float p_distance) {
+	float radius = max(params.camera_position.w, 1e-4);
+	return 1.0 - smoothstep(radius * 0.75, radius, p_distance);
+}
+
+float osc_allocation_distance() {
+	return params.camera_position.w * 1.20;
+}
+
 #if defined(MODE_VISIBILITY) || defined(MODE_SECONDARY) || defined(MODE_PRIMARY) || defined(MODE_REFLECT) || defined(MODE_GRID)
-// The cell's slot hash (x) and check value (y, never 0).
+// Persistent world-space grid.
+// Camera movement must not change the cache identity.
+float osc_grid_cell_size() {
+	return max(params.secondary_size * 2.0, 1e-4);
+}
+
 uvec2 osc_grid_key(vec3 p_position, vec3 p_normal) {
-	float size = max(params.secondary_size * 2.0, distance(p_position, params.camera_position.xyz) * params.pixel_angle * OSC_GRID_MIN_PIXELS);
-	uint level = uint(clamp(ceil(log2(size / max(params.secondary_size, 1e-4))), 0.0, 15.0));
-	float cell_size = params.secondary_size * exp2(float(level));
-	ivec3 c = ivec3(floor(p_position / cell_size));
+	const uint level = 1u;
+	ivec3 c = ivec3(floor(p_position / osc_grid_cell_size()));
 	vec3 an = abs(p_normal);
 	uint axis = (an.x >= an.y && an.x >= an.z) ? 0u : (an.y >= an.z ? 1u : 2u);
 	uint face = axis * 2u + (p_normal[axis] < 0.0 ? 1u : 0u);
@@ -890,37 +899,56 @@ uvec2 osc_grid_key(vec3 p_position, vec3 p_normal) {
 // whole) with the given surface point. Marks the cell used this frame.
 uint osc_grid_find(uvec2 p_key, bool p_allocate, vec3 p_position, vec3 p_normal) {
 	if (params.grid.w == 0u) {
-		return OSC_INVALID; // world_space_fallback off.
+		return OSC_INVALID;
 	}
 	for (uint probe = 0u; probe < OSC_GRID_PROBES; probe++) {
 		uint cell = (p_key.x + probe) & params.grid.x;
+		uint base = cell * OSC_GRID_STRIDE;
 		uint k = grid_keys[cell];
 		if (k == p_key.y) {
-			if (floatBitsToUint(grid_data[cell * 3u + 1u].w) != params.frame) {
-				grid_data[cell * 3u + 1u].w = uintBitsToFloat(params.frame);
-			}
+			grid_data[base + 1u].w = uintBitsToFloat(params.frame);
 			return cell;
 		}
 		if (k == 0u && !p_allocate) {
 			return OSC_INVALID;
 		}
-		if (!p_allocate || (k != 0u && params.frame - floatBitsToUint(grid_data[cell * 3u + 1u].w) <= params.lifetime)) {
+		if (!p_allocate || (k != 0u && params.frame - floatBitsToUint(grid_data[base + 1u].w) <= params.lifetime)) {
 			continue;
 		}
 		uint previous = atomicCompSwap(grid_keys[cell], k, p_key.y);
 		if (previous == k) {
-			grid_data[cell * 3u] = vec4(0.0);
-			grid_data[cell * 3u + 1u] = vec4(p_position, uintBitsToFloat(params.frame));
-			grid_data[cell * 3u + 2u] = vec4(p_normal, uintBitsToFloat(0u));
+			grid_data[base] = vec4(0.0);
+			grid_data[base + 1u] = vec4(p_position, uintBitsToFloat(params.frame));
+			grid_data[base + 2u] = vec4(p_normal, uintBitsToFloat(0u));
+			grid_data[base + 3u] = vec4(0.0);
 			return cell;
 		}
 		if (previous == p_key.y) {
 			return cell;
 		}
 	}
+
 	atomicAdd(counters[7], 1u);
 	return OSC_INVALID;
 }
+
+#if defined(MODE_SECONDARY) || defined(MODE_GRID)
+// Ray bounces need total incident light; the raster resolve must not add direct
+// light a second time. Both writers advance these two histories together.
+bool osc_grid_store_irradiance(uint p_cell, vec3 p_direct, vec3 p_indirect) {
+	uint base = p_cell * OSC_GRID_STRIDE;
+	vec4 total = grid_data[base];
+	vec4 indirect = grid_data[base + 3u];
+	vec3 total_blended = total.w > 0.0 ? mix(total.rgb, p_direct + p_indirect, 1.0 / min(total.w + 1.0, OSC_GRID_HISTORY)) : p_direct + p_indirect;
+	vec3 indirect_blended = indirect.w > 0.0 ? mix(indirect.rgb, p_indirect, 1.0 / min(indirect.w + 1.0, OSC_GRID_HISTORY)) : p_indirect;
+	if (any(isnan(total_blended)) || any(isinf(total_blended)) || any(isnan(indirect_blended)) || any(isinf(indirect_blended))) {
+		return false;
+	}
+	grid_data[base] = vec4(total_blended, total.w + 1.0);
+	grid_data[base + 3u] = vec4(indirect_blended, indirect.w + 1.0);
+	return true;
+}
+#endif
 #endif
 
 #if defined(MODE_VISIBILITY)
@@ -939,6 +967,9 @@ void main() {
 	float depth = texelFetch(sampler2D(depth_buffer, nearest_sampler), depth_pixel, 0).r;
 	uvec4 entries = uvec4(0u);
 	vec2 weights = vec2(0.0);
+	uint world_cell = OSC_INVALID;
+	float surface_coverage = 0.0;
+	bool needs_world_grid = false;
 	vec4 debug = vec4(0.0);
 
 	// Reverse Z: the far plane (sky) is at depth 0.
@@ -961,13 +992,18 @@ void main() {
 			float pixel_world = dist * params.pixel_angle;
 			OscLocation location;
 			bool has_islands = osc_hit_location(hit, pixel_world * exp2(params.primary_mip_bias), location);
+			surface_coverage = has_islands ? osc_surface_coverage(dist) : 0.0;
+			if (params.grid.w == 0u) {
+				surface_coverage = 1.0; // Disabling fallback must not fade valid surface entries.
+			}
+			needs_world_grid = !has_islands || surface_coverage < 1.0;
 			if (has_islands) {
 				// The four entries around the pixel, clamped to the island
 				// (entry centers at +0.5): bilinear weights for the resolve.
 				vec2 f = location.coord - 0.5;
 				vec2 base = floor(f);
 				vec2 frac = f - base;
-				bool allocate = dist < params.camera_position.w;
+				bool allocate = dist < osc_allocation_distance();
 				uvec2 nearest = uvec2(clamp(floor(location.coord), vec2(0.0), vec2(location.size) - 1.0));
 				bool any_ready = false;
 				for (uint k = 0u; k < 4u; k++) {
@@ -976,11 +1012,15 @@ void main() {
 					uvec2 key = osc_entry_key(location, hit.back, false, entry_coord, entry_in_block);
 					uint block = allocate ? osc_table_find_or_allocate(key, 0u) : osc_table_find(key);
 					if (block == OSC_INVALID) {
+						needs_world_grid = true;
 						continue;
 					}
 					uint entry = block * 4u + entry_in_block;
 					entries[k] = entry + 1u;
 					any_ready = any_ready || entry_surface[entry * 2u + 1u].w > 0.0;
+					if (entry_surface[entry * 2u + 1u].w <= 0.0) {
+						needs_world_grid = true;
+					}
 					if (block_meta[block].z != params.frame) {
 						block_meta[block].z = params.frame;
 					}
@@ -993,27 +1033,7 @@ void main() {
 					}
 				}
 				weights = frac;
-				if (!any_ready && allocate) {
-					// Just seen (camera moved or turned fast): none of its
-					// entries has light yet. Until their first update, the world
-					// grid cell here stands in, so new surfaces show smooth light
-					// at once instead of blocks of the environment's ambient.
-					// Only a settled cell whose own surface matches this one: a
-					// coarse cell can straddle a wall's edge and carry the other
-					// side's light (colored fringes on thin edges).
-					uint cell = osc_grid_find(osc_grid_key(hit.position, hit.normal), false, hit.position, hit.normal);
-					if (cell != OSC_INVALID) {
-						vec4 cell_irradiance = grid_data[cell * 3u];
-						vec3 cell_point = grid_data[cell * 3u + 1u].xyz;
-						vec3 cell_normal = grid_data[cell * 3u + 2u].xyz;
-						float cell_size = max(2.0 * params.secondary_size, dist * params.pixel_angle * OSC_GRID_MIN_PIXELS);
-						bool settled = cell_irradiance.w >= 4.0;
-						bool same_surface = dot(normalize(cell_normal), hit.normal) > 0.9 && abs(dot(hit.position - cell_point, hit.normal)) < 0.25 * cell_size;
-						if (settled && same_surface) {
-							entries = uvec4(cell | OSC_GRID_PIXEL, 0u, 0u, 0u);
-						}
-					}
-				}
+				needs_world_grid = needs_world_grid || !any_ready;
 				if (params.debug_mode == 1u) {
 					debug = vec4(osc_debug_color(location.island * 977u + location.slot), 1.0);
 				} else if (params.debug_mode == 2u) {
@@ -1024,14 +1044,36 @@ void main() {
 			} else {
 				debug = vec4(1.0, 0.0, 1.0, 1.0);
 			}
-			if (!has_islands) {
-				// No islands (MultiMesh, procedural geometry): the world grid
-				// cell here (D5), updated by MODE_GRID. Not for surfaces beyond
-				// the GI distance: there the grid's coarse cells measured worse
-				// than the renderer's own ambient light (outdoor view, 0.6 dB).
-				uint cell = osc_grid_find(osc_grid_key(hit.position, hit.normal), true, hit.position, hit.normal);
+			if (needs_world_grid && params.grid.w != 0u) {
+				uint cell = osc_grid_find(
+					osc_grid_key(hit.position, hit.normal),
+					true,
+					hit.position,
+					hit.normal
+				);
+
 				if (cell != OSC_INVALID) {
-					entries = uvec4(cell | OSC_GRID_PIXEL, 0u, 0u, 0u);
+					uint cell_base = cell * OSC_GRID_STRIDE;
+
+					vec3 cell_position =
+						grid_data[cell_base + 1u].xyz;
+
+					vec3 cell_normal =
+						grid_data[cell_base + 2u].xyz;
+
+					float cell_size =
+						osc_grid_cell_size();
+
+					bool same_surface =
+						dot(cell_normal, hit.normal) > 0.9 &&
+						abs(dot(
+							hit.position - cell_position,
+							hit.normal
+						)) < cell_size * 0.25;
+
+					if (same_surface) {
+						world_cell = cell;
+					}
 				}
 			}
 		}
@@ -1042,7 +1084,19 @@ void main() {
 		debug = vec4(0.0, 0.0, 0.0, 1.0);
 	}
 	imageStore(pixel_entry, pixel, entries);
-	imageStore(pixel_weight, pixel, vec4(weights, 0.0, 0.0));
+	float encoded_cell = world_cell == OSC_INVALID
+    ? 0.0
+    : float(world_cell + 1u);
+
+	imageStore(
+		pixel_weight,
+		pixel,
+		vec4(
+			weights,
+			encoded_cell,
+			surface_coverage
+		)
+	);
 	if (params.debug_mode >= 1u && params.debug_mode <= 3u) {
 		imageStore(ambient_image, pixel, debug);
 		imageStore(reflection_image, pixel, params.debug_mode == 3u ? vec4(0.0, 0.0, 0.0, -1.0) : vec4(0.0));
@@ -1058,14 +1112,14 @@ void main() {
 // shows only its emission until the cell is updated).
 vec3 osc_grid_radiance(OscHit p_hit, bool p_allocate, bool p_without_emission) {
 	// The material over the cell's size (osc_grid_key()).
-	float cell_size = max(2.0 * params.secondary_size, distance(p_hit.position, params.camera_position.xyz) * params.pixel_angle * OSC_GRID_MIN_PIXELS);
+	float cell_size = osc_grid_cell_size();
 	OscSurface surface = osc_hit_surface(p_hit, cell_size);
 	vec3 emission = p_without_emission ? vec3(0.0) : surface.emission;
 	uint cell = osc_grid_find(osc_grid_key(p_hit.position, p_hit.normal), p_allocate, p_hit.position, p_hit.normal);
 	if (cell == OSC_INVALID) {
 		return emission;
 	}
-	vec4 irradiance = grid_data[cell * 3u];
+	vec4 irradiance = grid_data[cell * OSC_GRID_STRIDE];
 	if (irradiance.w <= 0.0) {
 		return emission;
 	}
@@ -1137,7 +1191,7 @@ vec3 osc_secondary_radiance(OscHit p_hit, vec3 p_direction) {
 	if (!osc_hit_key(p_hit, true, max(params.secondary_size, far_size), key, entry_in_block)) {
 		return osc_grid_radiance(p_hit, true, without_emission); // No islands: the world grid.
 	}
-	bool near = distance(p_hit.position, params.camera_position.xyz) < params.camera_position.w;
+	bool near = distance(p_hit.position, params.camera_position.xyz) < osc_allocation_distance();
 	uint block = near ? osc_table_find_or_allocate(key, OSC_BLOCK_SECONDARY) : osc_table_find(key);
 	if (block == OSC_INVALID) {
 		return osc_grid_radiance(p_hit, true, without_emission); // Beyond the GI distance, or the pool is full.
@@ -1556,17 +1610,11 @@ void main() {
 	}
 	entry_scratch[list_slot * 64u + texel] = osc_pack_radiance(blended, 0.0);
 
-	// Feed the world grid cell this entry lies in (D5) with this update's
-	// irradiance (direct, plus pi times the mean bounce radiance).
+	// Feed both histories of the world grid cell this entry lies in (D5).
 	if (texel == 0u) {
-		vec3 irradiance = direct + OSC_PI * indirect;
 		uint cell = osc_grid_find(osc_grid_key(position.xyz, normal), true, position.xyz, normal);
-		if (cell != OSC_INVALID && !any(isnan(irradiance)) && !any(isinf(irradiance))) {
-			uint base = cell * 3u;
-			vec4 r = grid_data[base];
-			float w = 1.0 / min(r.w + 1.0, OSC_GRID_HISTORY);
-			grid_data[base] = vec4(r.w > 0.0 ? mix(r.rgb, irradiance, w) : irradiance, r.w + 1.0);
-			grid_data[base + 2u].w = uintBitsToFloat(params.frame);
+		if (cell != OSC_INVALID && osc_grid_store_irradiance(cell, direct, OSC_PI * indirect)) {
+			grid_data[cell * OSC_GRID_STRIDE + 2u].w = uintBitsToFloat(params.frame);
 		}
 	}
 }
@@ -1582,7 +1630,7 @@ void main() {
 	if (cell > params.grid.x || grid_keys[cell] == 0u) {
 		return;
 	}
-	uint base = cell * 3u;
+	uint base = cell * OSC_GRID_STRIDE;
 	vec4 point = grid_data[base + 1u];
 	if (params.frame - floatBitsToUint(point.w) > 1u) {
 		return;
@@ -1615,13 +1663,7 @@ void main() {
 		}
 		indirect /= float(OSC_GRID_RAYS);
 	}
-	vec3 irradiance = direct + OSC_PI * indirect;
-	float w = 1.0 / min(r.w + 1.0, OSC_GRID_HISTORY);
-	vec3 blended = r.w > 0.0 ? mix(r.rgb, irradiance, w) : irradiance;
-	if (any(isnan(blended)) || any(isinf(blended))) {
-		blended = vec3(0.0);
-	}
-	grid_data[base] = vec4(blended, r.w + 1.0);
+	osc_grid_store_irradiance(cell, direct, OSC_PI * indirect);
 }
 #endif
 
@@ -1930,39 +1972,99 @@ vec3 osc_entry_irradiance(uint p_entry, vec3 p_world_normal, out bool r_valid) {
 
 // The pixel's indirect diffuse light for the scene shader's GI ambient
 // buffer: rgb E / pi (the shader multiplies by the albedo), a coverage.
-vec4 osc_resolve_ambient(ivec2 p_pixel, uvec4 p_entries, vec3 p_world_normal) {
-	vec4 ambient = vec4(0.0);
+vec4 osc_resolve_ambient(
+	ivec2 p_pixel,
+	uvec4 p_entries,
+	vec3 p_world_normal
+) {
 	if ((uint(params.options.z) & 1u) == 0u) {
-		// diffuse off: no coverage, the material keeps the environment's
-		// ambient light (reflections may still come from OSC-GI).
-	} else if ((p_entries.x & OSC_GRID_PIXEL) != 0u) {
-		vec4 irradiance = grid_data[(p_entries.x & ~OSC_GRID_PIXEL) * 3u];
+		return vec4(0.0);
+	}
+
+	vec4 pixel_data = imageLoad(pixel_weight, p_pixel);
+
+	vec2 f = clamp(pixel_data.xy, vec2(0.0), vec2(1.0));
+	float surface_coverage = clamp(pixel_data.w, 0.0, 1.0);
+
+	vec4 bilinear = vec4(
+		(1.0 - f.x) * (1.0 - f.y),
+		f.x * (1.0 - f.y),
+		(1.0 - f.x) * f.y,
+		f.x * f.y
+	);
+
+	vec3 surface_e = vec3(0.0);
+	float surface_weight = 0.0;
+
+	// Resolve surface-cache irradiance.
+	for (uint k = 0u; k < 4u; k++) {
+		if (p_entries[k] == 0u || bilinear[k] <= 0.0) {
+			continue;
+		}
+
+		bool valid;
+
+		vec3 entry_e = osc_entry_irradiance(
+			p_entries[k] - 1u,
+			p_world_normal,
+			valid
+		);
+
+		if (valid) {
+			surface_e += entry_e * bilinear[k];
+			surface_weight += bilinear[k];
+		}
+	}
+
+	vec4 surface = vec4(0.0);
+
+	if (surface_weight > 0.0) {
+		surface = vec4(
+			surface_e / (surface_weight * OSC_PI),
+			min(surface_weight * 2.0, 1.0)
+		);
+	}
+
+	// Resolve indirect-only world-grid irradiance.
+	vec4 world = vec4(0.0);
+
+	if (params.grid.w != 0u &&
+		pixel_data.z >= 1.0 &&
+		pixel_data.z <= float(params.grid.x + 1u)) {
+
+		uint cell = uint(pixel_data.z) - 1u;
+		uint base = cell * OSC_GRID_STRIDE;
+
+		vec4 irradiance = grid_data[base + 3u];
+
 		if (irradiance.w > 0.0) {
-			ambient = vec4(irradiance.rgb / OSC_PI, 1.0);
-		}
-	} else if (any(notEqual(p_entries, uvec4(0u)))) {
-		vec2 f = imageLoad(pixel_weight, p_pixel).xy;
-		vec4 bilinear = vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
-		vec3 e = vec3(0.0);
-		float weight = 0.0;
-		for (uint k = 0u; k < 4u; k++) {
-			if (p_entries[k] == 0u || bilinear[k] <= 0.0) {
-				continue;
-			}
-			bool valid;
-			vec3 entry_e = osc_entry_irradiance(p_entries[k] - 1u, p_world_normal, valid);
-			if (valid) {
-				e += entry_e * bilinear[k];
-				weight += bilinear[k];
-			}
-		}
-		if (weight > 0.0) {
-			ambient = vec4(e / (weight * OSC_PI), min(weight * 2.0, 1.0));
+			world = vec4(
+				irradiance.rgb / OSC_PI,
+				clamp(irradiance.w / 4.0, 0.0, 1.0)
+			);
 		}
 	}
+
+	// Blend the two caches according to distance and validity.
+	float sw = surface.a * surface_coverage;
+	float ww = world.a * (1.0 - sw);
+
+	float total_weight = sw + ww;
+
+	vec4 ambient = vec4(0.0);
+
+	if (total_weight > 0.0) {
+		ambient = vec4(
+			(surface.rgb * sw + world.rgb * ww)
+				/ total_weight,
+			clamp(total_weight, 0.0, 1.0)
+		);
+	}
+
 	if (any(isnan(ambient)) || any(isinf(ambient))) {
-		ambient = vec4(0.0);
+		return vec4(0.0);
 	}
+
 	return ambient;
 }
 
@@ -1983,7 +2085,7 @@ void main() {
 	}
 	uvec4 entries = imageLoad(pixel_entry, pixel);
 	vec4 ambient = vec4(0.0);
-	if (any(notEqual(entries, uvec4(0u)))) {
+	if (any(notEqual(entries, uvec4(0u))) || imageLoad(pixel_weight, pixel).z >= 1.0) {
 		ivec2 nr_size = textureSize(sampler2D(normal_roughness_buffer, nearest_sampler), 0);
 		ivec2 nr_pixel = min(ivec2((vec2(pixel) + 0.5) * vec2(nr_size) / vec2(view.size)), nr_size - 1);
 		vec3 view_normal = texelFetch(sampler2D(normal_roughness_buffer, nearest_sampler), nr_pixel, 0).xyz * 2.0 - 1.0;
@@ -2019,7 +2121,8 @@ void main() {
 		return;
 	}
 	uvec4 entries = imageLoad(pixel_entry, pixel);
-	if (all(equal(entries, uvec4(0u)))) {
+	if (all(equal(entries, uvec4(0u))) &&
+		imageLoad(pixel_weight, pixel).z < 1.0) {
 		imageStore(ambient_image, pixel, vec4(0.0));
 		imageStore(reflection_image, pixel, vec4(0.0));
 		return; // Not OSC-GI's pixel.
@@ -2036,7 +2139,7 @@ void main() {
 	vec4 ambient = osc_resolve_ambient(pixel, entries, n);
 	imageStore(ambient_image, pixel, ambient);
 	imageStore(reflection_image, pixel, osc_reflection_marker(ambient));
-	if ((entries.x & OSC_GRID_PIXEL) != 0u || (roughness >= params.reflection.x && (params.reflection.y < 0.5 || roughness > 0.6))) {
+	if (all(equal(entries, uvec4(0u))) || (roughness >= params.reflection.x && (params.reflection.y < 0.5 || roughness > 0.6))) {
 		return; // World grid pixel, or no traced or glossy reflection: the marker stays.
 	}
 	float depth = texelFetch(sampler2D(depth_buffer, linear_sampler), tex_pixel, 0).r;

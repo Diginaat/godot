@@ -1,5 +1,17 @@
 # OSC-GI design decisions
 
+## World-grid layout repair (2026-12-17)
+
+Preserve the local fixed-resolution world-space key and distance-based
+surface/grid blend. Each cell has four vec4 payloads: total irradiance/count,
+sample point/last-seen frame bits, normal/secondary-fed frame bits, and
+indirect-only irradiance/count. The key is a separate uint. Ray bounces read
+total irradiance; raster diffuse reads indirect-only irradiance because direct
+light is already evaluated by the raster renderer. Both producers share the
+same history writer. Pixel metadata is RGBA32F (bilinear xy, cell + 1, coverage),
+not RG16F or a flagged primary-entry index.
+
+
 Each decision: what, why, alternatives, and what would change it.
 
 ## D1. Equal-area concentric hemisphere mapping (2026-11-30)

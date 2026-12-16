@@ -86,7 +86,7 @@ bool OSCGICache::_create_shader() {
 	modes.push_back("\n#define MODE_RESOLVE\n");
 	modes.push_back("\n#define MODE_REFLECT\n");
 	modes.push_back("\n#define MODE_GRID\n");
-	shader->initialize(modes);
+	shader->initialize(modes, vformat("\n#define OSC_GRID_STRIDE %du\n", GRID_DATA_STRIDE));
 	shader_version = shader->version_create();
 	for (int i = 0; i < MODE_MAX; i++) {
 		const RID s = shader->version_get_shader(shader_version, i);
@@ -117,7 +117,7 @@ void OSCGICache::_create_buffers() {
 	lights = zeroed(MAX_LIGHTS * sizeof(RT_LightData));
 	empty_emissive = zeroed(sizeof(RT_EmissiveMeshData));
 	grid_keys = zeroed(grid_cells * 4);
-	grid_data = zeroed(grid_cells * 3 * 16);
+	grid_data = zeroed(grid_cells * GRID_DATA_STRIDE * 16);
 
 	// Every block starts free.
 	LocalVector<uint32_t> free_blocks;
@@ -256,7 +256,7 @@ void OSCGICache::process(RenderDataRD *p_render_data, RenderSceneBuffersRD *p_re
 	}
 	if (!p_render_buffers->has_texture(scope, pixel_entry_name)) {
 		p_render_buffers->create_texture(scope, pixel_entry_name, RD::DATA_FORMAT_R32G32B32A32_UINT, RD::TEXTURE_USAGE_STORAGE_BIT, RD::TEXTURE_SAMPLES_1, size);
-		p_render_buffers->create_texture(scope, pixel_weight_name, RD::DATA_FORMAT_R16G16_SFLOAT, RD::TEXTURE_USAGE_STORAGE_BIT, RD::TEXTURE_SAMPLES_1, size);
+		p_render_buffers->create_texture(scope, pixel_weight_name, RD::DATA_FORMAT_R32G32B32A32_SFLOAT, RD::TEXTURE_USAGE_STORAGE_BIT, RD::TEXTURE_SAMPLES_1, size);
 	}
 
 	// Frame parameters.

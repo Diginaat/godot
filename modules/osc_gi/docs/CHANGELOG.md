@@ -1,5 +1,18 @@
 # OSC-GI changelog
 
+## 2026-12-17 (shader and world-grid layout repair)
+
+- Repair the malformed reflection condition; compile all ten runtime variants.
+- Keep the fixed world-space grid and separate total/indirect irradiance.
+  Both grid writers now update both histories through one finite-checked helper.
+- Supply the four-vec4 grid stride from `core/osc_gi_types.h` to the shader;
+  allocation and budgeting use the same stride. Pixel metadata uses RGBA32F,
+  preserving cell indices alongside bilinear weights and surface coverage.
+- Remove obsolete high-bit grid pixel encoding and distance-scaled grid constants.
+  Do not fade valid surface entries when world fallback is disabled.
+- Seven-case Vulkan regression runner: `devtools/test/osc_gi_shaders.ps1`.
+  Optional re-spirv forward-pointer warnings are separate from GLSL compilation.
+
 ## 2026-12-01 (denoising, D18)
 
 - Low-discrepancy sampling (R2, golden ratio family) per cache entry,

@@ -1,5 +1,7 @@
 # OSC-GI
 
+* [World-grid layout and producer agreement](/osc-gi/world-grid-layout.md) - four vec4 per cell, total versus indirect irradiance, exact pixel metadata and runtime proof
+
 On-surface radiance cache GI (`modules/osc_gi`), after Tatzgern et al.
 2024. The module's own docs are in
 [modules/osc_gi/docs](../../modules/osc_gi/docs/README.md); this section

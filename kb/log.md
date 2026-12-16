@@ -1,5 +1,12 @@
 # Update log
 
+## 2026-12-17 (OSC-GI shader repair)
+
+* **Added**: [World-grid layout and producer agreement](/osc-gi/world-grid-layout.md).
+* **Updated**: module status, changelog, design and GPU layout; seven-case Vulkan
+  runtime regression runner, all ten shader variants compiling. Visible
+  fixed-grid quantization remains a separate quality issue.
+
 ## 2026-12-01 (OSC-GI denoising)
 
 * **Added**: [Denoising OSC-GI in cache space](/osc-gi/denoising.md):

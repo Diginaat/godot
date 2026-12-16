@@ -71,6 +71,10 @@ inline constexpr uint32_t UPDATE_PHASES = 4;
 // level halves the entry count per side.
 inline constexpr uint32_t MAX_MIP_LEVELS = 8;
 
+// World-grid payload: total irradiance, point, normal, indirect irradiance.
+// Each entry is one std430 vec4; the key is a separate uint32_t.
+inline constexpr uint32_t GRID_DATA_STRIDE = 4;
+
 // Handle of a block in the GPU block pool: 24 bits of slot index and 8 bits
 // of generation, so a handle read after its block was evicted and reused
 // fails validation instead of reading another surface's light.
