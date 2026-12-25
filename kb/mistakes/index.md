@@ -1,5 +1,7 @@
 # Mistakes
 
+* [CUDA redistributable library path on Linux](/mistakes/linux-cuda-redist-library-directory.md) - NVCC found the headers but searched `lib64` for runtime archives extracted into `lib`
+
 * [An incremental build kept the old engine name](/mistakes/stale-engine-name-incremental-build.md) - check the runtime banner as well as Windows file metadata
 
 * [Analyzing whole frames with GDScript pixel loops](/mistakes/gdscript-pixel-loops-for-frame-analysis.md) - runs hit the timeout; dump raw float frames and analyze in numpy

@@ -1,5 +1,11 @@
 # Update log
 
+## 2026-12-21 (Linux CUDA toolchain)
+
+* **Mistake**: [CUDA redistributable library path on Linux](/mistakes/linux-cuda-redist-library-directory.md).
+* **Verified**: [Linux .NET editor with CUDA PhysX, Blast, and Flow](/successes/linux-cuda-mono-editor.md).
+* **Verified**: publishing the exact fork package versions to a project's mapped NuGet feed resolves `MSB4236` without changing the project's SDK reference.
+
 ## 2026-12-07 (fork README)
 
 * **Updated**: the [project overview](/project/overview.md) and repository README

@@ -1,5 +1,7 @@
 # Successes
 
+* [Linux .NET editor with CUDA PhysX, Blast, and Flow](/successes/linux-cuda-mono-editor.md) - source build and C# smoke check on an RTX 3060
+
 * [One light per color channel](/successes/one-light-per-color-channel.md) - red, green and blue lights give three single-light images in one frame and catch per-light index mix-ups
 * [Independent numpy integration as the atmosphere oracle](/successes/independent-numeric-atmosphere-reference.md) - per-direction and per-distance comparison found a horizon bug, a froxel blend error and an undersized table; degrade the reference to the engine resolution to locate a cause
 

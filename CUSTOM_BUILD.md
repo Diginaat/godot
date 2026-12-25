@@ -641,4 +641,6 @@ expected log line.
 - **Path tracing is Vulkan only.** The D3D12 driver has no ray tracing implementation
   (all stubs, in upstream too). Projects set to `driver.windows="d3d12"` show a warning
   and render with rasterization.
-- PhysX GPU on Linux is unverified upstream in the module.
+- Linux x86-64 PhysX GPU, Blast and Flow were verified together in this fork's
+  Godot 4.8 RC .NET editor. See the [Linux build and smoke test finding](
+  kb/successes/linux-cuda-mono-editor.md).
